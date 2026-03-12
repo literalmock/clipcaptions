@@ -24,6 +24,14 @@ const videoSchema = new mongoose.Schema({
   originalPublicId: {
     type: String,
   },
+  previewUrl: {
+    type: String,
+    default: null,
+  },
+  previewPublicId: {
+    type: String,
+    default: null,
+  },
   outputUrl: {
     type: String,
     default: null,

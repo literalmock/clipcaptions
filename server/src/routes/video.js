@@ -2,13 +2,14 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { getUploadSignature, registerVideo, uploadLocalVideo, listVideos, getVideoStatus, deleteVideo, retranscribeVideo } from '../controllers/videoController.js';
+import os from 'os';
+import { getUploadSignature, registerVideo, uploadLocalVideo, listVideos, getVideoStatus, deleteVideo, retranscribeVideo, streamVideoSource } from '../controllers/videoController.js';
 import { saveSubtitles, renderVideo } from '../controllers/subtitleController.js';
 import { protect } from '../middleware/auth.js';
 import { validate, subtitleRules, videoIdRule } from '../middleware/validate.js';
 
 const router = Router();
-const uploadDir = path.resolve(process.cwd(), 'uploads', 'originals');
+const uploadDir = path.resolve(os.tmpdir(), 'quicksubs-r2-upload');
 
 if (!fs.existsSync(uploadDir)) {
 	fs.mkdirSync(uploadDir, { recursive: true });
@@ -32,6 +33,7 @@ router.post('/register', protect, registerVideo);
 router.post('/upload-local', protect, upload.single('file'), uploadLocalVideo);
 router.get('/list', protect, listVideos);
 router.get('/status/:id', protect, getVideoStatus);
+router.get('/source/:id', protect, streamVideoSource);
 router.delete('/:id', protect, deleteVideo);
 router.post('/:id/retranscribe', protect, retranscribeVideo);
 
