@@ -59,6 +59,16 @@ const Layout = () => {
               <p className="text-xs text-surface-500 truncate">{user?.email}</p>
             </div>
           </div>
+
+          <div className="mb-3 rounded-lg border border-surface-700 bg-surface-900/60 px-3 py-2">
+            <p className="text-[11px] text-surface-400">
+              Plan:{' '}
+              <span className="font-semibold uppercase text-primary-300">{user?.plan || 'free'}</span>
+              {' '}• Videos left today:{' '}
+              <span className="font-semibold text-surface-200">{user?.credits ?? 0}</span>
+            </p>
+          </div>
+
           <button
             onClick={handleLogout}
             className="w-full text-sm text-surface-400 hover:text-accent transition-colors py-2 rounded-lg hover:bg-surface-700/50"

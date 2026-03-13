@@ -413,6 +413,7 @@ const VideoEditor = () => {
               onLoadedMetadata={handleLoadedMetadata}
               onPause={() => setIsPlaying(false)}
               onPlay={() => setIsPlaying(true)}
+              onUpdateStyle={updateSubtitleStyle}
             />
           </div>
         </main>

@@ -5,6 +5,7 @@ import fs from 'fs';
 import axios from 'axios';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { deleteFromR2, isR2Url, uploadOriginalToR2 } from '../config/r2.js';
+import { consumeVideoCreditForUser } from '../middleware/usage.js';
 
 const VALID_LANGUAGES = ['english', 'hinglish'];
 
@@ -42,6 +43,11 @@ export const registerVideo = async (req, res, next) => {
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
 
+    const creditResult = await consumeVideoCreditForUser(req.user);
+    if (!creditResult.ok) {
+      return res.status(creditResult.status).json(creditResult.payload);
+    }
+
     const video = await Video.create({
       userId: req.user._id,
       title: title || 'Untitled Video',
@@ -75,6 +81,12 @@ export const uploadLocalVideo = async (req, res, next) => {
     }
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
+
+    const creditResult = await consumeVideoCreditForUser(req.user);
+    if (!creditResult.ok) {
+      return res.status(creditResult.status).json(creditResult.payload);
+    }
+
     const uploadedToR2 = await uploadOriginalToR2({
       filePath: uploadedFile.path,
       originalName: uploadedFile.originalname,
@@ -223,9 +235,17 @@ export const streamVideoSource = async (req, res, next) => {
 // ── Re-run transcription on an existing video ─────────
 export const retranscribeVideo = async (req, res, next) => {
   try {
+    const requestedProvider = String(req.body?.transcriptionProvider || req.query?.provider || 'groq').toLowerCase();
+    const transcriptionProvider = requestedProvider === 'azure' ? 'azure' : 'groq';
+
     const video = await Video.findOne({ _id: req.params.id, userId: req.user._id });
     if (!video) {
       return res.status(404).json({ success: false, message: 'Video not found' });
+    }
+
+    const creditResult = await consumeVideoCreditForUser(req.user);
+    if (!creditResult.ok) {
+      return res.status(creditResult.status).json(creditResult.payload);
     }
 
     // Clear the status cache so polling sees the queued/processing state immediately
@@ -239,6 +259,12 @@ export const retranscribeVideo = async (req, res, next) => {
       originalUrl: video.originalUrl,
       originalPublicId: video.originalPublicId,
       language: video.language || 'hinglish',
+      transcriptionProvider,
+      audioUrl: video.audioUrl || null,
+      audioPublicId: video.audioPublicId || null,
+      previewUrl: video.previewUrl || null,
+      previewPublicId: video.previewPublicId || null,
+      transcriptionEngine: 'cloudinary',
     });
 
     res.json({ success: true, message: 'Re-transcription queued' });
