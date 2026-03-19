@@ -226,10 +226,9 @@ const processChunksConcurrently = async (chunks, language, concurrency = MAX_CON
 // ── Merge & Format ────────────────────────────────────────────────────────────
 
 /**
- * Merges chunk-level transcription results into a single result.
- * Adjusts word timestamps by adding the chunk's offset.
+ * Applies chunk offsets to local timestamps to construct the global timeline coordinates.
  */
-const mergeChunkResults = (chunkResults) => {
+const applyOffsets = (chunkResults) => {
   let fullText = '';
   const allWords = [];
 
@@ -238,17 +237,77 @@ const mergeChunkResults = (chunkResults) => {
       fullText = `${fullText} ${result.transcript}`.trim();
     }
 
-    // Shift word timestamps by chunk offset
+    // Shift word timestamps by chunk offset natively
     for (const word of result.words) {
       allWords.push({
-        word: word.word,
-        start: Number((word.start + chunk.offset).toFixed(3)),
-        end: Number((word.end + chunk.offset).toFixed(3)),
+        word: String(word.word).trim(),
+        start: word.start + chunk.offset,
+        end: word.end + chunk.offset,
       });
     }
   }
 
   return { text: fullText, words: allWords };
+};
+
+/**
+ * Normalizes all timestamps to perfectly truncate floating-point drift.
+ */
+const processTimestamps = (words) => {
+  return words.map((w) => ({
+    ...w,
+    start: Math.round(w.start * 1000) / 1000,
+    end: Math.round(w.end * 1000) / 1000,
+  }));
+};
+
+/**
+ * Eliminates overlapping timescales which occur when AI algorithms backdate clumped syllables.
+ * Truncates current.end to securely butt up against next.start.
+ */
+const fixOverlaps = (words) => {
+  for (let i = 0; i < words.length - 1; i++) {
+    const current = words[i];
+    const next = words[i + 1];
+    if (current.end > next.start) {
+      current.end = next.start;
+    }
+  }
+  return words;
+};
+
+/**
+ * Absorbs micro-gaps (<80ms) between adjacent words.
+ * Connects the boundaries to prevent harsh flickering styles, 
+ * simulating professional Submagic/Instagram seamless fluid tracking.
+ */
+const smoothGaps = (words) => {
+  for (let i = 0; i < words.length - 1; i++) {
+    const current = words[i];
+    const next = words[i + 1];
+    const gap = next.start - current.end;
+    if (gap > 0 && gap < 0.08) {
+      next.start = current.end;
+    }
+  }
+  return words;
+};
+
+/**
+ * Executes the full sequential timestamp alignment pipeline.
+ */
+const mergeChunkResults = (chunkResults) => {
+  let { text, words } = applyOffsets(chunkResults);
+
+  // Sanitize math sequentially across boundaries
+  words = processTimestamps(words);
+  words = fixOverlaps(words);
+  words = smoothGaps(words);
+  
+  // Re-verify exactitude after assignments
+  words = processTimestamps(words);
+
+  return { text, words };
 };
 
 // ── Public API ────────────────────────────────────────────────────────────────

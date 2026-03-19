@@ -1,6 +1,5 @@
-import { transliterate } from 'transliteration';
 import Video from '../models/Video.js';
-import { redisConnection, videoQueue } from '../config/redis.js';
+import { videoQueue } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 
 // ── Helpers ───────────────────────────────────────────
@@ -14,22 +13,26 @@ const formatSrtTime = (seconds) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 };
 
+const cleanSubtitleText = (value) =>
+  String(value || '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
 const jsonToSrt = (subtitles) =>
   subtitles
     .map((item, index) => {
-      const text = transliterate(String(item.text || '').trim())
-        .replace(/[^\x00-\x7F]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const text = cleanSubtitleText(item.text);
       return `${index + 1}\n${formatSrtTime(item.start)} --> ${formatSrtTime(item.end)}\n${text}`;
     })
     .join('\n\n');
 
 const subtitlesToTranscript = (subtitles) =>
   subtitles
-    .map((s) => transliterate(String(s.text || '')))
+    .map((s) => cleanSubtitleText(s.text))
     .join(' ')
-    .replace(/[^\x00-\x7F]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -47,9 +50,6 @@ export const saveSubtitles = async (req, res, next) => {
     video.subtitleAss = ass || null;
     video.transcription = subtitlesToTranscript(subtitles);
     await video.save();
-
-    // Invalidate cached terminal status so fresh subtitle payload is always returned.
-    await redisConnection.del(`video:${video._id}:${req.user._id}`);
 
     res.json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
@@ -74,13 +74,8 @@ export const renderVideo = async (req, res, next) => {
       });
     }
 
-    // Clear any cached completed payload before starting a new render pass.
-    await redisConnection.del(`video:${video._id}:${req.user._id}`);
-
     video.status = 'processing';
     video.errorMessage = null;
-    video.outputUrl = null;
-    video.outputPublicId = null;
     await video.save();
 
     await videoQueue.add('render-subtitles', {

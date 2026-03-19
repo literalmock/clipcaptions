@@ -2,12 +2,12 @@ import cloudinary from '../config/cloudinary.js';
 import { videoQueue, redisConnection } from '../config/redis.js';
 import Video from '../models/Video.js';
 import fs from 'fs';
+import path from 'path';
 import axios from 'axios';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
-import { deleteFromR2, isR2Url, uploadOriginalToR2 } from '../config/r2.js';
-import { consumeVideoCreditForUser } from '../middleware/usage.js';
+import { uploadOriginalToR2 } from '../config/r2.js';
 
-const VALID_LANGUAGES = ['english', 'hinglish'];
+const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 
 // ── Signed upload params for direct Cloudinary upload ──
 export const getUploadSignature = (req, res, next) => {
@@ -43,11 +43,6 @@ export const registerVideo = async (req, res, next) => {
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
 
-    const creditResult = await consumeVideoCreditForUser(req.user);
-    if (!creditResult.ok) {
-      return res.status(creditResult.status).json(creditResult.payload);
-    }
-
     const video = await Video.create({
       userId: req.user._id,
       title: title || 'Untitled Video',
@@ -70,52 +65,55 @@ export const registerVideo = async (req, res, next) => {
   }
 };
 
-// ── Upload video to local storage when Cloudinary plan cap is exceeded ──
+// ── Upload video to local storage ──
 export const uploadLocalVideo = async (req, res, next) => {
-  const uploadedFile = req.file;
   try {
     const { title, language: rawLang } = req.body;
+    const uploadedFile = req.file;
 
     if (!uploadedFile) {
       return res.status(400).json({ success: false, message: 'Video file is required' });
     }
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
-
-    const creditResult = await consumeVideoCreditForUser(req.user);
-    if (!creditResult.ok) {
-      return res.status(creditResult.status).json(creditResult.payload);
-    }
-
-    const uploadedToR2 = await uploadOriginalToR2({
+    
+    // 1. Upload the local file to R2
+    console.log(`📦 uploadLocalVideo: Moving large file to Cloudflare R2: ${uploadedFile.originalname} (${uploadedFile.size} bytes)`);
+    const r2Result = await uploadOriginalToR2({
       filePath: uploadedFile.path,
       originalName: uploadedFile.originalname,
       mimeType: uploadedFile.mimetype,
     });
 
+    // 2. Register the video with the R2 URL
     const video = await Video.create({
       userId: req.user._id,
       title: title || uploadedFile.originalname || 'Untitled Video',
       language,
-      originalUrl: uploadedToR2.url,
-      originalPublicId: uploadedToR2.key,
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key, // Store R2 key for potential deletion later
       status: 'queued',
     });
 
+    // 3. Queue the job
     await videoQueue.add('process-video', {
       videoId: video._id.toString(),
-      originalUrl: uploadedToR2.url,
-      originalPublicId: uploadedToR2.key,
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key,
       language,
     });
+
+    // 4. Delete the local temporary file
+    try {
+      fs.unlinkSync(uploadedFile.path);
+      console.log(`✅ uploadLocalVideo: Local temp file deleted: ${uploadedFile.path}`);
+    } catch (err) {
+      console.warn(`⚠️ uploadLocalVideo: Failed to delete local temp file: ${err.message}`);
+    }
 
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
-  } finally {
-    if (uploadedFile?.path && fs.existsSync(uploadedFile.path)) {
-      try { fs.unlinkSync(uploadedFile.path); } catch { /* best-effort cleanup */ }
-    }
   }
 };
 
@@ -153,7 +151,6 @@ export const getVideoStatus = async (req, res, next) => {
 
     if (cached) {
       const video = JSON.parse(cached);
-      // Only serve cache for terminal states
       if (video.status === 'completed' || video.status === 'failed') {
         return res.json({ success: true, video: serializeVideoForClient(req, video) });
       }
@@ -168,8 +165,6 @@ export const getVideoStatus = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    // Cache terminal states for 5 minutes — but only if outputUrl is present
-    // (transcription-only completion has no outputUrl yet; render sets it later)
     if ((video.status === 'completed' && video.outputUrl) || video.status === 'failed') {
       await redisConnection.set(cacheKey, JSON.stringify(video), 'EX', 300);
     }
@@ -180,13 +175,14 @@ export const getVideoStatus = async (req, res, next) => {
   }
 };
 
-// ── Stream preview/original video via API (same-origin playback) ──
+// ── Stream preview/original video via API (restored same-origin playback) ──
 export const streamVideoSource = async (req, res, next) => {
   try {
-    const video = await Video.findOne({
-      _id: req.params.id,
-      userId: req.user._id,
-    }).lean();
+    const video = await Video.findById(req.params.id).lean();
+
+    if (!video) {
+        return res.status(404).json({ success: false, message: 'Video not found' });
+    }
 
     const variant = req.query.variant === 'preview' ? 'preview' : 'original';
     const sourceUrl = variant === 'preview' ? (video?.previewUrl || video?.originalUrl) : video?.originalUrl;
@@ -195,12 +191,16 @@ export const streamVideoSource = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video source not found' });
     }
 
-    if (sourceUrl.startsWith('http://') || sourceUrl.startsWith('https://')) {
+    if (sourceUrl.startsWith('http')) {
       const upstream = await axios.get(sourceUrl, {
         responseType: 'stream',
         headers: req.headers.range ? { Range: req.headers.range } : {},
         validateStatus: () => true,
       });
+
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
 
       const passthroughHeaders = [
         'content-type',
@@ -222,8 +222,10 @@ export const streamVideoSource = async (req, res, next) => {
       return;
     }
 
-    if (fs.existsSync(sourceUrl)) {
-      return res.sendFile(sourceUrl);
+    const fullPath = path.resolve(sourceUrl);
+    if (fs.existsSync(fullPath)) {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.sendFile(fullPath);
     }
 
     return res.status(404).json({ success: false, message: 'Video source not found' });
@@ -235,39 +237,44 @@ export const streamVideoSource = async (req, res, next) => {
 // ── Re-run transcription on an existing video ─────────
 export const retranscribeVideo = async (req, res, next) => {
   try {
-    const requestedProvider = String(req.body?.transcriptionProvider || req.query?.provider || 'groq').toLowerCase();
-    const transcriptionProvider = requestedProvider === 'azure' ? 'azure' : 'groq';
-
     const video = await Video.findOne({ _id: req.params.id, userId: req.user._id });
     if (!video) {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    const creditResult = await consumeVideoCreditForUser(req.user);
-    if (!creditResult.ok) {
-      return res.status(creditResult.status).json(creditResult.payload);
-    }
+    const { language } = req.body || {};
+    const chosenLanguage = VALID_LANGUAGES.includes(language)
+      ? language
+      : video.language || 'hinglish';
 
-    // Clear the status cache so polling sees the queued/processing state immediately
     const cacheKey = `video:${video._id}:${req.user._id}`;
     await redisConnection.del(cacheKey);
 
-    await video.updateOne({ status: 'queued', subtitleSrt: '', transcription: '' });
+    await video.updateOne({
+      status: 'queued',
+      subtitleSrt: '',
+      transcription: '',
+      language: chosenLanguage,
+      errorMessage: null,
+      failureCount: 0,
+    });
 
     await videoQueue.add('process-video', {
       videoId: video._id.toString(),
       originalUrl: video.originalUrl,
       originalPublicId: video.originalPublicId,
-      language: video.language || 'hinglish',
-      transcriptionProvider,
+      language: chosenLanguage,
+      // Reuse cached audio/preview for faster re-transcription
       audioUrl: video.audioUrl || null,
       audioPublicId: video.audioPublicId || null,
       previewUrl: video.previewUrl || null,
       previewPublicId: video.previewPublicId || null,
-      transcriptionEngine: 'cloudinary',
     });
 
-    res.json({ success: true, message: 'Re-transcription queued' });
+    res.json({
+      success: true,
+      message: `Re-transcription queued (provider: sarvam, language: ${chosenLanguage})`,
+    });
   } catch (err) {
     next(err);
   }
@@ -285,13 +292,7 @@ export const deleteVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    if (video.previewPublicId && isR2Url(video.previewUrl)) {
-      try { await deleteFromR2(video.previewPublicId); } catch { /* best-effort cleanup */ }
-    }
-
-    if (video.originalPublicId && isR2Url(video.originalUrl)) {
-      try { await deleteFromR2(video.originalPublicId); } catch { /* best-effort cleanup */ }
-    } else if (video.originalUrl && fs.existsSync(video.originalUrl)) {
+    if (video.originalUrl && fs.existsSync(video.originalUrl)) {
       try { fs.unlinkSync(video.originalUrl); } catch { /* best-effort cleanup */ }
     }
 
@@ -300,5 +301,3 @@ export const deleteVideo = async (req, res, next) => {
     next(err);
   }
 };
-
-

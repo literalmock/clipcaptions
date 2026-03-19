@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 const MIN_LEN = 0.15;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubtitle }) => {
+const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubtitle, syncOffset = 0 }) => {
   const laneRef = useRef(null);
   const [drag, setDrag] = useState(null);
 
@@ -17,6 +17,7 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
       const w = lane.clientWidth || 1;
       const delta = ((e.clientX - drag.sx) / w) * duration;
 
+      // Note: delta is purely relative, so we add it directly to original start/end natively
       if (drag.mode === 'move') {
         const len = drag.oe - drag.os;
         const s = clamp(drag.os + delta, 0, Math.max(0, duration - len));
@@ -51,8 +52,10 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
     >
       {subtitles.map((sub) => {
         if (!duration) return null;
-        const left = (sub.start / duration) * 100;
-        const w = ((sub.end - sub.start) / duration) * 100;
+        const visualStart = Math.max(0, sub.start + syncOffset);
+        const visualEnd = Math.max(0, sub.end + syncOffset);
+        const left = (visualStart / duration) * 100;
+        const w = ((visualEnd - visualStart) / duration) * 100;
         const active = selectedId === sub.id;
 
         return (
@@ -62,7 +65,7 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
               ${active ? 'bg-primary-500/90 ring-1 ring-primary-400' : 'bg-surface-500/70 hover:bg-surface-500'}`}
             style={{ left: `${left}%`, width: `${Math.max(1.5, w)}%` }}
             onMouseDown={(e) => begin(e, sub.id, 'move', sub)}
-            title={`${sub.start.toFixed(2)}s – ${sub.end.toFixed(2)}s`}
+            title={`${visualStart.toFixed(2)}s – ${visualEnd.toFixed(2)}s`}
           >
             {/* Left resize handle */}
             <div

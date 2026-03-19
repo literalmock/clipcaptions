@@ -8,7 +8,6 @@ import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/auth.js';
-import adminRoutes from './routes/admin.js';
 import videoRoutes from './routes/video.js';
 
 const app = express();
@@ -16,7 +15,12 @@ const PORT = process.env.PORT || 5000;
 const isDev = process.env.NODE_ENV !== 'production';
 
 // ── Security headers ───────────────────────────────────
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  crossOriginEmbedderPolicy: false,
+  contentSecurityPolicy: isDev ? false : undefined,
+  hsts: isDev ? false : undefined,
+}));
 
 // ── Request logging ────────────────────────────────────
 app.use(morgan(isDev ? 'dev' : 'combined'));
@@ -64,9 +68,8 @@ const apiLimiter = rateLimit({
 
 // ── Routes ─────────────────────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
-app.use('/auth', authRoutes);
-app.use('/admin', apiLimiter, adminRoutes);
-app.use('/video', videoRoutes);
+app.use('/auth', authLimiter, authRoutes);
+app.use('/video', apiLimiter, videoRoutes);
 
 // ── Global Error Handler ───────────────────────────────
 app.use((err, _req, res, _next) => {

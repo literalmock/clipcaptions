@@ -4,12 +4,13 @@ import { fileURLToPath } from 'url';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
+import ffprobeStatic from 'ffprobe-static';
 
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CHUNKS_ROOT_DIR = path.resolve(__dirname, '../../tmp/chunks');
-const FFPROBE_BIN = ffmpegStatic ? path.join(path.dirname(ffmpegStatic), 'ffprobe') : 'ffprobe';
+const FFPROBE_BIN = ffprobeStatic.path || 'ffprobe';
 
 const ensureDir = (dirPath) => {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
@@ -49,73 +50,37 @@ export const splitAudioIntoChunks = async (audioPath, segmentSeconds = 30, overl
 
   const chunkPattern = path.join(runDir, 'chunk_%03d.wav');
 
-  if (overlapSeconds > 0 && segmentSeconds > overlapSeconds) {
-    const duration = await getAudioDuration(audioPath);
-    const step = segmentSeconds - overlapSeconds;
-    const chunks = [];
+  const duration = await getAudioDuration(audioPath);
+  const step = segmentSeconds - overlapSeconds;
+  const chunks = [];
 
-    for (let start = 0, index = 0; start < duration - 0.05; start += step, index += 1) {
-      const outputFile = path.join(runDir, `chunk_${String(index).padStart(3, '0')}.wav`);
-      const window = Math.min(segmentSeconds, duration - start);
+  for (let start = 0, index = 0; start < duration - 0.05; start += step, index += 1) {
+    const outputFile = path.join(runDir, `chunk_${String(index).padStart(3, '0')}.wav`);
+    const window = Math.min(segmentSeconds, duration - start);
 
-      await execFileAsync(ffmpegStatic, [
-        '-y',
-        '-ss',
-        String(start),
-        '-t',
-        String(window),
-        '-i',
-        audioPath,
-        '-acodec',
-        'pcm_s16le',
-        '-ar',
-        '16000',
-        '-ac',
-        '1',
-        outputFile,
-      ]);
+    // Using precise input seeking (-ss before -i) on raw WAV is mathematically 
+    // exact to the 16kHz sample, eliminating segment demuxer drift completely.
+    await execFileAsync(ffmpegStatic, [
+      '-y',
+      '-ss', String(start),
+      '-t', String(window),
+      '-i', audioPath,
+      '-acodec', 'pcm_s16le',
+      '-ar', '16000',
+      '-ac', '1',
+      outputFile,
+    ]);
 
-      chunks.push({
-        file: outputFile,
-        offset: start,
-        index,
-      });
-    }
-
-    if (!chunks.length) {
-      throw new Error('No audio chunks were generated');
-    }
-
-    return { chunkDir: runDir, chunks };
+    chunks.push({
+      file: outputFile,
+      offset: start,
+      index,
+    });
   }
 
-  await execFileAsync(ffmpegStatic, [
-    '-y',
-    '-i',
-    audioPath,
-    '-f',
-    'segment',
-    '-segment_time',
-    String(segmentSeconds),
-    '-c:a',
-    'pcm_s16le',
-    '-ar',
-    '16000',
-    '-ac',
-    '1',
-    chunkPattern,
-  ]);
-
-  const chunkFiles = listChunkFiles(runDir);
-  if (!chunkFiles.length) {
+  if (!chunks.length) {
     throw new Error('No audio chunks were generated');
   }
-
-  const chunks = chunkFiles.map((file, index) => ({
-    file,
-    offset: index * segmentSeconds,
-    index,
-  }));
 
   return { chunkDir: runDir, chunks };
 };

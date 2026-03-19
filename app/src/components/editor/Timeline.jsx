@@ -19,6 +19,7 @@ const Timeline = ({
   onSelect,
   onUpdateSubtitle,
   onSeek,
+  syncOffset = 0,
 }) => {
   const trackRef = useRef(null);
   const scrollRef = useRef(null);
@@ -160,6 +161,7 @@ const Timeline = ({
                 selectedId={selectedId}
                 onSelect={onSelect}
                 onUpdateSubtitle={onUpdateSubtitle}
+                syncOffset={syncOffset}
               />
             </div>
 

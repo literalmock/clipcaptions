@@ -1,28 +1,20 @@
-import { transliterate } from 'transliteration';
 import { CAPTION_THEMES, splitToWordChunks } from './captionThemes.js';
-import { getTextStyleById } from '../editor/config/textStyles.js';
 
 export const DEFAULT_STYLE = {
   fontSize: 48,
   color: '#ffffff',
   stroke: '#000000',
   fontFamily: 'Poppins',
-  textTransform: 'none',
-  letterSpacing: '0px',
-  lineHeight: 1.14,
-  background: null,
-  shadow: '0 2px 8px rgba(0,0,0,0.4)',
-  animation: 'none', // transitions will be added later
   align: 'center',
   position: 'bottom', // top | middle | bottom | custom
   xPct: 0.5,
-  yPct: 0.85,
+  yPct: 0.9,
   theme: 'classic',
 };
 
-const POSITION_Y = { top: 0.08, middle: 0.45, bottom: 0.88 };
+const POSITION_Y = { top: 0.1, middle: 0.5, bottom: 0.9 };
 
-export const positionToYPct = (position) => POSITION_Y[position] ?? 0.88;
+export const positionToYPct = (position) => POSITION_Y[position] ?? 0.9;
 
 const toNumber = (value, fallback = 0) => {
   const num = Number(value);
@@ -44,23 +36,34 @@ export const normalizeSubtitle = (subtitle, index = 0) => {
 };
 
 export const normalizeToLatin = (value) => {
-  const result = transliterate(String(value || ''));
-  return result
-    .replace(/[^\x00-\x7F]/g, '')
+  const text = String(value || '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/[""]/g, '"')
+    .replace(/['']/g, "'")
+    .replace(/[/|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  return text;
 };
 
 /**
  * Find the subtitle active at `currentTime`.
- * Uses a small epsilon so floating-point boundary comparisons work reliably.
+ * Uses a larger EPSILON (300ms) to ensure the caption block appears on screen 
+ * well before the active-word highlighting triggers (240ms). 
+ * This creates a super smooth entry without clipping the visual pop.
  */
-const EPSILON = 0.04; // ~1 frame at 25fps
+const EPSILON = 0.30; 
 
-export const findActiveSubtitle = (subtitles, currentTime) =>
-  subtitles.find(
+export const findActiveSubtitle = (subtitles, currentTime) => {
+  // 1. Strict match first (guarantees we don't accidentally skip an actively playing subtitle)
+  const exact = subtitles.find((s) => currentTime >= s.start && currentTime <= s.end);
+  if (exact) return exact;
+
+  // 2. Fuzzy match (allows the caption to render 300ms before it starts and linger 300ms after)
+  return subtitles.find(
     (s) => currentTime >= s.start - EPSILON && currentTime <= s.end + EPSILON
   ) || null;
+};
 
 /* ── SRT ─────────────────────────────────────────────── */
 
@@ -124,60 +127,17 @@ const hexToAssColor = (hex) => {
   return `&H${b}${g}${r}&`.toUpperCase();
 };
 
-const normalizeHex = (value, fallback = '#FFFFFF') => {
-  const text = String(value || '').trim();
-
-  const hex6 = text.match(/^#([0-9a-fA-F]{6})$/);
-  if (hex6) return `#${hex6[1].toUpperCase()}`;
-
-  const hex3 = text.match(/^#([0-9a-fA-F]{3})$/);
-  if (hex3) {
-    const [r, g, b] = hex3[1].split('');
-    return `#${(r + r + g + g + b + b).toUpperCase()}`;
-  }
-
-  const rgb = text.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  if (rgb) {
-    const r = Math.max(0, Math.min(255, Number(rgb[1]))).toString(16).padStart(2, '0');
-    const g = Math.max(0, Math.min(255, Number(rgb[2]))).toString(16).padStart(2, '0');
-    const b = Math.max(0, Math.min(255, Number(rgb[3]))).toString(16).padStart(2, '0');
-    return `#${(r + g + b).toUpperCase()}`;
-  }
-
-  const firstHex = text.match(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})/);
-  if (firstHex) return normalizeHex(`#${firstHex[1]}`, fallback);
-
-  return fallback;
-};
-
-export const resolveCaptionRenderStyle = (style = {}) => {
-  const preset = getTextStyleById(style.theme || 'classic');
-  const merged = { ...preset, ...style };
-
-  const backgroundRaw = merged.background;
-  const backgroundColor = backgroundRaw ? normalizeHex(backgroundRaw, null) : null;
-  const hasBox = Boolean(backgroundColor);
-
-  return {
-    theme: merged.theme || preset.id,
-    fontFamily: merged.fontFamily || preset.fontFamily || DEFAULT_STYLE.fontFamily,
-    fontSize: Number(merged.fontSize || preset.fontSize || DEFAULT_STYLE.fontSize),
-    color: normalizeHex(merged.color || preset.color || DEFAULT_STYLE.color, '#FFFFFF'),
-    stroke: normalizeHex(merged.stroke || preset.stroke || DEFAULT_STYLE.stroke, '#000000'),
-    textTransform: merged.textTransform || preset.textTransform || 'none',
-    letterSpacing: merged.letterSpacing ?? preset.letterSpacing ?? '0px',
-    lineHeight: Number(merged.lineHeight ?? preset.lineHeight ?? 1.14),
-    backgroundColor,
-    hasBox,
-    shadow: merged.shadow ?? preset.shadow ?? DEFAULT_STYLE.shadow,
-    shadowEnabled: !hasBox && String(merged.shadow ?? '').trim() && String(merged.shadow) !== 'none',
-  };
-};
-
 // Extract the first font name from a CSS font-family string (e.g. '"Anton", sans-serif' → 'Anton')
 const extractFirstFont = (cssFontFamily) => {
   const match = String(cssFontFamily || 'Arial').match(/["']?([a-zA-Z][^"',]*)["']?/);
   return match ? match[1].trim() : 'Arial';
+};
+
+const positionToAssAlignment = (position) => {
+  if (position === 'top') return 8;
+  if (position === 'middle') return 5;
+  if (position === 'custom') return 5;
+  return 2;
 };
 
 const toAssTime = (seconds) => {
@@ -191,13 +151,43 @@ const toAssTime = (seconds) => {
 
 
 export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
-  // Keep two base styles:
-  // - Base: normal outline captions
-  // - Box: opaque box captions (BorderStyle=3) for background presets
-  const styleLines = [
-    'Style: Base,Poppins,52,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,1.2,1,2,10,10,30,1',
-    'Style: Box,Poppins,52,&H00FFFFFF,&H000000FF,&H00FF00FF,&H00000000,1,0,0,0,100,100,0,0,3,8,0,2,10,10,30,1',
-  ].join('\n');
+  // Build one ASS style per unique theme used
+  const usedKeys = [...new Set(['classic', ...subtitles.map((s) => s.style?.theme || 'classic')])];
+
+  const styleLines = usedKeys.map((key) => {
+    const t = CAPTION_THEMES[key] || CAPTION_THEMES.classic;
+    const rep = subtitles.find((s) => (s.style?.theme || 'classic') === key);
+    const rst = rep?.style || {};
+    const fontName = extractFirstFont(rst.fontFamily || t.fontFamily);
+    const isAliAbdaal = key === 'aliAbdaal';
+    const primaryColor = hexToAssBGR(rst.color ?? (isAliAbdaal ? '#111111' : t.color));
+    const fs = rst.fontSize ?? t.fontSize;
+    const bold = t.fontWeight === '900' || t.fontWeight === '700' ? 1 : 0;
+    const spacing = parseFloat(t.letterSpacing) || 0;
+
+    const hasBox = !!t.background;
+    // For Ali Abdaal: Use BorderStyle 3 (box) with rounded corners via border/shadow
+    // For other themes: use their original border styles
+    const borderStyle = isAliAbdaal ? 3 : (hasBox ? 3 : 1);
+    const outline = isAliAbdaal
+      ? 15   // Larger outline for smoother rounded effect
+      : (hasBox ? 10 : ((t.strokeWidth ?? 2) / 2));
+    const shadow = isAliAbdaal ? 4 : (hasBox ? 0 : 1);
+    // For Ali Abdaal: white background (via large outline), dark text
+    const outlineColor = isAliAbdaal
+      ? hexToAssBGR('#FFFFFF')  // white outline creates the pill background
+      : hasBox
+      ? hexToAssBGR(t.background)
+      : hexToAssBGR(rst.stroke ?? t.stroke);
+    const backColor = isAliAbdaal
+      ? hexToAssBGR('#FFFFFF') // white background for box style
+      : hasBox
+      ? hexToAssBGR(t.background) // Use theme background color for other boxes
+      : '&H80000000'; // transparent for non-box styles
+    const secondaryAss = isAliAbdaal ? hexToAssBGR(t.secondaryColor || '#9CA3AF') : '&H000000FF';
+
+    return `Style: ${key},${fontName},${fs},${primaryColor},&H000000FF,${outlineColor},${backColor},${bold},0,0,0,100,100,${spacing},0,${borderStyle},${outline},${shadow},2,10,10,30,1`;
+  }).join('\n');
 
   const header = [
     '[Script Info]',
@@ -218,53 +208,52 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
   const events = subtitles
     .map((sub) => {
       const st = sub.style || DEFAULT_STYLE;
-      const resolved = resolveCaptionRenderStyle(st);
+      const themeKey = st.theme || 'classic';
+      const theme = CAPTION_THEMES[themeKey] || CAPTION_THEMES.classic;
 
       let text = normalizeToLatin(sub.text);
-      if (resolved.textTransform === 'uppercase') text = text.toUpperCase();
+      if (theme.textTransform === 'uppercase') text = text.toUpperCase();
 
-      // Match preview's split behavior for uppercase viral captions
-      if (resolved.textTransform === 'uppercase') {
-        const chunks = splitToWordChunks(text, 2);
+      const posX = Math.round((st.xPct !== undefined ? st.xPct : 0.5) * vw);
+      const posY = Math.round((st.yPct !== undefined ? st.yPct : 0.9) * vh);
+      const alignment = positionToAssAlignment(st.position);
+      const overrides = [`\\an${alignment}`, `\\pos(${posX},${posY})`];
+
+      const repSt = subtitles.find((s2) => (s2.style?.theme || 'classic') === themeKey)?.style || {};
+      if (st.fontSize && st.fontSize !== (repSt.fontSize ?? theme.fontSize)) overrides.push(`\\fs${st.fontSize}`);
+      if (st.color && st.color !== (repSt.color ?? theme.color)) overrides.push(`\\1c${hexToAssColor(st.color)}`);
+      if (!theme.background && st.stroke && st.stroke !== (repSt.stroke ?? theme.stroke)) {
+        overrides.push(`\\3c${hexToAssColor(st.stroke)}`);
+      }
+
+      // ── Ali Abdaal: Force white box with rounded corners using BorderStyle 3 ─────
+      if (themeKey === 'aliAbdaal') {
+        // Use dark text color for all words
+        const activeAss = hexToAssColor(theme.activeColor || '#111111');
+        
+        // Force white box with smoother rounded effect
+        const aliOverrides = [
+          ...overrides,
+          '\\1c' + activeAss,  // dark text
+          '\\3c&HFFFFFF&',    // white outline (blends with background)
+          '\\4c&H00FFFFFF&',  // white background
+          '\\bord15',         // larger outline for smoother corners
+          '\\shad4',          // larger shadow for rounded effect
+          '\\b3'               // BorderStyle 3 (box)
+        ];
+        
+        const tags = `{${aliOverrides.join('')}}`;
+        return `Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${themeKey},,0,0,0,,${tags}${text}`;
+      }
+
+      // ── Regular themes ─────────────────────────────────────────────
+      if (theme.wordSplit) {
+        const chunks = splitToWordChunks(text, theme.wordsPerLine ?? 2);
         text = chunks.join('\\N');
       }
 
-      const fontName = extractFirstFont(st.fontFamily || resolved.fontFamily || DEFAULT_STYLE.fontFamily);
-      const fontSize = Number(st.fontSize ?? resolved.fontSize ?? DEFAULT_STYLE.fontSize);
-      const primaryColor = resolved.color;
-      const outlineColor = resolved.stroke;
-      const spacing = parseFloat(resolved.letterSpacing ?? '0') || 0;
-      const hasShadow = resolved.shadowEnabled;
-      const bgColor = resolved.backgroundColor;
-      const useBoxStyle = Boolean(bgColor);
-
-      const posX = Math.round((st.xPct !== undefined ? st.xPct : 0.5) * vw);
-      const posY = Math.round((st.yPct !== undefined ? st.yPct : 0.85) * vh);
-
-      // We force center anchor to mirror preview translate(-50%, -50%).
-      const overrides = [
-        '\\an5',
-        `\\pos(${posX},${posY})`,
-        `\\fn${fontName}`,
-        `\\fs${fontSize}`,
-        `\\1c${hexToAssColor(primaryColor)}`,
-        `\\fsp${spacing}`,
-        `\\shad${useBoxStyle ? 0 : (hasShadow ? 2 : 0)}`,
-      ];
-
-      if (bgColor) {
-        // BorderStyle=3 uses OutlineColour as box fill color.
-        // Keep modest padding via bord and force opaque fill.
-        overrides.push('\\bord6');
-        overrides.push('\\3a&H00&');
-        overrides.push(`\\3c${hexToAssColor(bgColor)}`);
-      } else {
-        overrides.push('\\bord1.2');
-        overrides.push(`\\3c${hexToAssColor(outlineColor)}`);
-      }
-
       const tags = `{${overrides.join('')}}`;
-      return `Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${useBoxStyle ? 'Box' : 'Base'},,0,0,0,,${tags}${text}`;
+      return `Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${themeKey},,0,0,0,,${tags}${text}`;
     })
     .join('\n');
 

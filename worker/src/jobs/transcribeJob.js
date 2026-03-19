@@ -29,7 +29,7 @@ import { sarvamTranscribeService } from '../pipeline/sarvamTranscribeService.js'
 const MAX_RETRIES = 3;
 const WORDS_PER_CAPTION = 4;
 const MAX_CAPTION_DURATION = 2.5; // seconds
-const WORD_PAUSE_THRESHOLD = 0.45; // seconds – break caption on pauses
+const WORD_PAUSE_THRESHOLD = 0.4; // seconds – break caption on 0.4s gaps
 
 // ── Caption Building ────────────────────────────────────────────────────────
 
