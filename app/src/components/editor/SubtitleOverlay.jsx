@@ -6,7 +6,7 @@ const SAFE_AREA_X = 0.08;
 const SAFE_AREA_Y = 0.08;
 
 // Configurable OFFSET to compensate for video visual lag
-const OFFSET = 0.08; 
+const OFFSET = 0.08;
 
 const clamp = (value, min, max) => {
   if (max <= min) return (min + max) / 2;
@@ -66,8 +66,8 @@ const useWordSync = (words, videoRef) => {
     wordsRef.current = words;
     // On new subtitle arriving, instantly recalculate index so it doesn't flicker
     if (videoRef.current) {
-        pointerRef.current = binarySearchIndex(words, videoRef.current.currentTime + OFFSET);
-        setActiveIndex(pointerRef.current);
+      pointerRef.current = binarySearchIndex(words, videoRef.current.currentTime + OFFSET);
+      setActiveIndex(pointerRef.current);
     }
   }, [words, videoRef]);
 
@@ -103,22 +103,22 @@ const useWordSync = (words, videoRef) => {
         // Increment iteratively (handles fast playback)
         let advanced = false;
         while (idx < wList.length - 1 && t > wList[idx].end) {
-           if (t >= wList[idx+1].start && t <= wList[idx+1].end) {
-             idx++;
-             advanced = true;
-             break;
-           } else if (t < wList[idx+1].start) {
-             // We are in a gap between words. DO NOT clear the index. 
-             // Hold the highlight on the current word until the next word strictly starts!
-             advanced = true; 
-             break; 
-           }
-           idx++;
-           advanced = true;
+          if (t >= wList[idx + 1].start && t <= wList[idx + 1].end) {
+            idx++;
+            advanced = true;
+            break;
+          } else if (t < wList[idx + 1].start) {
+            // We are in a gap between words. DO NOT clear the index. 
+            // Hold the highlight on the current word until the next word strictly starts!
+            advanced = true;
+            break;
+          }
+          idx++;
+          advanced = true;
         }
-        
+
         if (idx >= wList.length) idx = wList.length - 1; // Keep last word highlighted
-        
+
         if (advanced && idx !== pointerRef.current) {
           pointerRef.current = idx;
           setActiveIndex(idx);
@@ -132,17 +132,17 @@ const useWordSync = (words, videoRef) => {
     const tick = () => {
       const currentVideoTime = video.currentTime;
       const playbackRate = video.playbackRate || 1;
-      
+
       // Scale visual-buffer offset based on playback speed (playback interpolation)
       const t = currentVideoTime + (OFFSET * playbackRate);
-      
+
       // If time jumps abnormally (user clicked timeline), do a full O(log N) Seek
       if (Math.abs(currentVideoTime - lastTime) > 0.5) {
         handleSeek(t);
       } else {
         updateWordPointer(t); // Standard O(1) increment
       }
-      
+
       lastTime = currentVideoTime;
       rafId = requestAnimationFrame(tick);
     };
@@ -162,20 +162,20 @@ const renderCaptions = (lines, theme, themeKey, activeWordIdx, baseLineStyle, te
   return lines.map((lineWords, lineIdx) => {
     const baseBoxStyle = theme.background
       ? {
-          background: theme.background,
-          padding: `${Math.round(5 * fontScale)}px ${Math.round(12 * fontScale)}px`,
-          borderRadius: `${Math.round(8 * fontScale)}px`,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-        }
+        background: theme.background,
+        padding: `${Math.round(5 * fontScale)}px ${Math.round(12 * fontScale)}px`,
+        borderRadius: `${Math.round(8 * fontScale)}px`,
+        boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+      }
       : {};
 
     const baseShadow = theme.background
       ? 'none'
       : [
-          '0 0 6px rgba(0,0,0,0.98)',
-          '0 0 18px rgba(0,0,0,0.9)',
-          '0 4px 14px rgba(0,0,0,0.75)',
-        ].join(', ');
+        '0 0 6px rgba(0,0,0,0.98)',
+        '0 0 18px rgba(0,0,0,0.9)',
+        '0 4px 14px rgba(0,0,0,0.75)',
+      ].join(', ');
 
     return (
       <div key={lineIdx} style={{ ...baseLineStyle, ...baseBoxStyle, display: 'flex', flexWrap: 'nowrap', justifyContent: 'center' }}>
@@ -377,9 +377,9 @@ const SubtitleOverlay = ({
   // ALI ABDAAL THEME - White box, clean black text
   if (isAliAbdaal) {
     const boxRadius = Math.round((theme.backgroundRadius ?? 8) * fontScale);
-    const boxPadV   = Math.round(14 * fontScale);
-    const boxPadH   = Math.round(24 * fontScale);
-    const activeColor    = theme.activeColor    || '#111111';
+    const boxPadV = Math.round(14 * fontScale);
+    const boxPadH = Math.round(24 * fontScale);
+    const activeColor = theme.activeColor || '#111111';
     const secondaryColor = theme.secondaryColor || '#9CA3AF';
 
     return (
@@ -433,8 +433,8 @@ const SubtitleOverlay = ({
       onPointerCancel={onPointerUp}
     >
       {renderCaptions(
-         lines, theme, themeKey, activeWordIdx, 
-         baseLineStyle, textColor, strokeColor, strokeWidth, fontScale
+        lines, theme, themeKey, activeWordIdx,
+        baseLineStyle, textColor, strokeColor, strokeWidth, fontScale
       )}
     </div>
   );

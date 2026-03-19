@@ -111,7 +111,7 @@ const VideoEditor = () => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
-      v.play().then(() => setIsPlaying(true)).catch(() => {});
+      v.play().then(() => setIsPlaying(true)).catch(() => { });
     } else {
       v.pause();
       setIsPlaying(false);
@@ -132,10 +132,10 @@ const VideoEditor = () => {
         .map((s) =>
           s.id === uid
             ? normalizeSubtitle({
-                ...s,
-                ...patch,
-                text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text,
-              })
+              ...s,
+              ...patch,
+              text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text,
+            })
             : s
         )
         .sort((a, b) => a.start - b.start)
@@ -398,11 +398,10 @@ const VideoEditor = () => {
                   setSelectedId(sub.id);
                   seek(sub.start);
                 }}
-                className={`w-full text-left px-3 py-2.5 transition-colors ${
-                  selectedId === sub.id
+                className={`w-full text-left px-3 py-2.5 transition-colors ${selectedId === sub.id
                     ? 'bg-primary-600/15 border-l-2 border-primary-500'
                     : 'hover:bg-surface-800 border-l-2 border-transparent'
-                }`}
+                  }`}
               >
                 <div className="text-[10px] text-surface-500 font-mono tabular-nums">
                   {sub.start.toFixed(2)}s - {sub.end.toFixed(2)}s
