@@ -48,6 +48,7 @@ export const saveSubtitles = async (req, res, next) => {
 
     video.subtitleSrt = srt || jsonToSrt(subtitles);
     video.subtitleAss = ass || null;
+    video.captionsJson = subtitles || null;
     video.transcription = subtitlesToTranscript(subtitles);
     await video.save();
 
@@ -83,6 +84,7 @@ export const renderVideo = async (req, res, next) => {
       originalUrl: video.originalUrl,
       ass: video.subtitleAss || null,
       srt: video.subtitleSrt,
+      captionsJson: video.captionsJson || null,
     });
 
     res.json({ success: true, video: serializeVideoForClient(req, video) });

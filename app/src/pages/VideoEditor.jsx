@@ -17,6 +17,7 @@ import {
   subtitlesToSrt,
 } from '../utils/subtitles';
 import { downloadSRT } from '../utils/exportSRT';
+import { clientSideExport, downloadBlob } from '../export/clientExport';
 
 const SEED_DURATION = 12;
 
@@ -37,6 +38,8 @@ const VideoEditor = () => {
   const [retranscribing, setRetranscribing] = useState(false);
   const [exportPhase, setExportPhase] = useState('');
   const [error, setError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
 
   const selectedSubtitle = useMemo(
     () => subtitles.find((s) => s.id === selectedId) || subtitles[0] || null,
@@ -63,15 +66,24 @@ const VideoEditor = () => {
           return;
         }
 
-        const parsed = data.video.subtitleSrt
-          ? parseSrtToSubtitles(data.video.subtitleSrt)
-          : data.video.transcription
-            ? generateSeedSubtitles(data.video.transcription || '', SEED_DURATION)
-            : [];
+        // Prefer captionsJson (has word-level data) over SRT-only
+        let parsed;
+        if (Array.isArray(data.video.captionsJson) && data.video.captionsJson.length > 0) {
+          parsed = data.video.captionsJson.map((cap, i) => normalizeSubtitle({
+            ...cap,
+            id: cap.id ?? i + 1,
+          }, i));
+        } else if (data.video.subtitleSrt) {
+          parsed = parseSrtToSubtitles(data.video.subtitleSrt);
+        } else if (data.video.transcription) {
+          parsed = generateSeedSubtitles(data.video.transcription || '', SEED_DURATION);
+        } else {
+          parsed = [];
+        }
 
         setSubtitles(parsed);
         setSelectedId(parsed[0]?.id || null);
-        setNeedsDurationSync(!data.video.subtitleSrt && parsed.length > 0);
+        setNeedsDurationSync(!data.video.subtitleSrt && !data.video.captionsJson && parsed.length > 0);
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to load video');
       } finally {
@@ -129,15 +141,18 @@ const VideoEditor = () => {
   const updateSubtitle = useCallback((uid, patch) => {
     setSubtitles((prev) =>
       prev
-        .map((s) =>
-          s.id === uid
-            ? normalizeSubtitle({
-              ...s,
-              ...patch,
-              text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text,
-            })
-            : s
-        )
+        .map((s) => {
+          if (s.id !== uid) return s;
+          const merged = {
+            ...s,
+            ...patch,
+            text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text,
+          };
+          // Ensure words/effect survive through normalizeSubtitle
+          if (s.words && !patch.words) merged.words = s.words;
+          if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
+          return normalizeSubtitle(merged);
+        })
         .sort((a, b) => a.start - b.start)
     );
   }, []);
@@ -249,6 +264,47 @@ const VideoEditor = () => {
     }
   }, [subtitles, video]);
 
+  const handleQuickExport = useCallback(async () => {
+    if (!subtitles.length) return;
+    const v = videoRef.current;
+    if (!v) return;
+
+    setExporting(true);
+    setExportProgress(0);
+    setError('');
+
+    // Pause video first so we can restart it from t=0 inside the export
+    v.pause();
+    setIsPlaying(false);
+
+    try {
+      const normalized = subtitles
+        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
+        .sort((a, b) => a.start - b.start);
+
+      const blob = await clientSideExport({
+        videoElement: v,
+        subtitles: normalized,
+        onProgress: setExportProgress,
+      });
+
+      const filename = video?.title
+        ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-quicksubs.webm`
+        : `quicksubs-${Date.now()}.webm`;
+
+      downloadBlob(blob, filename);
+      setExportProgress(100);
+    } catch (err) {
+      console.error('Quick export failed:', err);
+      setError(`Quick export failed: ${err.message}`);
+    } finally {
+      setExporting(false);
+      // Pause the video (it was played during export) and reset to start
+      videoRef.current?.pause();
+      setIsPlaying(false);
+    }
+  }, [subtitles, video]);
+
   const pollRef = useRef(null);
   useEffect(() => () => clearInterval(pollRef.current), []);
 
@@ -330,7 +386,9 @@ const VideoEditor = () => {
         onTogglePlay={togglePlay}
         onExport={handleExport}
         onExportSRT={handleExportSRT}
+        onQuickExport={handleQuickExport}
         saving={saving}
+        exporting={exporting}
         exportPhase={exportPhase}
         outputUrl={video?.outputUrl}
         currentTime={currentTime}
@@ -424,6 +482,8 @@ const VideoEditor = () => {
               onLoadedMetadata={handleLoadedMetadata}
               onPause={() => setIsPlaying(false)}
               onPlay={() => setIsPlaying(true)}
+              onEnded={() => setIsPlaying(false)}
+              onTogglePlay={togglePlay}
               onUpdateStyle={updateSubtitleStyle}
               currentTime={currentTime}
             />
@@ -454,6 +514,96 @@ const VideoEditor = () => {
         onSeek={seek}
         onUpdateSubtitle={updateSubtitle}
       />
+
+      {/* ── Quick Export Progress Overlay ──────────────────────────────── */}
+      {exporting && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 200,
+            background: 'rgba(0,0,0,0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              background: '#1e2127',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: 16,
+              padding: '36px 40px',
+              width: 360,
+              boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+              display: 'flex', flexDirection: 'column', gap: 20,
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div
+                style={{
+                  width: 36, height: 36, borderRadius: 8,
+                  background: 'linear-gradient(135deg, #4c6ef5, #7950f2)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="white">
+                  <path d="M3 10a7 7 0 1114 0A7 7 0 013 10zm7-4a1 1 0 00-1 1v4l2.5 1.5a1 1 0 001-1.73L11 9.42V7a1 1 0 00-1-1z"/>
+                </svg>
+              </div>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 15, color: '#f1f3f5' }}>Exporting Video…</div>
+                <div style={{ fontSize: 12, color: '#868e96', marginTop: 2 }}>
+                  Video plays in real-time · do not close this tab
+                </div>
+              </div>
+            </div>
+
+            {/* Progress bar */}
+            <div>
+              <div
+                style={{
+                  height: 6, borderRadius: 999,
+                  background: 'rgba(255,255,255,0.08)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${exportProgress}%`,
+                    borderRadius: 999,
+                    background: 'linear-gradient(90deg, #4c6ef5, #7950f2)',
+                    transition: 'width 0.4s ease',
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'flex', justifyContent: 'space-between',
+                  marginTop: 8, fontSize: 12, color: '#868e96',
+                }}
+              >
+                <span>Rendering captions…</span>
+                <span style={{ color: '#ced4da', fontVariantNumeric: 'tabular-nums' }}>
+                  {exportProgress}%
+                </span>
+              </div>
+            </div>
+
+            {/* Hint */}
+            <div
+              style={{
+                background: 'rgba(76,110,245,0.08)',
+                border: '1px solid rgba(76,110,245,0.2)',
+                borderRadius: 8, padding: '10px 14px',
+                fontSize: 12, color: '#748ffc', lineHeight: 1.5,
+              }}
+            >
+              💡 The exported file is a <strong>.webm</strong> — open it in Chrome,
+              Firefox, or convert to MP4 with Handbrake.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,18 +1,31 @@
 import { Link } from 'react-router-dom';
 
 const fmt = (s) => {
-  const m = Math.floor(s / 60);
+  const m   = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
 const phaseLabel = (phase) => {
-  if (phase === 'saving') return 'Saving…';
+  if (phase === 'saving')    return 'Saving…';
   if (phase === 'rendering') return 'Rendering…';
   return 'Processing…';
 };
 
-const Toolbar = ({ isPlaying, onTogglePlay, onExport, onExportSRT, saving, exportPhase, outputUrl, currentTime, duration, canExport }) => (
+const Toolbar = ({
+  isPlaying,
+  onTogglePlay,
+  onExport,
+  onExportSRT,
+  onQuickExport,
+  saving,
+  exporting,
+  exportPhase,
+  outputUrl,
+  currentTime,
+  duration,
+  canExport,
+}) => (
   <header className="h-12 flex items-center justify-between px-4 bg-surface-800 border-b border-surface-700 shrink-0 select-none">
     {/* Left */}
     <div className="flex items-center gap-3">
@@ -64,8 +77,9 @@ const Toolbar = ({ isPlaying, onTogglePlay, onExport, onExportSRT, saving, expor
       </span>
     </div>
 
-    {/* Right – export + download */}
+    {/* Right – export buttons */}
     <div className="flex items-center gap-2">
+      {/* Download link shown after server export completes */}
       {exportPhase === 'done' && outputUrl && (
         <a
           href={outputUrl}
@@ -77,6 +91,7 @@ const Toolbar = ({ isPlaying, onTogglePlay, onExport, onExportSRT, saving, expor
         </a>
       )}
 
+      {/* SRT download */}
       <button
         onClick={onExportSRT}
         disabled={!canExport}
@@ -86,12 +101,68 @@ const Toolbar = ({ isPlaying, onTogglePlay, onExport, onExportSRT, saving, expor
         SRT
       </button>
 
+      {/* ── Quick Export (client-side, real-time) ── */}
       <button
-        onClick={onExport}
-        disabled={saving || !canExport}
-        className="px-4 py-1.5 rounded-lg text-sm font-medium bg-primary-600 hover:bg-primary-500 disabled:bg-surface-700 disabled:text-surface-500 transition-colors"
+        id="quick-export-btn"
+        onClick={onQuickExport}
+        disabled={exporting || saving || !canExport}
+        title="Export video in-browser using the preview renderer — identical to what you see (WebM)"
+        className="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-700 hover:bg-surface-600 disabled:bg-surface-700 disabled:text-surface-500 disabled:cursor-not-allowed transition-colors text-surface-300 hover:text-white flex items-center gap-1.5"
       >
-        {saving ? phaseLabel(exportPhase) : exportPhase === 'done' ? 'Re-export' : 'Export'}
+        {exporting ? (
+          <>
+            {/* Spinner */}
+            <svg
+              className="w-3.5 h-3.5 animate-spin"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <path strokeLinecap="round" d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+            </svg>
+            Exporting…
+          </>
+        ) : (
+          <>
+            {/* Download arrow icon */}
+            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
+                clipRule="evenodd"
+              />
+            </svg>
+            Quick Export
+          </>
+        )}
+      </button>
+
+      {/* ── Server-side HD Export (via worker) ── */}
+      <button
+        id="hd-export-btn"
+        onClick={onExport}
+        disabled={saving || exporting || !canExport}
+        title="Burn captions into video on the server (HD, MP4) — takes longer"
+        className="px-4 py-1.5 rounded-lg text-sm font-medium bg-primary-600 hover:bg-primary-500 disabled:bg-surface-700 disabled:text-surface-500 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+      >
+        {saving ? (
+          phaseLabel(exportPhase)
+        ) : exportPhase === 'done' ? (
+          'Re-export'
+        ) : (
+          <>
+            {/* Cloud upload icon */}
+            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z"
+                clipRule="evenodd"
+              />
+            </svg>
+            HD Export
+          </>
+        )}
       </button>
     </div>
   </header>

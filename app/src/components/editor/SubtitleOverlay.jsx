@@ -1,6 +1,8 @@
+//dead code
 import { useEffect, useRef, useState, useMemo, memo } from 'react';
 
 import { CAPTION_THEMES } from '../../utils/captionThemes';
+import { getEffectClassName } from '../../utils/textEffects';
 
 const SAFE_AREA_X = 0.08;
 const SAFE_AREA_Y = 0.08;
@@ -158,7 +160,7 @@ const useWordSync = (words, videoRef) => {
  * Modular function: Renders the precise text DOM elements based on Theme and active state.
  * Only triggers UI diffing when local state [activeWordIdx] changes, not every frame.
  */
-const renderCaptions = (lines, theme, themeKey, activeWordIdx, baseLineStyle, textColor, strokeColor, strokeWidth, fontScale) => {
+const renderCaptions = (lines, theme, themeKey, activeWordIdx, baseLineStyle, textColor, strokeColor, strokeWidth, fontScale, effectKey) => {
   return lines.map((lineWords, lineIdx) => {
     const baseBoxStyle = theme.background
       ? {
@@ -206,9 +208,13 @@ const renderCaptions = (lines, theme, themeKey, activeWordIdx, baseLineStyle, te
             if (isActive) transform = 'scale(1.05)';
           }
 
+          const isWordPop = effectKey === 'wordPop' && isActive;
+          const isHighlightSweep = effectKey === 'highlightSweep' && isActive;
+
           return (
             <span
               key={wIdx}
+              className={`caption-word ${isWordPop ? 'caption-word--pop' : ''} ${isHighlightSweep ? 'caption-word--sweep' : ''}`}
               style={{
                 display: 'inline-block',
                 color: wordColor,
@@ -263,6 +269,10 @@ const SubtitleOverlay = ({
   const maxOverlayHeight = Math.max(0, containerHeight - safeInsetY * 2);
   const centerX = (st.xPct ?? 0.5) * containerWidth;
   const centerY = (st.yPct ?? 0.9) * containerHeight;
+
+  // Render text effects
+  const effectKey = subtitle.effect || 'fade';
+  const effectClass = getEffectClassName(effectKey);
 
   // Compile words array safely inside functional context
   const wordsList = useMemo(() => {
@@ -386,6 +396,7 @@ const SubtitleOverlay = ({
       <div
         ref={dragRef}
         style={wrapperStyle}
+        className={`subtitle-overlay-container ${effectClass}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -403,16 +414,20 @@ const SubtitleOverlay = ({
           <span style={{ ...baseLineStyle }}>
             {wordsList.map((w, i) => {
               const isSpoken = activeWordIdx === -1 ? false : i <= activeWordIdx;
+              const isWordPop = effectKey === 'wordPop' && isSpoken;
               return (
                 <span
                   key={i}
+                  className={`caption-word ${isWordPop ? 'caption-word--pop' : ''} ${isSpoken ? 'caption-word--ali-active' : ''}`}
                   style={{
+                    display: 'inline-block',
+                    marginRight: i < wordsList.length - 1 ? '0.3em' : '0',
                     color: isSpoken ? activeColor : secondaryColor,
                     fontWeight: isSpoken ? '700' : '400',
                     transition: 'color 0.1s ease, font-weight 0.1s ease',
                   }}
                 >
-                  {w.word}{i < wordsList.length - 1 ? ' ' : ''}
+                  {w.word}
                 </span>
               );
             })}
@@ -427,6 +442,7 @@ const SubtitleOverlay = ({
     <div
       ref={dragRef}
       style={wrapperStyle}
+      className={`subtitle-overlay-container ${effectClass}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -434,7 +450,7 @@ const SubtitleOverlay = ({
     >
       {renderCaptions(
         lines, theme, themeKey, activeWordIdx,
-        baseLineStyle, textColor, strokeColor, strokeWidth, fontScale
+        baseLineStyle, textColor, strokeColor, strokeWidth, fontScale, effectKey
       )}
     </div>
   );

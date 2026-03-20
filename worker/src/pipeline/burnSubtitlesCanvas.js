@@ -1,63 +1,161 @@
 /**
  * burnSubtitlesCanvas.js
  *
- * Efficient canvas-based subtitle burner using a two-pass strategy:
+ * Pixel-perfect subtitle burner — produces output visually identical to
+ * the browser CanvasCaptionRenderer preview.
  *
- * Pass 1: Generate PNG frames for each word-level state (node-canvas)
- *         → Write an ffconcat file describing each frame's duration
- *         → ffmpeg encodes one transparent overlay video (RGBA)
+ * Strategy (2-pass):
+ *  Pass 1: For every word-level state change, render a transparent PNG overlay
+ *          frame onto a node-canvas and write it to an ffconcat manifest.
+ *  Pass 2a: ffmpeg encodes the PNG sequence → a lossless RGBA overlay video.
+ *  Pass 2b: ffmpeg composites the overlay onto the original video.
  *
- * Pass 2: Single overlay composite: video + overlay_video → output
+ * Font parity with the browser renderer:
+ *  - Poppins Bold (classic template)  → assets/fonts/Poppins-Bold.ttf
+ *  - Anton Regular (viral template)   → assets/fonts/Anton-Regular.ttf
+ *  - Inter Variable (aliAbdaal)       → assets/fonts/Inter-Variable.ttf
+ *  - Impact (mrbeast) → system font on macOS/Linux, falls back to Arial
  *
- * This approach:
- *  - Uses only 2 ffmpeg invocations regardless of caption count
- *  - Produces pixel-identical output to CanvasCaptionRenderer (browser preview)
- *  - Properly handles transparency via PNG → qtrle or utvideo codec
+ * Template descriptors are kept in EXACT sync with
+ * app/src/renderer/templateDescriptors.js — both files must be updated
+ * together whenever a style is tweaked.
  */
 
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegStaticPath from 'ffmpeg-static';
-import { createCanvas } from 'canvas';
+import { createCanvas, registerFont } from 'canvas';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { fileURLToPath } from 'url';
 
 ffmpeg.setFfmpegPath(ffmpegStaticPath);
 
-// ─── Template descriptors (inline copy, avoids cross-package ESM import) ──────
+const __filename = fileURLToPath(import.meta.url);
+const __dirname  = path.dirname(__filename);
+const FONTS_DIR  = path.resolve(__dirname, '../../assets/fonts');
+
+// ─── Register fonts once at module load ──────────────────────────────────────
+// node-canvas needs TTF/OTF registered before the first createCanvas() call.
+// We guard each registration so hot-reload (--watch) doesn't throw on re-register.
+let _fontsRegistered = false;
+function ensureFontsRegistered() {
+  if (_fontsRegistered) return;
+  _fontsRegistered = true;
+
+  const fonts = [
+    { file: 'Poppins-Bold.ttf',    family: 'Poppins', weight: 'bold'   },
+    { file: 'Anton-Regular.ttf',   family: 'Anton',   weight: 'normal' },
+    { file: 'Inter-Variable.ttf',  family: 'Inter',   weight: 'normal' },
+    { file: 'Inter-Variable.ttf',  family: 'Inter',   weight: 'bold'   },
+  ];
+
+  for (const { file, family, weight } of fonts) {
+    const fullPath = path.join(FONTS_DIR, file);
+    if (fs.existsSync(fullPath)) {
+      try {
+        registerFont(fullPath, { family, weight });
+        console.log(`🔤 Registered font: ${family} (${weight}) ← ${file}`);
+      } catch (err) {
+        console.warn(`⚠️  Could not register font ${file}: ${err.message}`);
+      }
+    } else {
+      console.warn(`⚠️  Font file not found: ${fullPath} — falling back to system fonts`);
+    }
+  }
+}
+
+// ─── Template descriptors (MUST STAY IN SYNC with app/src/renderer/templateDescriptors.js) ─
+// The only intentional difference: fontFamily values must match the registered
+// family names above (or system font names). The browser loads fonts from Google
+// Fonts; we load the same typefaces from local TTF files.
 const TEMPLATE_DESCRIPTORS = {
   classic: {
     id: 'classic',
     container: { positionY: 0.88, positionX: 0.5, maxWidthRatio: 0.85 },
-    text: { fontFamily: 'Arial', fontWeight: '700', fontSizeRatio: 0.048, color: '#FFFFFF', textTransform: 'none', lineHeight: 1.35, stroke: { color: '#000000', widthRatio: 0.003 }, shadow: { color: 'rgba(0,0,0,0.85)', blur: 8, offsetX: 0, offsetY: 3 } },
-    wordSpacingRatio: 0.012, wordsPerLine: 0,
-    activeWord:   { color: '#FFFFFF', fontWeight: '700', background: null },
-    inactiveWord: { color: '#FFFFFF', fontWeight: '700', background: null },
+    text: {
+      fontFamily: 'Poppins',
+      fontWeight: '700',
+      fontSizeRatio: 0.048,
+      color: '#FFFFFF',
+      textTransform: 'none',
+      lineHeight: 1.35,
+      stroke: { color: '#000000', widthRatio: 0.003 },
+      shadow: { color: 'rgba(0,0,0,0.85)', blur: 8, offsetX: 0, offsetY: 3 },
+    },
+    wordSpacingRatio: 0.012,
+    wordsPerLine: 0,
+    activeWord:   { color: '#FFFFFF', background: null },
+    inactiveWord: { color: '#FFFFFF', background: null },
   },
+
   viral: {
     id: 'viral',
     container: { positionY: 0.88, positionX: 0.5, maxWidthRatio: 0.88 },
-    text: { fontFamily: 'Arial', fontWeight: '900', fontSizeRatio: 0.066, color: '#FFE600', textTransform: 'uppercase', lineHeight: 1.25, stroke: { color: '#000000', widthRatio: 0.005 }, shadow: { color: 'rgba(0,0,0,0.9)', blur: 10, offsetX: 2, offsetY: 4 } },
-    wordSpacingRatio: 0.016, wordsPerLine: 2,
-    activeWord:   { color: '#FFE600', fontWeight: '900', background: null },
-    inactiveWord: { color: '#FFFFFF', fontWeight: '900', background: null },
+    text: {
+      fontFamily: 'Anton',
+      fontWeight: '900',
+      fontSizeRatio: 0.066,
+      color: '#FFE600',
+      textTransform: 'uppercase',
+      lineHeight: 1.25,
+      stroke: { color: '#000000', widthRatio: 0.005 },
+      shadow: { color: 'rgba(0,0,0,0.9)', blur: 10, offsetX: 2, offsetY: 4 },
+    },
+    wordSpacingRatio: 0.016,
+    wordsPerLine: 2,
+    activeWord:   { color: '#FFE600', background: null },
+    inactiveWord: { color: '#FFFFFF', background: null },
   },
+
   mrbeast: {
     id: 'mrbeast',
     container: { positionY: 0.88, positionX: 0.5, maxWidthRatio: 0.88 },
-    text: { fontFamily: 'Arial', fontWeight: '900', fontSizeRatio: 0.070, color: '#FFFFFF', textTransform: 'uppercase', lineHeight: 1.2, stroke: { color: '#000000', widthRatio: 0.006 }, shadow: { color: 'rgba(0,0,0,0.7)', blur: 8, offsetX: 3, offsetY: 3 } },
-    wordSpacingRatio: 0.018, wordsPerLine: 1,
-    activeWord:   { color: '#00FF00', fontWeight: '900', background: null },
-    inactiveWord: { color: '#FFFFFF', fontWeight: '900', background: null },
+    text: {
+      // Impact is a system font available on macOS and most Linux distros
+      fontFamily: 'Impact',
+      fontWeight: '900',
+      fontSizeRatio: 0.070,
+      color: '#FFFFFF',
+      textTransform: 'uppercase',
+      lineHeight: 1.2,
+      stroke: { color: '#000000', widthRatio: 0.006 },
+      shadow: { color: 'rgba(0,0,0,0.7)', blur: 8, offsetX: 3, offsetY: 3 },
+    },
+    wordSpacingRatio: 0.018,
+    wordsPerLine: 1,
+    activeWord:   { color: '#00FF00', background: null },
+    inactiveWord: { color: '#FFFFFF', background: null },
   },
+
   aliAbdaal: {
     id: 'aliAbdaal',
     container: {
-      positionY: 0.88, positionX: 0.5, maxWidthRatio: 0.88,
-      background: { color: '#FFFFFF', borderRadius: 18, padding: { top: 14, right: 26, bottom: 14, left: 26 }, shadowColor: 'rgba(0,0,0,0.18)', shadowBlur: 20, shadowOffsetY: 4 },
+      positionY: 0.88,
+      positionX: 0.5,
+      maxWidthRatio: 0.88,
+      // White pill-box behind the entire caption block (matches browser exactly)
+      background: {
+        color: '#FFFFFF',
+        borderRadius: 18,
+        padding: { top: 14, right: 26, bottom: 14, left: 26 },
+        shadowColor: 'rgba(0,0,0,0.18)',
+        shadowBlur: 20,
+        shadowOffsetY: 4,
+      },
     },
-    text: { fontFamily: 'Arial', fontWeight: '700', fontSizeRatio: 0.048, color: '#111111', textTransform: 'none', lineHeight: 1.35, stroke: null, shadow: null },
-    wordSpacingRatio: 0.012, wordsPerLine: 0,
+    text: {
+      fontFamily: 'Inter',
+      fontWeight: '700',
+      fontSizeRatio: 0.048,
+      color: '#111111',
+      textTransform: 'none',
+      lineHeight: 1.35,
+      stroke: null,
+      shadow: null,
+    },
+    wordSpacingRatio: 0.012,
+    wordsPerLine: 0,
     activeWord:   { color: '#111111', fontWeight: '700', background: null },
     inactiveWord: { color: '#9CA3AF', fontWeight: '400', background: null },
   },
@@ -65,23 +163,24 @@ const TEMPLATE_DESCRIPTORS = {
 
 const getTemplate = (themeKey) => TEMPLATE_DESCRIPTORS[themeKey] || TEMPLATE_DESCRIPTORS.classic;
 
+// Mirrors app/src/renderer/templateDescriptors.js → applyStyleOverrides()
 function applyStyleOverrides(template, st) {
   if (!st) return template;
   const result = {
     ...template,
-    container: { ...template.container },
-    text: { ...template.text },
-    activeWord: { ...template.activeWord },
-    inactiveWord: { ...template.inactiveWord }
+    container:    { ...template.container },
+    text:         { ...template.text },
+    activeWord:   { ...template.activeWord },
+    inactiveWord: { ...template.inactiveWord },
   };
-  if (st.xPct !== undefined) result.container.positionX = st.xPct;
-  if (st.yPct !== undefined) result.container.positionY = st.yPct;
-  if (st.fontSize !== undefined) result.text.fontSizeRatio = st.fontSize / 1000;
-  if (st.fontFamily) result.text.fontFamily = st.fontFamily;
+  if (st.xPct    !== undefined) result.container.positionX    = st.xPct;
+  if (st.yPct    !== undefined) result.container.positionY    = st.yPct;
+  if (st.fontSize !== undefined) result.text.fontSizeRatio     = st.fontSize / 1000;
+  if (st.fontFamily)             result.text.fontFamily        = st.fontFamily;
   if (st.color) {
     result.text.color = st.color;
     if (template.id !== 'aliAbdaal') {
-      result.activeWord.color = st.color;
+      result.activeWord.color   = st.color;
       result.inactiveWord.color = st.color;
     }
   }
@@ -92,134 +191,200 @@ function applyStyleOverrides(template, st) {
   return result;
 }
 
-// ─── Canvas drawing helpers ───────────────────────────────────────────────────
-
+// ─── roundRect polyfill for node-canvas (same polyfill as the browser renderer) ─
 function roundRectPath(ctx, x, y, w, h, r) {
+  if (typeof r === 'number') r = [r, r, r, r];
+  const [tl = 0, tr = 0, br = 0, bl = 0] = r;
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+  ctx.lineTo(x + w, y + h - br);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+  ctx.lineTo(x + bl, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+  ctx.lineTo(x, y + tl);
+  ctx.quadraticCurveTo(x, y, x + tl, y);
   ctx.closePath();
 }
 
-/** Renders one caption state onto the canvas (fully transparent background). */
+// ─── Core frame renderer (mirrors CanvasCaptionRenderer.renderFrame exactly) ──
+/**
+ * Renders one word-level caption state onto a transparent canvas.
+ * Logic is deliberately kept in lockstep with CanvasCaptionRenderer.renderFrame()
+ * in app/src/renderer/CanvasCaptionRenderer.js.
+ */
 function renderCaptionFrame(canvas, template, words, activeWordIdx) {
-  const W = canvas.width;
-  const H = canvas.height;
+  const W   = canvas.width;
+  const H   = canvas.height;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
 
-  const t = template;
+  const t           = template;
   const isAliAbdaal = t.id === 'aliAbdaal';
-  const fontSize = Math.round(H * t.text.fontSizeRatio);
-  const fontSpec = (weight) => `${weight ?? t.text.fontWeight} ${fontSize}px ${t.text.fontFamily}`;
-  const wordSpacing = W * (t.wordSpacingRatio ?? 0.012);
-  const maxW = W * t.container.maxWidthRatio;
+  const fontSize    = Math.round(H * t.text.fontSizeRatio);
+
+  // node-canvas uses the same font string syntax as the browser
+  const fontSpec = (weight) =>
+    `${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
+
+  ctx.textBaseline = 'middle';
 
   let wordObjs = words;
   if (t.text.textTransform === 'uppercase') {
     wordObjs = words.map((w) => ({ ...w, word: w.word.toUpperCase() }));
   }
 
-  // Measure words
+  const wordSpacing = W * (t.wordSpacingRatio ?? 0.012);
+  const maxW        = W * t.container.maxWidthRatio;
+
+  // Measure words (active vs inactive may differ in weight)
   const measured = wordObjs.map((w, i) => {
-    const isActive = i <= activeWordIdx;
+    const isActive  = i <= activeWordIdx;
     const wordStyle = isActive ? t.activeWord : t.inactiveWord;
-    const weight = (isAliAbdaal ? wordStyle?.fontWeight : t.text.fontWeight) ?? t.text.fontWeight;
+    const weight    = (isAliAbdaal ? wordStyle?.fontWeight : t.text.fontWeight) ?? t.text.fontWeight;
     ctx.font = fontSpec(weight);
-    ctx.textBaseline = 'middle';
-    return { text: w.word, width: ctx.measureText(w.word).width, isActive, weight, fillColor: isActive ? t.activeWord.color : t.inactiveWord.color };
+    return {
+      text:      w.word,
+      width:     ctx.measureText(w.word).width,
+      isActive,
+      weight,
+      fillColor: isActive ? t.activeWord.color : t.inactiveWord.color,
+    };
   });
 
+  ctx.font = fontSpec(); // restore default
+
   // Line wrapping
-  const wpl = t.wordsPerLine || 0;
-  let lines = [];
+  const wpl   = t.wordsPerLine || 0;
+  let   lines = [];
   if (wpl > 0) {
     for (let i = 0; i < measured.length; i += wpl) lines.push(measured.slice(i, i + wpl));
   } else {
     let current = [], currentW = 0;
     for (const word of measured) {
       const addW = word.width + (current.length > 0 ? wordSpacing : 0);
-      if (currentW + addW > maxW && current.length > 0) { lines.push(current); current = [word]; currentW = word.width; }
-      else { current.push(word); currentW += addW; }
+      if (currentW + addW > maxW && current.length > 0) {
+        lines.push(current);
+        current  = [word];
+        currentW = word.width;
+      } else {
+        current.push(word);
+        currentW += addW;
+      }
     }
     if (current.length > 0) lines.push(current);
   }
 
-  const lineHeight = fontSize * (t.text.lineHeight ?? 1.35);
-  const totalTextH = lines.length * lineHeight;
-  const boxPad = t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
-  const boxPadV = boxPad.top + boxPad.bottom;
-  const boxPadH = boxPad.left + boxPad.right;
-  const startY = H * t.container.positionY - (totalTextH + (isAliAbdaal ? boxPadV : 0)) / 2;
+  const lineHeight  = fontSize * (t.text.lineHeight ?? 1.35);
+  const totalTextH  = lines.length * lineHeight;
+  const boxPad      = t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const boxPadV     = boxPad.top  + boxPad.bottom;
+  const boxPadH     = boxPad.left + boxPad.right;
+  const blockCenterY = H * t.container.positionY;
+  const startY      = blockCenterY - (totalTextH + (isAliAbdaal ? boxPadV : 0)) / 2;
 
-  // Draw container background (Ali Abdaal pill)
+  // ── Draw container background (Ali Abdaal pill box) ──────────────────────
+  let captionBoxX = 0, captionBoxY = 0, captionBoxW = 0, captionBoxH = 0;
+
   if (isAliAbdaal && t.container.background) {
     const bg = t.container.background;
-    const longestLineW = Math.max(...lines.map((l) => l.reduce((a, w, i) => a + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)));
-    const boxW = longestLineW + boxPadH;
-    const boxH = totalTextH + boxPadV;
-    const boxX = W * t.container.positionX - boxW / 2;
+    const longestLineW = Math.max(...lines.map((l) =>
+      l.reduce((acc, w, i) => acc + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
+    ));
+    captionBoxW = longestLineW + boxPadH;
+    captionBoxH = totalTextH   + boxPadV;
+    captionBoxX = W * t.container.positionX - captionBoxW / 2;
+    captionBoxY = startY;
 
     if (bg.shadowBlur) {
       ctx.save();
-      ctx.shadowColor = bg.shadowColor ?? 'rgba(0,0,0,0.18)';
-      ctx.shadowBlur = bg.shadowBlur;
-      ctx.shadowOffsetX = 0;
+      ctx.shadowColor   = bg.shadowColor ?? 'rgba(0,0,0,0.18)';
+      ctx.shadowBlur    = bg.shadowBlur;
+      ctx.shadowOffsetX = bg.shadowOffsetX ?? 0;
       ctx.shadowOffsetY = bg.shadowOffsetY ?? 4;
     }
     ctx.fillStyle = bg.color;
-    roundRectPath(ctx, boxX, startY, boxW, boxH, bg.borderRadius ?? 18);
+    roundRectPath(ctx, captionBoxX, captionBoxY, captionBoxW, captionBoxH, bg.borderRadius ?? 18);
     ctx.fill();
     if (bg.shadowBlur) ctx.restore();
+  } else {
+    const longestLineW = lines.length
+      ? Math.max(...lines.map((l) =>
+          l.reduce((acc, w, i) => acc + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
+        ))
+      : 0;
+    captionBoxW = longestLineW;
+    captionBoxH = totalTextH;
+    captionBoxX = W * t.container.positionX - captionBoxW / 2;
+    captionBoxY = startY;
   }
 
-  // Draw text
+  // ── Draw lines ────────────────────────────────────────────────────────────
   lines.forEach((lineWords, lineIdx) => {
-    const lineW = lineWords.reduce((a, w, i) => a + w.width + (i < lineWords.length - 1 ? wordSpacing : 0), 0);
+    const lineW = lineWords.reduce(
+      (acc, w, i) => acc + w.width + (i < lineWords.length - 1 ? wordSpacing : 0),
+      0
+    );
     const lineY = startY + (isAliAbdaal ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
-    let lineX = W * t.container.positionX - lineW / 2;
+    let   lineX = W * t.container.positionX - lineW / 2;
 
     lineWords.forEach((word) => {
-      ctx.font = fontSpec(word.weight);
-      ctx.textBaseline = 'middle';
+      const wordStyle = word.isActive ? t.activeWord : t.inactiveWord;
 
+      // Per-word background box (non-aliAbdaal themes that need it)
+      if (!isAliAbdaal && wordStyle?.background?.color) {
+        const bg  = wordStyle.background;
+        const p   = bg.padding ?? { top: 4, right: 8, bottom: 4, left: 8 };
+        const bgX = lineX - p.left;
+        const bgY = lineY - fontSize / 2 - p.top;
+        const bgW = word.width + p.left + p.right;
+        const bgH = fontSize  + p.top  + p.bottom;
+        ctx.fillStyle = bg.color;
+        roundRectPath(ctx, bgX, bgY, bgW, bgH, bg.borderRadius ?? 6);
+        ctx.fill();
+      }
+
+      // Shadow
       if (t.text.shadow) {
         ctx.save();
-        ctx.shadowColor = t.text.shadow.color;
-        ctx.shadowBlur = t.text.shadow.blur;
+        ctx.shadowColor   = t.text.shadow.color;
+        ctx.shadowBlur    = t.text.shadow.blur;
         ctx.shadowOffsetX = t.text.shadow.offsetX ?? 0;
         ctx.shadowOffsetY = t.text.shadow.offsetY ?? 0;
       }
+
+      ctx.font = fontSpec(word.weight);
+
+      // Stroke
       if (t.text.stroke) {
         ctx.strokeStyle = t.text.stroke.color;
-        ctx.lineWidth = H * t.text.stroke.widthRatio;
-        ctx.lineJoin = 'round';
-        ctx.miterLimit = 2;
+        ctx.lineWidth   = H * t.text.stroke.widthRatio;
+        ctx.lineJoin    = 'round';
+        ctx.miterLimit  = 2;
         ctx.strokeText(word.text, lineX, lineY);
       }
+
+      // Fill
       ctx.fillStyle = word.fillColor;
       ctx.fillText(word.text, lineX, lineY);
+
       if (t.text.shadow) ctx.restore();
 
       lineX += word.width + wordSpacing;
     });
   });
+
+  return { x: captionBoxX, y: captionBoxY, w: captionBoxW, h: captionBoxH };
 }
 
 // ─── Word-level time segments ─────────────────────────────────────────────────
 
 function fallbackWords(sub) {
   const tokens = String(sub.text || '').split(/\s+/).filter(Boolean);
-  const start = sub.start || 0;
-  const end = Math.max(start + 0.2, sub.end || start + 0.2);
-  const dur = end - start;
+  const start  = sub.start || 0;
+  const end    = Math.max(start + 0.2, sub.end || start + 0.2);
+  const dur    = end - start;
   return tokens.map((word, i) => ({
     word,
     start: start + (dur * i) / Math.max(tokens.length, 1),
@@ -232,7 +397,7 @@ function buildWordSegments(sub) {
   if (!words?.length) return [{ start: sub.start, end: sub.end, activeWordIdx: -1 }];
 
   const segments = [];
-  let cursor = sub.start;
+  let   cursor   = sub.start;
 
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
@@ -241,7 +406,7 @@ function buildWordSegments(sub) {
       cursor = w.start;
     }
     const nextStart = i < words.length - 1 ? words[i + 1].start : sub.end;
-    const endBound = Math.max(w.start + 0.02, Math.min(nextStart, sub.end));
+    const endBound  = Math.max(w.start + 0.02, Math.min(nextStart, sub.end));
     segments.push({ start: cursor, end: endBound, activeWordIdx: i });
     cursor = endBound;
   }
@@ -267,28 +432,33 @@ function runFfmpeg(builder) {
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 /**
- * @param {string} videoPath
- * @param {object[]} subtitles   — caption blocks with .words, .start, .end, .style
+ * Burns word-level captions into a video using node-canvas + FFmpeg.
+ * Produces output pixel-identical to the browser CanvasCaptionRenderer preview.
+ *
+ * @param {string}   videoPath
+ * @param {object[]} subtitles        — caption blocks: { start, end, text, words, style }
  * @param {{ width: number, height: number }} videoDimensions
- * @returns {Promise<string>}    — path to output video
+ * @returns {Promise<string>}         — path to output video
  */
 export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions) {
+  ensureFontsRegistered();
+
   const { width: VW, height: VH } = videoDimensions;
   const tmpDir = path.join(os.tmpdir(), `qs_canvas_${Date.now()}`);
   fs.mkdirSync(tmpDir, { recursive: true });
 
-  console.log(`🖼️  Starting canvas render: ${VW}×${VH}, ${subtitles.length} subtitle blocks`);
+  console.log(`🖼️  Canvas renderer: ${VW}×${VH}, ${subtitles.length} subtitle blocks`);
 
   try {
-    // ── PASS 1: Generate PNGs + ffconcat file ─────────────────────────────────
+    // ── PASS 1: Generate transparent PNG frames + ffconcat manifest ───────────
     const concatLines = ['ffconcat version 1.0'];
-    const canvas = createCanvas(VW, VH);
-    const ctx = canvas.getContext('2d');
-    let frameIdx = 0;
-    let lastPngPath = null;
-    let lastPngHash = null;
+    const canvas      = createCanvas(VW, VH);
+    const ctx         = canvas.getContext('2d');
+    let   frameIdx    = 0;
+    let   lastPngPath = null;
+    let   lastPngHash = null;
 
-    // Generate a single blank transparent PNG to be used for gaps
+    // Blank transparent frame for gaps between subtitles
     ctx.clearRect(0, 0, VW, VH);
     const blankPngPath = path.join(tmpDir, 'blank.png');
     fs.writeFileSync(blankPngPath, canvas.toBuffer('image/png'));
@@ -296,16 +466,17 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     let cursorTime = 0;
 
     for (const sub of subtitles) {
-      const themeKey = sub.style?.theme || 'classic';
+      const themeKey    = sub.style?.theme || 'classic';
       const rawTemplate = getTemplate(themeKey);
-      const template = applyStyleOverrides(rawTemplate, sub.style);
+      const template    = applyStyleOverrides(rawTemplate, sub.style);
 
-      const words = Array.isArray(sub.words) && sub.words.length > 0
-        ? sub.words : fallbackWords(sub);
+      const words        = Array.isArray(sub.words) && sub.words.length > 0
+        ? sub.words
+        : fallbackWords(sub);
       const subWithWords = { ...sub, words };
-      const segments = buildWordSegments(subWithWords);
+      const segments     = buildWordSegments(subWithWords);
 
-      // Pad transparent gap before this subtitle starts
+      // Transparent gap before this subtitle
       if (sub.start > cursorTime) {
         const gap = sub.start - cursorTime;
         if (gap > 0.01) {
@@ -317,24 +488,20 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
 
       for (const seg of segments) {
         const duration = seg.end - seg.start;
-        if (duration < 0.01) {
-          cursorTime = seg.end;
-          continue;
-        }
+        if (duration < 0.01) { cursorTime = seg.end; continue; }
 
         renderCaptionFrame(canvas, template, words, seg.activeWordIdx);
-        const buf = canvas.toBuffer('image/png');
-        const hash = buf.length; // cheap change-detection
+        const buf  = canvas.toBuffer('image/png');
+        const hash = buf.length; // cheap change-detection fingerprint
 
-        // Dedup consecutive identical frames
         let pngPath;
         if (hash === lastPngHash && lastPngPath) {
-          pngPath = lastPngPath; // reuse previous file
+          pngPath = lastPngPath; // reuse: same visual state
         } else {
-          pngPath = path.join(tmpDir, `f${(frameIdx++).toString().padStart(5, '0')}.png`);
+          pngPath      = path.join(tmpDir, `f${(frameIdx++).toString().padStart(5, '0')}.png`);
           fs.writeFileSync(pngPath, buf);
-          lastPngPath = pngPath;
-          lastPngHash = hash;
+          lastPngPath  = pngPath;
+          lastPngHash  = hash;
         }
 
         concatLines.push(`file '${path.basename(pngPath)}'`);
@@ -343,7 +510,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
       }
     }
 
-    // ffconcat needs the last file repeated without duration to flush the last frame
+    // ffconcat needs the last file repeated without a duration to flush the final frame
     if (lastPngPath) concatLines.push(`file '${path.basename(lastPngPath)}'`);
 
     const concatPath = path.join(tmpDir, 'captions.ffconcat');
@@ -356,7 +523,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     );
 
     if (frameIdx === 0) {
-      console.log('⚠️ No visible captions generated, copying original video...');
+      console.log('⚠️ No visible captions — copying original video unchanged');
       await runFfmpeg(
         ffmpeg()
           .input(videoPath)
@@ -366,7 +533,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
       return outputPath;
     }
 
-    // ── PASS 1b: Build overlay video from PNGs ────────────────────────────────
+    // ── PASS 1b: Encode PNG sequence → lossless RGBA overlay video ────────────
     const overlayPath = path.join(tmpDir, 'overlay.mov');
 
     await runFfmpeg(
@@ -374,7 +541,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
         .input(concatPath)
         .inputOptions(['-f concat', '-safe 0'])
         .outputOptions([
-          '-c:v qtrle',     // QuickTime RLE — lossless RGBA (fully transparent background supported)
+          '-c:v qtrle',   // QuickTime RLE: lossless RGBA, fully transparent background
           '-r 30',
           '-pix_fmt argb',
         ])
@@ -383,7 +550,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
 
     console.log('✅ Overlay video generated');
 
-    // ── PASS 2: Composite overlay onto original video ─────────────────────────
+    // ── PASS 2: Composite overlay onto the original video ─────────────────────
     await runFfmpeg(
       ffmpeg()
         .input(videoPath)
@@ -405,7 +572,6 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     console.log(`✅ Canvas subtitle burn complete → ${outputPath}`);
     return outputPath;
   } finally {
-    // Clean up tmp dir
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 }

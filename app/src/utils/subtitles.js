@@ -26,13 +26,24 @@ export const normalizeSubtitle = (subtitle, index = 0) => {
   const start = Math.max(0, toNumber(subtitle.start, index * 2));
   const end = Math.max(start + 0.2, toNumber(subtitle.end, start + 2));
 
-  return {
+  const result = {
     id: subtitle.id ?? index + 1,
     start,
     end,
     text: normalizeToLatin(String(subtitle.text || '')),
     style,
   };
+
+  // Preserve word-level timestamps if present (critical for sync accuracy)
+  if (Array.isArray(subtitle.words) && subtitle.words.length > 0) {
+    result.words = subtitle.words;
+  }
+
+  // Preserve transition/effect settings
+  if (subtitle.effect) result.effect = subtitle.effect;
+  if (subtitle.transition) result.transition = subtitle.transition;
+
+  return result;
 };
 
 export const normalizeToLatin = (value) => {
@@ -48,21 +59,52 @@ export const normalizeToLatin = (value) => {
 
 /**
  * Find the subtitle active at `currentTime`.
- * Uses a larger EPSILON (300ms) to ensure the caption block appears on screen 
- * well before the active-word highlighting triggers (240ms). 
- * This creates a super smooth entry without clipping the visual pop.
+ * Uses O(log n) binary search for 60fps performance.
+ * Falls back to a small EPSILON window to allow captions to render
+ * slightly before they start and linger slightly after they end.
  */
-const EPSILON = 0.30; 
+const EPSILON = 0.30;
 
 export const findActiveSubtitle = (subtitles, currentTime) => {
-  // 1. Strict match first (guarantees we don't accidentally skip an actively playing subtitle)
-  const exact = subtitles.find((s) => currentTime >= s.start && currentTime <= s.end);
-  if (exact) return exact;
+  if (!subtitles.length) return null;
 
-  // 2. Fuzzy match (allows the caption to render 300ms before it starts and linger 300ms after)
-  return subtitles.find(
-    (s) => currentTime >= s.start - EPSILON && currentTime <= s.end + EPSILON
-  ) || null;
+  // Binary search for the subtitle whose start <= currentTime
+  let lo = 0;
+  let hi = subtitles.length - 1;
+  let best = -1;
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (subtitles[mid].start <= currentTime) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  // Check exact match at `best`
+  if (best >= 0 && currentTime >= subtitles[best].start && currentTime <= subtitles[best].end) {
+    return subtitles[best];
+  }
+
+  // Check next subtitle (may be within EPSILON lookahead)
+  if (best + 1 < subtitles.length) {
+    const next = subtitles[best + 1];
+    if (currentTime >= next.start - EPSILON && currentTime <= next.end + EPSILON) {
+      return next;
+    }
+  }
+
+  // Check current with EPSILON window (allows linger after end)
+  if (best >= 0) {
+    const curr = subtitles[best];
+    if (currentTime >= curr.start - EPSILON && currentTime <= curr.end + EPSILON) {
+      return curr;
+    }
+  }
+
+  return null;
 };
 
 /* ── SRT ─────────────────────────────────────────────── */
@@ -166,13 +208,16 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
     const spacing = parseFloat(t.letterSpacing) || 0;
 
     const hasBox = !!t.background;
-    // For Ali Abdaal: Use BorderStyle 3 (box) with rounded corners via border/shadow
-    // For other themes: use their original border styles
+    // For Ali Abdaal: We must use BorderStyle 3. Natively, ASS does not support border-radius for boxes.
+    // The previous 'BorderStyle 1 (Outline)' trick traces character height variations (ascenders/descenders),
+    // which incorrectly yields a bumpy 'cloud' contour rather than a flat UI box.
     const borderStyle = isAliAbdaal ? 3 : (hasBox ? 3 : 1);
+    
+    // For BorderStyle 3, Outline determines the padding of the box.
     const outline = isAliAbdaal
-      ? 15   // Larger outline for smoother rounded effect
+      ? 15   // Generous padding for the clean rectangular box
       : (hasBox ? 10 : ((t.strokeWidth ?? 2) / 2));
-    const shadow = isAliAbdaal ? 4 : (hasBox ? 0 : 1);
+    const shadow = isAliAbdaal ? 0 : (hasBox ? 0 : 1);
     // For Ali Abdaal: white background (via large outline), dark text
     const outlineColor = isAliAbdaal
       ? hexToAssBGR('#FFFFFF')  // white outline creates the pill background
@@ -180,7 +225,7 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
       ? hexToAssBGR(t.background)
       : hexToAssBGR(rst.stroke ?? t.stroke);
     const backColor = isAliAbdaal
-      ? hexToAssBGR('#FFFFFF') // white background for box style
+      ? hexToAssBGR('#FFFFFF') // white shadow core
       : hasBox
       ? hexToAssBGR(t.background) // Use theme background color for other boxes
       : '&H80000000'; // transparent for non-box styles
@@ -210,6 +255,7 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
       const st = sub.style || DEFAULT_STYLE;
       const themeKey = st.theme || 'classic';
       const theme = CAPTION_THEMES[themeKey] || CAPTION_THEMES.classic;
+      const effectKey = sub.effect || 'fade';
 
       let text = normalizeToLatin(sub.text);
       if (theme.textTransform === 'uppercase') text = text.toUpperCase();
@@ -226,24 +272,74 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
         overrides.push(`\\3c${hexToAssColor(st.stroke)}`);
       }
 
-      // ── Ali Abdaal: Force white box with rounded corners using BorderStyle 3 ─────
+      // ── Reliable Fallback Words Generator ────────────────────────────
+      // Mimics React frontend exact word synthesis so highlight works even on old SRT caches
+      let words = Array.isArray(sub.words) && sub.words.length > 0 ? sub.words : null;
+      if (!words) {
+        const tokens = text.split(/\s+/).filter(Boolean);
+        const start = sub.start || 0;
+        const end = Math.max(start + 0.2, sub.end || start + 0.2);
+        const duration = end - start;
+        words = tokens.map((w, i) => ({
+          word: w,
+          start: start + (duration * i) / Math.max(tokens.length, 1),
+          end: i === tokens.length - 1 ? end : start + (duration * (i + 1)) / Math.max(tokens.length, 1),
+        }));
+      }
+
+      // ── Ali Abdaal: Word-level state rendering ─────
       if (themeKey === 'aliAbdaal') {
-        // Use dark text color for all words
         const activeAss = hexToAssColor(theme.activeColor || '#111111');
-        
-        // Force white box with smoother rounded effect
+        const secondaryAss = hexToAssColor(theme.secondaryColor || '#9CA3AF');
+
         const aliOverrides = [
           ...overrides,
-          '\\1c' + activeAss,  // dark text
-          '\\3c&HFFFFFF&',    // white outline (blends with background)
-          '\\4c&H00FFFFFF&',  // white background
-          '\\bord15',         // larger outline for smoother corners
-          '\\shad4',          // larger shadow for rounded effect
-          '\\b3'               // BorderStyle 3 (box)
+          '\\3c&HFFFFFF&',    // White padding border
+          '\\4c&HFFFFFF&',    // White back color (box)
+          '\\bord15',         // Padding thickness
+          '\\shad0',          // No shadow for modern flat look
         ];
+
+        // Emit exact consecutive subtitle slices to mimic React state changes
+        const lines = [];
         
-        const tags = `{${aliOverrides.join('')}}`;
-        return `Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${themeKey},,0,0,0,,${tags}${text}`;
+        // Time segments: before w0, w0..w1, w1..w2, ..., wN..end
+        const timeSegments = [];
+        let cursor = sub.start;
+        
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          if (w.start > cursor) {
+            timeSegments.push({ start: cursor, end: w.start, activeWordIdx: i - 1 });
+            cursor = w.start;
+          }
+          const nextStart = i < words.length - 1 ? words[i + 1].start : sub.end;
+          const endBound = Math.max(w.start + 0.01, Math.min(nextStart, sub.end));
+          timeSegments.push({ start: cursor, end: endBound, activeWordIdx: i });
+          cursor = endBound;
+        }
+        
+        if (cursor < sub.end) {
+          timeSegments.push({ start: cursor, end: sub.end, activeWordIdx: words.length - 1 });
+        }
+
+        // Build one Dialogue line per time segment
+        for (const seg of timeSegments) {
+          if (seg.end - seg.start < 0.01) continue; // Skip zero-duration frames
+          
+          let segText = `{${aliOverrides.join('')}}`;
+          for (let j = 0; j < words.length; j++) {
+            const isSpoken = j <= seg.activeWordIdx;
+            const wText = theme.textTransform === 'uppercase' ? words[j].word.toUpperCase() : words[j].word;
+            const colorTag = `{\\1c${isSpoken ? activeAss : secondaryAss}}`;
+            // Note: trailing space inside the tag construct mimics the React inline-block gap reliably in ASS
+            segText += `${colorTag}${wText}`;
+            if (j < words.length - 1) segText += ' ';
+          }
+          lines.push(`Dialogue: 0,${toAssTime(seg.start)},${toAssTime(seg.end)},${themeKey},,0,0,0,,${segText}`);
+        }
+
+        return lines;
       }
 
       // ── Regular themes ─────────────────────────────────────────────
@@ -253,8 +349,9 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
       }
 
       const tags = `{${overrides.join('')}}`;
-      return `Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${themeKey},,0,0,0,,${tags}${text}`;
+      return [`Dialogue: 0,${toAssTime(sub.start)},${toAssTime(sub.end)},${themeKey},,0,0,0,,${tags}${text}`];
     })
+    .flat()
     .join('\n');
 
   return header + '\n' + events;

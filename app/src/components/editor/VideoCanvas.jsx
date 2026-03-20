@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SubtitleOverlay from './SubtitleOverlay';
+import CanvasSubtitleOverlay from './CanvasSubtitleOverlay';
 
 /** Reference resolution that ASS uses (PlayResX/PlayResY). */
 const REF_W = 1920;
@@ -83,7 +83,7 @@ const VideoCanvas = ({
         onClick={onTogglePlay}
       />
 
-      {/* HTML caption overlay — sits exactly over the displayed video area */}
+      {/* Canvas caption overlay — sits exactly over displayed video area */}
       {activeSubtitle && (
         <div
           className="absolute z-20"
@@ -92,15 +92,13 @@ const VideoCanvas = ({
             top: offsetY,
             width: displayW,
             height: displayH,
-            pointerEvents: 'none',
             overflow: 'hidden',
           }}
         >
-          <SubtitleOverlay
+          <CanvasSubtitleOverlay
             subtitle={activeSubtitle}
             containerWidth={displayW}
             containerHeight={displayH}
-            fontScale={fontScale}
             onUpdateStyle={onUpdateStyle}
             videoRef={videoRef}
           />
