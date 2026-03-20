@@ -215,6 +215,7 @@ export const processTranscribeJob = async (job) => {
       status: 'completed',
       transcription: transcription.text,
       subtitleSrt: srt,
+      captionsJson: captions,
       previewUrl: previewAsset.url,
       previewPublicId: previewAsset.key,
       audioUrl: audioAsset.url,

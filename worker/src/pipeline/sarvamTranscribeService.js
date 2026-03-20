@@ -226,7 +226,15 @@ const processChunksConcurrently = async (chunks, language, concurrency = MAX_CON
 // ── Merge & Format ────────────────────────────────────────────────────────────
 
 /**
+ * Normalizes a single timestamp to 1ms precision (3 decimal places).
+ * This is the single source of truth for rounding — eliminates floating-point drift.
+ */
+const roundMs = (v) => Math.round(v * 1000) / 1000;
+
+/**
  * Applies chunk offsets to local timestamps to construct the global timeline coordinates.
+ * Normalizes to 1ms precision *inline* during offset application to prevent
+ * cumulative floating-point drift that grows with each successive chunk.
  */
 const applyOffsets = (chunkResults) => {
   let fullText = '';
@@ -237,12 +245,14 @@ const applyOffsets = (chunkResults) => {
       fullText = `${fullText} ${result.transcript}`.trim();
     }
 
-    // Shift word timestamps by chunk offset natively
+    const offset = chunk.offset;
+
+    // Shift word timestamps by chunk offset and normalize inline
     for (const word of result.words) {
       allWords.push({
         word: String(word.word).trim(),
-        start: word.start + chunk.offset,
-        end: word.end + chunk.offset,
+        start: roundMs(word.start + offset),
+        end: roundMs(word.end + offset),
       });
     }
   }
@@ -251,26 +261,40 @@ const applyOffsets = (chunkResults) => {
 };
 
 /**
- * Normalizes all timestamps to perfectly truncate floating-point drift.
+ * Normalizes all timestamps to 1ms precision.
  */
 const processTimestamps = (words) => {
   return words.map((w) => ({
     ...w,
-    start: Math.round(w.start * 1000) / 1000,
-    end: Math.round(w.end * 1000) / 1000,
+    start: roundMs(w.start),
+    end: roundMs(w.end),
   }));
 };
 
 /**
- * Eliminates overlapping timescales which occur when AI algorithms backdate clumped syllables.
- * Truncates current.end to securely butt up against next.start.
+ * Eliminates overlapping timescales which occur when AI algorithms backdate clumped syllables
+ * or when chunk boundaries create duplicate regions.
+ * Truncates current.end to butt up against next.start.
+ * Also ensures each word has a minimum duration (20ms) to prevent zero-length words.
  */
 const fixOverlaps = (words) => {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    // Ensure minimum word duration of 20ms
+    if (w.end <= w.start) {
+      w.end = roundMs(w.start + 0.02);
+    }
+  }
   for (let i = 0; i < words.length - 1; i++) {
     const current = words[i];
     const next = words[i + 1];
     if (current.end > next.start) {
+      // Clamp current.end to the next word's start to remove overlap
       current.end = next.start;
+      // Re-enforce minimum duration after clamp
+      if (current.end <= current.start) {
+        current.end = roundMs(current.start + 0.02);
+      }
     }
   }
   return words;
@@ -278,7 +302,7 @@ const fixOverlaps = (words) => {
 
 /**
  * Absorbs micro-gaps (<80ms) between adjacent words.
- * Connects the boundaries to prevent harsh flickering styles, 
+ * Connects the boundaries by snapping to the midpoint to prevent harsh flickering,
  * simulating professional Submagic/Instagram seamless fluid tracking.
  */
 const smoothGaps = (words) => {
@@ -287,9 +311,50 @@ const smoothGaps = (words) => {
     const next = words[i + 1];
     const gap = next.start - current.end;
     if (gap > 0 && gap < 0.08) {
-      next.start = current.end;
+      // Snap to midpoint so neither word's duration is unfairly shortened
+      const mid = roundMs(current.end + gap / 2);
+      current.end = mid;
+      next.start = mid;
     }
   }
+  return words;
+};
+
+/**
+ * Fixes chunk boundaries where the last word of chunk N and the first word
+ * of chunk N+1 may overlap or leave a gap due to independent Sarvam processing.
+ * This runs BEFORE fixOverlaps to specifically handle the 30s boundary seams.
+ */
+const fixChunkBoundaries = (chunkResults, words) => {
+  if (chunkResults.length <= 1) return words;
+
+  // Build a set of chunk boundary times (where previous chunk ends, next begins)
+  let wordIndex = 0;
+  for (let c = 0; c < chunkResults.length - 1; c++) {
+    const chunkWordCount = chunkResults[c].result.words.length;
+    const boundaryIdx = wordIndex + chunkWordCount - 1; // last word index of this chunk
+
+    if (boundaryIdx >= 0 && boundaryIdx < words.length - 1) {
+      const lastWord = words[boundaryIdx];
+      const firstNextWord = words[boundaryIdx + 1];
+
+      const gap = firstNextWord.start - lastWord.end;
+
+      if (gap < 0) {
+        // Overlap at chunk boundary — clamp
+        lastWord.end = firstNextWord.start;
+        if (lastWord.end <= lastWord.start) {
+          lastWord.end = roundMs(lastWord.start + 0.02);
+        }
+      } else if (gap > 0 && gap < 0.3) {
+        // Small gap at boundary — extend last word to fill
+        lastWord.end = firstNextWord.start;
+      }
+    }
+
+    wordIndex += chunkWordCount;
+  }
+
   return words;
 };
 
@@ -299,12 +364,19 @@ const smoothGaps = (words) => {
 const mergeChunkResults = (chunkResults) => {
   let { text, words } = applyOffsets(chunkResults);
 
-  // Sanitize math sequentially across boundaries
+  // 1. Normalize precision first
   words = processTimestamps(words);
+
+  // 2. Fix chunk boundary seams (30s joins)
+  words = fixChunkBoundaries(chunkResults, words);
+
+  // 3. Fix any remaining overlaps across the entire timeline
   words = fixOverlaps(words);
+
+  // 4. Smooth micro-gaps for fluid word highlighting
   words = smoothGaps(words);
-  
-  // Re-verify exactitude after assignments
+
+  // 5. Final precision pass after all mutations
   words = processTimestamps(words);
 
   return { text, words };
