@@ -1,6 +1,25 @@
+/**
+ * Audio Chunker — VAD-based silence splitting
+ * ============================================
+ * Replaces fixed 30-second segments with smart silence-boundary splits to
+ * eliminate cumulative timestamp drift that grew by ~20-50ms per chunk.
+ *
+ * Algorithm:
+ *  1. Run ffmpeg silencedetect to find all silence regions in the audio.
+ *  2. Walk the timeline in ~28s windows, snapping each split point to the
+ *     nearest silence midpoint within ±7s of the target boundary.
+ *  3. If no silence is near a boundary, use a 2s overlap so the next chunk
+ *     can cover the transition and de-duplication can sort it out.
+ *  4. Split audio with exact -ss/-t timestamps (no FFmpeg segment muxer drift).
+ *  5. Store exactStartTime / exactEndTime on every chunk object so offset
+ *     application in the transcription service uses real timestamps, not
+ *     estimates like (chunkIndex * 30).
+ */
+
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { execFileSync } from 'child_process';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
@@ -11,72 +30,277 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CHUNKS_ROOT_DIR = path.resolve(__dirname, '../../tmp/chunks');
 const FFPROBE_BIN = ffprobeStatic.path || 'ffprobe';
+const FFMPEG_BIN = ffmpegStatic;
 
 const ensureDir = (dirPath) => {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
 };
 
-const listChunkFiles = (chunkDir) =>
-  fs
-    .readdirSync(chunkDir)
-    .filter((name) => /^chunk_\d+\.wav$/i.test(name))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map((name) => path.join(chunkDir, name));
+// ── Step 8: Accurate duration via ffprobe ────────────────────────────────────
 
-const getAudioDuration = async (audioPath) => {
-  const { stdout } = await execFileAsync(FFPROBE_BIN, [
-    '-v',
-    'error',
-    '-show_entries',
-    'format=duration',
-    '-of',
-    'default=noprint_wrappers=1:nokey=1',
+/**
+ * Gets the exact audio duration using ffprobe.
+ * This eliminates guessing duration from chunk count and is always accurate.
+ *
+ * @param {string} audioPath
+ * @returns {number} duration in seconds
+ */
+const getAudioDuration = (audioPath) => {
+  const output = execFileSync(FFPROBE_BIN, [
+    '-v', 'quiet',
+    '-show_entries', 'format=duration',
+    '-of', 'csv=p=0',
     audioPath,
-  ]);
+  ], { encoding: 'utf-8' });
 
-  const duration = Number(String(stdout || '').trim());
+  const duration = parseFloat(output.trim());
   if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error('Unable to determine audio duration for chunking');
+    throw new Error(`Unable to determine audio duration for: ${audioPath}`);
   }
-
   return duration;
 };
 
-export const splitAudioIntoChunks = async (audioPath, segmentSeconds = 30, overlapSeconds = 0) => {
-  ensureDir(CHUNKS_ROOT_DIR);
+// ── Step 2: Silence detection ─────────────────────────────────────────────────
 
-  const runDir = path.join(CHUNKS_ROOT_DIR, `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  ensureDir(runDir);
+/**
+ * Runs ffmpeg silencedetect and parses the output into silence regions.
+ * Each region has { start, end, midpoint } in seconds.
+ *
+ * @param {string} audioPath
+ * @returns {Array<{ start: number, end: number, midpoint: number }>}
+ */
+const findSilenceBoundaries = (audioPath) => {
+  let output;
+  try {
+    // silencedetect writes to stderr, so we redirect via 2>&1 using shell=true
+    // ffmpeg exits non-zero when outputting to null — capture stderr via execFileSync
+    output = execFileSync(FFMPEG_BIN, [
+      '-i', audioPath,
+      '-af', 'silencedetect=noise=-35dB:d=0.3',
+      '-f', 'null',
+      '-',
+    ], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // ffmpeg writes silence info to stderr; combine both so we can parse
+    });
+  } catch (err) {
+    // ffmpeg exits with code 1 when writing to /dev/null — stderr has the data
+    output = (err.stderr || '') + (err.stdout || '');
+  }
 
-  const chunkPattern = path.join(runDir, 'chunk_%03d.wav');
+  const silences = [];
+  const lines = output.split('\n');
+  let currentStart = null;
 
-  const duration = await getAudioDuration(audioPath);
-  const step = segmentSeconds - overlapSeconds;
+  for (const line of lines) {
+    const startMatch = line.match(/silence_start:\s*([\d.]+)/);
+    const endMatch = line.match(/silence_end:\s*([\d.]+)/);
+
+    if (startMatch) {
+      currentStart = parseFloat(startMatch[1]);
+    }
+    if (endMatch && currentStart !== null) {
+      const end = parseFloat(endMatch[1]);
+      silences.push({
+        start: currentStart,
+        end,
+        midpoint: (currentStart + end) / 2,
+      });
+      currentStart = null;
+    }
+  }
+
+  console.log(`🔇 Detected ${silences.length} silence region(s) for smart chunking`);
+  return silences;
+};
+
+// ── Step 3: Smart chunk boundaries ───────────────────────────────────────────
+
+/**
+ * Computes chunk {startTime, endTime, hasOverlap} objects from silence midpoints.
+ * Targets ~28s chunks, searching ±7s around each target for a silence midpoint.
+ * Falls back to forced split with 2s overlap if no silence is found nearby.
+ *
+ * @param {number} audioDuration
+ * @param {Array<{ start: number, end: number, midpoint: number }>} silences
+ * @param {number} [targetChunkSize=28]
+ * @param {number} [maxChunkSize=40]
+ * @returns {Array<{ startTime: number, endTime: number, hasOverlap: boolean }>}
+ */
+const createSmartChunks = (audioDuration, silences, targetChunkSize = 28, maxChunkSize = 40) => {
   const chunks = [];
+  let currentStart = 0;
 
-  for (let start = 0, index = 0; start < duration - 0.05; start += step, index += 1) {
-    const outputFile = path.join(runDir, `chunk_${String(index).padStart(3, '0')}.wav`);
-    const window = Math.min(segmentSeconds, duration - start);
+  while (currentStart < audioDuration) {
+    const targetEnd = currentStart + targetChunkSize;
 
-    // Using precise input seeking (-ss before -i) on raw WAV is mathematically 
-    // exact to the 16kHz sample, eliminating segment demuxer drift completely.
-    await execFileAsync(ffmpegStatic, [
+    if (targetEnd >= audioDuration) {
+      // Last chunk — take everything remaining
+      chunks.push({ startTime: currentStart, endTime: audioDuration, hasOverlap: false });
+      break;
+    }
+
+    // Find silence midpoints within ±7s of our target split point
+    const candidates = silences.filter(
+      (s) => s.midpoint >= targetEnd - 7 && s.midpoint <= targetEnd + 7
+    );
+
+    let splitPoint;
+    let hasOverlap = false;
+
+    if (candidates.length > 0) {
+      // Pick the silence closest to our target
+      candidates.sort(
+        (a, b) => Math.abs(a.midpoint - targetEnd) - Math.abs(b.midpoint - targetEnd)
+      );
+      splitPoint = candidates[0].midpoint;
+    } else {
+      // No silence nearby — use target point and add overlap to next chunk
+      splitPoint = targetEnd;
+      hasOverlap = true;
+    }
+
+    if (hasOverlap) {
+      // Add 2s overlap into the next chunk for de-duplication safety
+      chunks.push({
+        startTime: currentStart,
+        endTime: Math.min(splitPoint + 2, audioDuration),
+        hasOverlap: true,
+      });
+    } else {
+      chunks.push({ startTime: currentStart, endTime: splitPoint, hasOverlap: false });
+    }
+
+    currentStart = splitPoint;
+  }
+
+  return chunks;
+};
+
+// ── Step 4: Physical file splitting ──────────────────────────────────────────
+
+/**
+ * Splits the audio file into chunk WAVs using exact -ss/-t timestamps.
+ * Returns chunk descriptor objects including exactStartTime for correct offset application.
+ *
+ * @param {string} audioPath
+ * @param {Array<{ startTime: number, endTime: number, hasOverlap: boolean }>} smartChunks
+ * @param {string} runDir
+ * @returns {Promise<Array<{
+ *   file: string,
+ *   offset: number,        // alias for exactStartTime — consumed by sarvamTranscribeService
+ *   exactStartTime: number,
+ *   exactEndTime: number,
+ *   duration: number,
+ *   hasOverlap: boolean,
+ *   index: number,
+ * }>>}
+ */
+const splitAudioSmartly = async (audioPath, smartChunks, runDir) => {
+  const chunkPaths = [];
+
+  for (let i = 0; i < smartChunks.length; i++) {
+    const chunk = smartChunks[i];
+    const outputPath = path.join(runDir, `chunk_${String(i).padStart(3, '0')}.wav`);
+    const duration = chunk.endTime - chunk.startTime;
+
+    // Precise seeking with -ss before -i so FFmpeg decodes from an exact sample position.
+    // This avoids the segment-muxer drift that accumulates with fixed-length splits.
+    await execFileAsync(FFMPEG_BIN, [
       '-y',
-      '-ss', String(start),
-      '-t', String(window),
+      '-ss', String(chunk.startTime),
+      '-t', String(duration),
       '-i', audioPath,
       '-acodec', 'pcm_s16le',
       '-ar', '16000',
       '-ac', '1',
-      outputFile,
+      outputPath,
     ]);
 
-    chunks.push({
-      file: outputFile,
-      offset: start,
-      index,
+    chunkPaths.push({
+      file: outputPath,
+      offset: chunk.startTime,       // consumed by applyOffsets() in sarvamTranscribeService
+      exactStartTime: chunk.startTime,
+      exactEndTime: chunk.endTime,
+      duration,
+      hasOverlap: chunk.hasOverlap,
+      index: i,
     });
   }
+
+  return chunkPaths;
+};
+
+// ── Public API ────────────────────────────────────────────────────────────────
+
+/**
+ * Splits audio into smart VAD-aligned chunks and returns descriptors with
+ * exact timestamps for drift-free offset application.
+ *
+ * Drop-in replacement for the old fixed-segment splitAudioIntoChunks().
+ * The returned shape is identical: { chunkDir, chunks } where each chunk has
+ * at minimum { file, offset, index } — plus extra fields for de-duplication.
+ *
+ * @param {string} audioPath
+ * @param {number} [targetChunkSize=28]   target chunk length in seconds
+ * @param {number} [_overlapSeconds=0]    ignored (overlap is VAD-driven); kept for API compat
+ * @returns {Promise<{ chunkDir: string, chunks: Array<ChunkDescriptor> }>}
+ */
+export const splitAudioIntoChunks = async (audioPath, targetChunkSize = 28, _overlapSeconds = 0) => {
+  ensureDir(CHUNKS_ROOT_DIR);
+
+  const runDir = path.join(
+    CHUNKS_ROOT_DIR,
+    `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  ensureDir(runDir);
+
+  // Step 8: Get exact duration from ffprobe
+  const audioDuration = getAudioDuration(audioPath);
+  console.log(`⏱️  Audio duration: ${audioDuration.toFixed(3)}s`);
+
+  // Short audio — single chunk, no splitting needed
+  if (audioDuration <= targetChunkSize) {
+    console.log('📦 Audio fits in a single chunk — skipping VAD split');
+    const outputPath = path.join(runDir, 'chunk_000.wav');
+    await execFileAsync(FFMPEG_BIN, [
+      '-y',
+      '-i', audioPath,
+      '-acodec', 'pcm_s16le',
+      '-ar', '16000',
+      '-ac', '1',
+      outputPath,
+    ]);
+    return {
+      chunkDir: runDir,
+      chunks: [{
+        file: outputPath,
+        offset: 0,
+        exactStartTime: 0,
+        exactEndTime: audioDuration,
+        duration: audioDuration,
+        hasOverlap: false,
+        index: 0,
+      }],
+    };
+  }
+
+  // Step 2: Detect silence boundaries
+  const silences = findSilenceBoundaries(audioPath);
+
+  // Step 3: Compute smart split points aligned to silences
+  const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize);
+  console.log(`📦 VAD chunking: ${smartChunks.length} chunk(s) from ${audioDuration.toFixed(1)}s audio`);
+  smartChunks.forEach((c, i) =>
+    console.log(
+      `  Chunk ${i}: ${c.startTime.toFixed(3)}s → ${c.endTime.toFixed(3)}s` +
+      ` (${(c.endTime - c.startTime).toFixed(3)}s)${c.hasOverlap ? ' [overlap]' : ''}`
+    )
+  );
+
+  // Step 4: Create physical WAV files with exact timestamps
+  const chunks = await splitAudioSmartly(audioPath, smartChunks, runDir);
 
   if (!chunks.length) {
     throw new Error('No audio chunks were generated');

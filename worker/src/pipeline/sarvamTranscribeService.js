@@ -245,14 +245,31 @@ const applyOffsets = (chunkResults) => {
       fullText = `${fullText} ${result.transcript}`.trim();
     }
 
-    const offset = chunk.offset;
+    // Use exactStartTime when available (VAD chunker), fall back to offset (legacy)
+    const offset = typeof chunk.exactStartTime === 'number' ? chunk.exactStartTime : chunk.offset;
+    const chunkEnd = typeof chunk.exactEndTime === 'number' ? chunk.exactEndTime : null;
 
     // Shift word timestamps by chunk offset and normalize inline
     for (const word of result.words) {
+      const globalStart = roundMs(word.start + offset);
+      const globalEnd   = roundMs(word.end   + offset);
+
+      // Step 6: Tag each word with its distance from chunk boundaries so
+      // de-duplication can prefer words that are furthest from a seam
+      // (they are transcribed with more context and are more reliable).
+      let distanceFromChunkBoundary = globalStart - offset; // distance from chunk start
+      if (chunkEnd !== null) {
+        distanceFromChunkBoundary = Math.min(
+          distanceFromChunkBoundary,
+          chunkEnd - globalEnd  // distance from chunk end
+        );
+      }
+
       allWords.push({
         word: String(word.word).trim(),
-        start: roundMs(word.start + offset),
-        end: roundMs(word.end + offset),
+        start: globalStart,
+        end: globalEnd,
+        distanceFromChunkBoundary,
       });
     }
   }
@@ -323,36 +340,127 @@ const smoothGaps = (words) => {
 /**
  * Fixes chunk boundaries where the last word of chunk N and the first word
  * of chunk N+1 may overlap or leave a gap due to independent Sarvam processing.
- * This runs BEFORE fixOverlaps to specifically handle the 30s boundary seams.
+ *
+ * Uses time-based boundary detection (from chunk.exactEndTime or chunk.offset)
+ * rather than word-count indexing, which breaks after deduplicateWords removes
+ * words from the merged array.
  */
 const fixChunkBoundaries = (chunkResults, words) => {
   if (chunkResults.length <= 1) return words;
 
-  // Build a set of chunk boundary times (where previous chunk ends, next begins)
-  let wordIndex = 0;
-  for (let c = 0; c < chunkResults.length - 1; c++) {
-    const chunkWordCount = chunkResults[c].result.words.length;
-    const boundaryIdx = wordIndex + chunkWordCount - 1; // last word index of this chunk
+  // Collect the end-time of each chunk except the last
+  // (these are the seam points between chunks)
+  const boundaryTimes = chunkResults.slice(0, -1).map(({ chunk }) => {
+    // Prefer exactEndTime (VAD chunker), fall back to offset + chunk word span
+    if (typeof chunk.exactEndTime === 'number') return chunk.exactEndTime;
+    // Legacy: estimate boundary as offset of the next chunk
+    return chunk.offset; // close enough for the ±0.3s gap fix below
+  });
 
-    if (boundaryIdx >= 0 && boundaryIdx < words.length - 1) {
-      const lastWord = words[boundaryIdx];
-      const firstNextWord = words[boundaryIdx + 1];
-
-      const gap = firstNextWord.start - lastWord.end;
-
-      if (gap < 0) {
-        // Overlap at chunk boundary — clamp
-        lastWord.end = firstNextWord.start;
-        if (lastWord.end <= lastWord.start) {
-          lastWord.end = roundMs(lastWord.start + 0.02);
-        }
-      } else if (gap > 0 && gap < 0.3) {
-        // Small gap at boundary — extend last word to fill
-        lastWord.end = firstNextWord.start;
+  for (const boundaryTime of boundaryTimes) {
+    // Find the last word ending at or before the boundary time
+    // Use a linear scan; word count is small enough not to need binary search
+    let lastBeforeIdx = -1;
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].end <= boundaryTime + 0.05) {
+        lastBeforeIdx = i;
+      } else {
+        break;
       }
     }
 
-    wordIndex += chunkWordCount;
+    if (lastBeforeIdx < 0 || lastBeforeIdx >= words.length - 1) continue;
+
+    const lastWord = words[lastBeforeIdx];
+    const firstNextWord = words[lastBeforeIdx + 1];
+    const gap = firstNextWord.start - lastWord.end;
+
+    if (gap < 0) {
+      // Overlap at chunk boundary — clamp
+      lastWord.end = firstNextWord.start;
+      if (lastWord.end <= lastWord.start) {
+        lastWord.end = roundMs(lastWord.start + 0.02);
+      }
+    } else if (gap > 0 && gap < 0.3) {
+      // Small gap at boundary — extend last word to fill
+      lastWord.end = firstNextWord.start;
+    }
+  }
+
+  return words;
+};
+
+// ── Step 6: De-duplication for overlapping chunks ────────────────────────────
+
+/**
+ * Removes duplicate words that appear in the overlap region between two chunks.
+ * Two words are considered duplicates if they start within 200ms of each other
+ * and their text matches case-insensitively.
+ * When duplicates are found, the one further from a chunk boundary wins
+ * (it was transcribed with more surrounding audio context).
+ */
+const deduplicateWords = (words) => {
+  // Must be sorted by start time before de-duplication
+  words.sort((a, b) => a.start - b.start);
+
+  const result = [];
+  for (const word of words) {
+    const prev = result[result.length - 1];
+
+    if (
+      prev &&
+      Math.abs(word.start - prev.start) < 0.2 &&
+      word.word.toLowerCase().trim() === prev.word.toLowerCase().trim()
+    ) {
+      // Duplicate found — keep the one with more context (further from any chunk seam)
+      const prevDist = prev.distanceFromChunkBoundary ?? 0;
+      const currDist = word.distanceFromChunkBoundary ?? 0;
+      if (currDist > prevDist) {
+        result[result.length - 1] = word;
+      }
+      // else discard current duplicate — prev is already the better reference
+      continue;
+    }
+
+    result.push(word);
+  }
+
+  return result;
+};
+
+// ── Step 7: Timestamp validation ─────────────────────────────────────────────
+
+/**
+ * Validates merged timestamps and auto-corrects obvious problems.
+ * Logs warnings for any anomalies detected so they can be tracked in production.
+ */
+const validateTimestamps = (words) => {
+  const warnings = [];
+
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+
+    // end must be strictly after start
+    if (w.end <= w.start) {
+      warnings.push(`Word "${w.word}" at ${w.start}: end (${w.end}) <= start — clamped`);
+      w.end = roundMs(w.start + 0.1);
+    }
+
+    // starts must be monotonically non-decreasing
+    if (i > 0 && w.start < words[i - 1].start) {
+      warnings.push(`Word "${w.word}" at ${w.start}: not monotonic (prev: ${words[i - 1].start})`);
+    }
+
+    // flag suspiciously large gaps (>5s with speech on both sides)
+    if (i > 0 && w.start - words[i - 1].end > 5) {
+      warnings.push(
+        `Gap of ${(w.start - words[i - 1].end).toFixed(2)}s before "${w.word}" — possible missed speech`
+      );
+    }
+  }
+
+  if (warnings.length) {
+    console.warn('⚠️  Timestamp validation warnings:', warnings);
   }
 
   return words;
@@ -367,17 +475,26 @@ const mergeChunkResults = (chunkResults) => {
   // 1. Normalize precision first
   words = processTimestamps(words);
 
-  // 2. Fix chunk boundary seams (30s joins)
+  // 2. De-duplicate words from overlapping chunk regions
+  words = deduplicateWords(words);
+
+  // 3. Fix chunk boundary seams (VAD-aligned joins)
   words = fixChunkBoundaries(chunkResults, words);
 
-  // 3. Fix any remaining overlaps across the entire timeline
+  // 4. Fix any remaining overlaps across the entire timeline
   words = fixOverlaps(words);
 
-  // 4. Smooth micro-gaps for fluid word highlighting
+  // 5. Smooth micro-gaps for fluid word highlighting
   words = smoothGaps(words);
 
-  // 5. Final precision pass after all mutations
+  // 6. Final precision pass after all mutations
   words = processTimestamps(words);
+
+  // 7. Sanity-check and auto-correct anomalies
+  words = validateTimestamps(words);
+
+  // Strip internal bookkeeping field before returning to callers
+  words = words.map(({ word, start, end }) => ({ word, start, end }));
 
   return { text, words };
 };
