@@ -65,6 +65,33 @@ const TEMPLATE_DESCRIPTORS = {
 
 const getTemplate = (themeKey) => TEMPLATE_DESCRIPTORS[themeKey] || TEMPLATE_DESCRIPTORS.classic;
 
+function applyStyleOverrides(template, st) {
+  if (!st) return template;
+  const result = {
+    ...template,
+    container: { ...template.container },
+    text: { ...template.text },
+    activeWord: { ...template.activeWord },
+    inactiveWord: { ...template.inactiveWord }
+  };
+  if (st.xPct !== undefined) result.container.positionX = st.xPct;
+  if (st.yPct !== undefined) result.container.positionY = st.yPct;
+  if (st.fontSize !== undefined) result.text.fontSizeRatio = st.fontSize / 1000;
+  if (st.fontFamily) result.text.fontFamily = st.fontFamily;
+  if (st.color) {
+    result.text.color = st.color;
+    if (template.id !== 'aliAbdaal') {
+      result.activeWord.color = st.color;
+      result.inactiveWord.color = st.color;
+    }
+  }
+  if (st.stroke) {
+    if (!result.text.stroke) result.text.stroke = { widthRatio: 0.003 };
+    result.text.stroke.color = st.stroke;
+  }
+  return result;
+}
+
 // ─── Canvas drawing helpers ───────────────────────────────────────────────────
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -271,15 +298,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     for (const sub of subtitles) {
       const themeKey = sub.style?.theme || 'classic';
       const rawTemplate = getTemplate(themeKey);
-      const st = sub.style || {};
-      const template = {
-        ...rawTemplate,
-        container: {
-          ...rawTemplate.container,
-          positionX: st.xPct ?? rawTemplate.container.positionX,
-          positionY: st.yPct ?? rawTemplate.container.positionY,
-        },
-      };
+      const template = applyStyleOverrides(rawTemplate, sub.style);
 
       const words = Array.isArray(sub.words) && sub.words.length > 0
         ? sub.words : fallbackWords(sub);
