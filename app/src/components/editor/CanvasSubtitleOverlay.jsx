@@ -6,19 +6,24 @@
  * using CanvasCaptionRenderer for pixel-perfect Ali Abdaal (and all other) styles.
  *
  * Preserves:
- *  - useWordSync hook (pointer-based, rAF, binary-search on seek) ← unchanged
+ *  - Pointer-based, rAF, binary-search-on-seek word sync
  *  - drag-to-reposition via pointer events propagated as onUpdateStyle
  *  - All template themes (classic / viral / mrbeast / aliAbdaal)
  *  - Text effects (fade / slideUp / wordPop / highlightSweep)
+ *
+ * Performance improvements over previous version:
+ *  - No OFFSET hack — drawing happens directly in the rAF frame, zero latency
+ *  - No setState/re-render on every word change (was ~3-5 re-renders/sec)
+ *  - setupCanvas() only called when container dimensions actually change
+ *  - Component re-renders only on theme / style / subtitle / dimension changes
  */
 
-import { useEffect, useRef, useState, useMemo, useCallback, memo } from 'react';
+import { useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { CanvasCaptionRenderer, setupCanvas } from '../../renderer/CanvasCaptionRenderer';
 import { getTemplateDescriptor, applyStyleOverrides } from '../../renderer/templateDescriptors';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const OFFSET = 0.08;          // visual lead (seconds) to compensate for audio/video lag
-const SAFE_AREA = 0.08;       // fraction inset from container edges for drag clamping
+const SAFE_AREA = 0.08; // fraction inset from container edges for drag clamping
 
 // ─── Binary search (same as SubtitleOverlay) ─────────────────────────────────
 const binarySearchIndex = (words, time) => {
@@ -29,66 +34,6 @@ const binarySearchIndex = (words, time) => {
     else hi = mid - 1;
   }
   return Math.max(0, idx);
-};
-
-// ─── useWordSync (identical logic to SubtitleOverlay) ────────────────────────
-const useWordSync = (words, videoRef) => {
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const pointerRef = useRef(-1);
-  const wordsRef   = useRef(words);
-
-  useEffect(() => {
-    wordsRef.current = words;
-    if (videoRef.current) {
-      const idx = binarySearchIndex(words, videoRef.current.currentTime + OFFSET);
-      pointerRef.current = idx;
-      setActiveIndex(idx);
-    }
-  }, [words, videoRef]);
-
-  useEffect(() => {
-    const video = videoRef?.current;
-    if (!video) return;
-    let rafId;
-    let lastTime = video.currentTime;
-
-    const handleSeek = (t) => {
-      const idx = binarySearchIndex(wordsRef.current, t);
-      if (idx !== pointerRef.current) { pointerRef.current = idx; setActiveIndex(idx); }
-    };
-
-    const updateWordPointer = (t) => {
-      let idx = pointerRef.current;
-      const wList = wordsRef.current;
-      if (!wList?.length) return;
-      if (idx === -1) { if (t >= wList[0].start) handleSeek(t); return; }
-      const cur = wList[idx];
-      if (cur && t > cur.end) {
-        while (idx < wList.length - 1 && t > wList[idx].end) {
-          if (t >= wList[idx + 1].start && t <= wList[idx + 1].end) { idx++; break; }
-          if (t < wList[idx + 1].start) break;
-          idx++;
-        }
-        if (idx >= wList.length) idx = wList.length - 1;
-        if (idx !== pointerRef.current) { pointerRef.current = idx; setActiveIndex(idx); }
-      } else if (cur && t < cur.start) {
-        handleSeek(t);
-      }
-    };
-
-    const tick = () => {
-      const ct  = video.currentTime;
-      const t   = ct + OFFSET * (video.playbackRate || 1);
-      if (Math.abs(ct - lastTime) > 0.5) handleSeek(t);
-      else updateWordPointer(t);
-      lastTime = ct;
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [videoRef]);
-
-  return activeIndex;
 };
 
 // ─── Fallback word timestamps ─────────────────────────────────────────────────
@@ -106,6 +51,112 @@ const fallbackWords = (subtitle) => {
   }));
 };
 
+// ─── useCanvasSync ─────────────────────────────────────────────────────────────
+/**
+ * Runs a rAF loop that:
+ *  1. Finds the active word index from video.currentTime (no OFFSET)
+ *  2. Draws the canvas DIRECTLY when the index changes — zero React state involved
+ *
+ * Returns pointerRef so the component can reset it to -999 (sentinel) to
+ * force a redraw after a canvas-setup or renderer change.
+ */
+const useCanvasSync = ({
+  videoRef,
+  canvasRef,
+  ctxRef,
+  rendererRef,
+  captionBoundsRef,
+  dragRef,
+  wordsRef,
+  subtitleRef,
+  dimsRef,
+}) => {
+  const pointerRef = useRef(-1);
+
+  useEffect(() => {
+    const video = videoRef?.current;
+    if (!video) return;
+
+    let rafId;
+    let lastTime = -1;
+
+    const tick = () => {
+      const ct       = video.currentTime;
+      const ctx      = ctxRef.current;
+      const renderer = rendererRef.current;
+      const wList    = wordsRef.current;
+      const sub      = subtitleRef.current;
+      const dims     = dimsRef.current;
+
+      if (!ctx || !renderer || !wList?.length || !sub || dims.width <= 0) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      // ── Find active word index ────────────────────────────────────────────
+      const t = ct; // direct time — no OFFSET needed when drawing in rAF
+      let idx = pointerRef.current;
+
+      if (Math.abs(ct - lastTime) > 0.5 || idx === -999) {
+        // Seek detected OR forced-redraw sentinel
+        idx = binarySearchIndex(wList, t);
+      } else if (idx >= 0 && idx < wList.length) {
+        const cur = wList[idx];
+        if (t > cur.end) {
+          while (idx < wList.length - 1 && t > wList[idx].end) {
+            if (t >= wList[idx + 1].start && t <= wList[idx + 1].end) { idx++; break; }
+            if (t < wList[idx + 1].start) break;
+            idx++;
+          }
+          if (idx >= wList.length) idx = wList.length - 1;
+        } else if (t < cur.start) {
+          idx = binarySearchIndex(wList, t);
+        }
+      } else {
+        idx = binarySearchIndex(wList, t);
+      }
+
+      lastTime = ct;
+
+      // ── Redraw only when something changed ────────────────────────────────
+      if (idx !== pointerRef.current) {
+        pointerRef.current = idx;
+
+        // DRAW DIRECTLY — no setState, no re-render, no useEffect
+        ctx.clearRect(0, 0, dims.width, dims.height);
+        const bounds = renderer.renderFrame(
+          ctx,
+          { ...sub, words: wList },
+          idx,
+          { width: dims.width, height: dims.height }
+        );
+
+        // Update caption bounds ref for drag handle positioning
+        captionBoundsRef.current = bounds ?? null;
+
+        const handle = dragRef.current;
+        if (handle && bounds) {
+          handle.style.left   = `${bounds.x}px`;
+          handle.style.top    = `${bounds.y}px`;
+          handle.style.width  = `${bounds.w}px`;
+          handle.style.height = `${bounds.h}px`;
+          handle.style.pointerEvents = 'auto';
+        } else if (handle) {
+          handle.style.pointerEvents = 'none';
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  // Stable refs only — this effect intentionally runs once per video element mount
+  }, [videoRef, canvasRef, ctxRef, rendererRef, captionBoundsRef, dragRef, wordsRef, subtitleRef, dimsRef]);
+
+  return pointerRef;
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 const CanvasSubtitleOverlay = ({
   subtitle,
@@ -119,9 +170,9 @@ const CanvasSubtitleOverlay = ({
   const rendererRef = useRef(null);
 
   // Drag state
-  const dragRef         = useRef(null);   // the drag handle <div>
-  const pointerStart    = useRef(null);
-  const captionBoundsRef = useRef(null);  // bounding rect of the rendered caption
+  const dragRef          = useRef(null);   // the drag handle <div>
+  const pointerStart     = useRef(null);
+  const captionBoundsRef = useRef(null);   // bounding rect of the rendered caption
 
   const themeKey = subtitle?.style?.theme || 'classic';
 
@@ -130,64 +181,73 @@ const CanvasSubtitleOverlay = ({
     const rawWords = Array.isArray(subtitle?.words) && subtitle.words.length > 0
       ? subtitle.words
       : fallbackWords(subtitle);
-    const tmpl   = getTemplateDescriptor(themeKey);
+    const tmpl = getTemplateDescriptor(themeKey);
     if (tmpl.text.textTransform === 'uppercase') {
       return rawWords.map((w) => ({ ...w, word: w.word.toUpperCase() }));
     }
     return rawWords;
   }, [subtitle, themeKey]);
 
-  const activeWordIdx = useWordSync(wordsList, videoRef);
+  // ── Stable refs that the rAF loop reads without causing re-subscriptions ───
+  const wordsRef   = useRef(wordsList);
+  const subtitleRef = useRef(subtitle);
+  const dimsRef    = useRef({ width: containerWidth, height: containerHeight });
 
-  // ── Build / re-use renderer when template changes ──────────────────────────
-  useEffect(() => {
-    const tmpl = getTemplateDescriptor(themeKey);
-    rendererRef.current = new CanvasCaptionRenderer(tmpl);
-    rendererRef.current.loadFonts();
-  }, [themeKey]);
+  // Keep refs current on every render (no re-mount of the rAF loop)
+  useEffect(() => { wordsRef.current = wordsList; },              [wordsList]);
+  useEffect(() => { subtitleRef.current = subtitle; },            [subtitle]);
+  useEffect(() => { dimsRef.current = { width: containerWidth, height: containerHeight }; },
+    [containerWidth, containerHeight]);
 
-  // ── Master render effect – runs whenever anything visible changes ─────────
+  // ── Start the rAF draw loop ────────────────────────────────────────────────
+  const pointerRef = useCanvasSync({
+    videoRef,
+    canvasRef,
+    ctxRef,
+    rendererRef,
+    captionBoundsRef,
+    dragRef,
+    wordsRef,
+    subtitleRef,
+    dimsRef,
+  });
+
+  // ── Effect A: Canvas setup — runs only when container dimensions change ────
   useEffect(() => {
     const canvas = canvasRef.current;
-    const renderer = rendererRef.current;
-    if (!canvas || !renderer || !subtitle || containerWidth <= 0 || containerHeight <= 0) return;
-
-    // Always re-setup canvas when dimensions change (handles window resize / zoom)
+    if (!canvas || containerWidth <= 0 || containerHeight <= 0) return;
     ctxRef.current = setupCanvas(canvas, containerWidth, containerHeight);
-    const ctx = ctxRef.current;
+    // Force the rAF loop to redraw with the fresh ctx
+    pointerRef.current = -999;
+  }, [containerWidth, containerHeight, pointerRef]);
 
-    // Override position/style from user-dragged edits
-    const st = subtitle.style || {};
+  // ── Effect B: Renderer init — runs only when theme changes ────────────────
+  useEffect(() => {
     const tmpl = getTemplateDescriptor(themeKey);
-    renderer.template = applyStyleOverrides(tmpl, st);
+    const renderer = new CanvasCaptionRenderer(tmpl);
+    rendererRef.current = renderer;
+    renderer.loadFonts().then(() => {
+      // Fonts ready — force a clean redraw
+      pointerRef.current = -999;
+    });
+  }, [themeKey, pointerRef]);
 
-    ctx.clearRect(0, 0, containerWidth, containerHeight);
-    const bounds = renderer.renderFrame(
-      ctx,
-      { ...subtitle, words: wordsList },
-      activeWordIdx,
-      { width: containerWidth, height: containerHeight }
-    );
-
-    // Store caption bounds so the drag handle can be sized exactly to the caption
-    captionBoundsRef.current = bounds ?? null;
-
-    // Position the drag handle div over the caption bounds
-    const handle = dragRef.current;
-    if (handle && bounds) {
-      handle.style.left   = `${bounds.x}px`;
-      handle.style.top    = `${bounds.y}px`;
-      handle.style.width  = `${bounds.w}px`;
-      handle.style.height = `${bounds.h}px`;
-      handle.style.pointerEvents = 'auto';
-    } else if (handle) {
-      handle.style.pointerEvents = 'none';
-    }
-  }, [activeWordIdx, subtitle, wordsList, containerWidth, containerHeight, themeKey]);
+  // ── Effect C: Style overrides — runs when subtitle.style or theme changes ──
+  // (This is separate from theme init so drag-repositioned style also updates)
+  useEffect(() => {
+    if (!rendererRef.current) return;
+    const tmpl = getTemplateDescriptor(themeKey);
+    const st = subtitle?.style || {};
+    rendererRef.current.template = applyStyleOverrides(tmpl, st);
+    // Force redraw to reflect new position/colour overrides
+    pointerRef.current = -999;
+  // subtitle?.style is an object — we use the subtitle reference itself as
+  // a proxy; JSON-serialising style would be expensive and adds complexity.
+  }, [subtitle?.style, themeKey, pointerRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Drag handlers (same contract as SubtitleOverlay) ─────────────────────
-  const safeInsetX  = Math.max(14, containerWidth  * SAFE_AREA);
-  const safeInsetY  = Math.max(14, containerHeight * SAFE_AREA);
+  const safeInsetX = Math.max(14, containerWidth  * SAFE_AREA);
+  const safeInsetY = Math.max(14, containerHeight * SAFE_AREA);
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 

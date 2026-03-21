@@ -6,8 +6,8 @@
  *
  * Algorithm:
  *  1. Run ffmpeg silencedetect to find all silence regions in the audio.
- *  2. Walk the timeline in ~28s windows, snapping each split point to the
- *     nearest silence midpoint within ±7s of the target boundary.
+ *  2. Walk the timeline in target-sized windows (default ~29s for Sarvam), snapping
+ *     each split point to the nearest silence midpoint within ±7s of the target boundary.
  *  3. If no silence is near a boundary, use a 2s overlap so the next chunk
  *     can cover the transition and de-duplication can sort it out.
  *  4. Split audio with exact -ss/-t timestamps (no FFmpeg segment muxer drift).
@@ -19,7 +19,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
@@ -70,24 +70,19 @@ const getAudioDuration = (audioPath) => {
  * @returns {Array<{ start: number, end: number, midpoint: number }>}
  */
 const findSilenceBoundaries = (audioPath) => {
-  let output;
-  try {
-    // silencedetect writes to stderr, so we redirect via 2>&1 using shell=true
-    // ffmpeg exits non-zero when outputting to null — capture stderr via execFileSync
-    output = execFileSync(FFMPEG_BIN, [
-      '-i', audioPath,
-      '-af', 'silencedetect=noise=-35dB:d=0.3',
-      '-f', 'null',
-      '-',
-    ], {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // ffmpeg writes silence info to stderr; combine both so we can parse
-    });
-  } catch (err) {
-    // ffmpeg exits with code 1 when writing to /dev/null — stderr has the data
-    output = (err.stderr || '') + (err.stdout || '');
-  }
+  // silencedetect logs to stderr; execFileSync only returns stdout — use spawnSync
+  // and merge stderr + stdout so silence_start / silence_end lines are always parsed.
+  const r = spawnSync(FFMPEG_BIN, [
+    '-i', audioPath,
+    '-af', 'silencedetect=noise=-35dB:d=0.3',
+    '-f', 'null',
+    '-',
+  ], {
+    encoding: 'utf-8',
+    maxBuffer: 10 * 1024 * 1024,
+  });
+
+  const output = `${r.stderr || ''}\n${r.stdout || ''}`;
 
   const silences = [];
   const lines = output.split('\n');
@@ -119,21 +114,22 @@ const findSilenceBoundaries = (audioPath) => {
 
 /**
  * Computes chunk {startTime, endTime, hasOverlap} objects from silence midpoints.
- * Targets ~28s chunks, searching ±7s around each target for a silence midpoint.
+ * Targets ~28–29s chunks (caller passes Sarvam-safe target), searching ±7s around each target.
  * Falls back to forced split with 2s overlap if no silence is found nearby.
  *
  * @param {number} audioDuration
  * @param {Array<{ start: number, end: number, midpoint: number }>} silences
  * @param {number} [targetChunkSize=28]
- * @param {number} [maxChunkSize=40]
+ * @param {number} [maxChunkSize=29] — Sarvam REST STT limit is ~30s; never exceed this
  * @returns {Array<{ startTime: number, endTime: number, hasOverlap: boolean }>}
  */
-const createSmartChunks = (audioDuration, silences, targetChunkSize = 28, maxChunkSize = 40) => {
+const createSmartChunks = (audioDuration, silences, targetChunkSize = 28, maxChunkSize = 29) => {
   const chunks = [];
   let currentStart = 0;
 
   while (currentStart < audioDuration) {
     const targetEnd = currentStart + targetChunkSize;
+    const hardMaxEnd = currentStart + maxChunkSize;
 
     if (targetEnd >= audioDuration) {
       // Last chunk — take everything remaining
@@ -141,31 +137,44 @@ const createSmartChunks = (audioDuration, silences, targetChunkSize = 28, maxChu
       break;
     }
 
-    // Find silence midpoints within ±7s of our target split point
+    // Silence midpoints near the target, but never past Sarvam's max segment length
     const candidates = silences.filter(
-      (s) => s.midpoint >= targetEnd - 7 && s.midpoint <= targetEnd + 7
+      (s) =>
+        s.midpoint > currentStart &&
+        s.midpoint >= targetEnd - 7 &&
+        s.midpoint <= targetEnd + 7 &&
+        s.midpoint <= hardMaxEnd
     );
 
     let splitPoint;
     let hasOverlap = false;
 
     if (candidates.length > 0) {
-      // Pick the silence closest to our target
       candidates.sort(
         (a, b) => Math.abs(a.midpoint - targetEnd) - Math.abs(b.midpoint - targetEnd)
       );
       splitPoint = candidates[0].midpoint;
     } else {
-      // No silence nearby — use target point and add overlap to next chunk
-      splitPoint = targetEnd;
+      // No usable silence before the hard cap — split on time (optionally with overlap)
+      splitPoint = Math.min(targetEnd, hardMaxEnd);
+      hasOverlap = true;
+    }
+
+    // Safety: never emit a segment longer than maxChunkSize (API limit)
+    if (splitPoint - currentStart > maxChunkSize) {
+      splitPoint = currentStart + maxChunkSize;
       hasOverlap = true;
     }
 
     if (hasOverlap) {
-      // Add 2s overlap into the next chunk for de-duplication safety
+      const overlapEnd = Math.min(
+        splitPoint + 2,
+        currentStart + maxChunkSize,
+        audioDuration
+      );
       chunks.push({
         startTime: currentStart,
-        endTime: Math.min(splitPoint + 2, audioDuration),
+        endTime: overlapEnd,
         hasOverlap: true,
       });
     } else {
@@ -205,13 +214,13 @@ const splitAudioSmartly = async (audioPath, smartChunks, runDir) => {
     const outputPath = path.join(runDir, `chunk_${String(i).padStart(3, '0')}.wav`);
     const duration = chunk.endTime - chunk.startTime;
 
-    // Precise seeking with -ss before -i so FFmpeg decodes from an exact sample position.
-    // This avoids the segment-muxer drift that accumulates with fixed-length splits.
+    // Input first, then -ss/-t (output-side seek) for sample-accurate cuts; -ss before -i
+    // is faster but can drift vs. wall-clock timeline — we need exact alignment to offsets.
     await execFileAsync(FFMPEG_BIN, [
       '-y',
+      '-i', audioPath,
       '-ss', String(chunk.startTime),
       '-t', String(duration),
-      '-i', audioPath,
       '-acodec', 'pcm_s16le',
       '-ar', '16000',
       '-ac', '1',
