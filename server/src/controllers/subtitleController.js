@@ -1,5 +1,5 @@
 import Video from '../models/Video.js';
-import { videoQueue } from '../config/redis.js';
+import { videoQueue, redisConnection } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 
 // ── Helpers ───────────────────────────────────────────
@@ -52,6 +52,9 @@ export const saveSubtitles = async (req, res, next) => {
     video.transcription = subtitlesToTranscript(subtitles);
     await video.save();
 
+    const cacheKey = `video:${video._id}:${req.user._id}`;
+    await redisConnection.del(cacheKey);
+
     res.json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -77,7 +80,12 @@ export const renderVideo = async (req, res, next) => {
 
     video.status = 'processing';
     video.errorMessage = null;
+    video.outputUrl = null;
+    video.outputPublicId = null;
     await video.save();
+
+    const cacheKey = `video:${video._id}:${req.user._id}`;
+    await redisConnection.del(cacheKey);
 
     await videoQueue.add('render-subtitles', {
       videoId: video._id.toString(),
