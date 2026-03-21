@@ -19,7 +19,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { execFileSync, spawnSync } from 'child_process';
+import { spawn } from 'child_process';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
@@ -45,15 +45,15 @@ const ensureDir = (dirPath) => {
  * @param {string} audioPath
  * @returns {number} duration in seconds
  */
-const getAudioDuration = (audioPath) => {
-  const output = execFileSync(FFPROBE_BIN, [
+const getAudioDuration = async (audioPath) => {
+  const { stdout } = await execFileAsync(FFPROBE_BIN, [
     '-v', 'quiet',
     '-show_entries', 'format=duration',
     '-of', 'csv=p=0',
     audioPath,
   ], { encoding: 'utf-8' });
 
-  const duration = parseFloat(output.trim());
+  const duration = parseFloat(stdout.trim());
   if (!Number.isFinite(duration) || duration <= 0) {
     throw new Error(`Unable to determine audio duration for: ${audioPath}`);
   }
@@ -69,45 +69,50 @@ const getAudioDuration = (audioPath) => {
  * @param {string} audioPath
  * @returns {Array<{ start: number, end: number, midpoint: number }>}
  */
-const findSilenceBoundaries = (audioPath) => {
-  // silencedetect logs to stderr; execFileSync only returns stdout — use spawnSync
-  // and merge stderr + stdout so silence_start / silence_end lines are always parsed.
-  const r = spawnSync(FFMPEG_BIN, [
-    '-i', audioPath,
-    '-af', 'silencedetect=noise=-35dB:d=0.3',
-    '-f', 'null',
-    '-',
-  ], {
-    encoding: 'utf-8',
-    maxBuffer: 10 * 1024 * 1024,
+const findSilenceBoundaries = async (audioPath) => {
+  // silencedetect logs to stderr. We spawn asynchronously to avoid blocking the Node.js event loop
+  // which would otherwise cause BullMQ lock renewal failures on large files.
+  return new Promise((resolve, reject) => {
+    let output = '';
+    const child = spawn(FFMPEG_BIN, [
+      '-i', audioPath,
+      '-af', 'silencedetect=noise=-35dB:d=0.3',
+      '-f', 'null',
+      '-'
+    ]);
+
+    child.stdout.on('data', (data) => { output += data.toString(); });
+    child.stderr.on('data', (data) => { output += data.toString(); });
+
+    child.on('error', (err) => reject(new Error(`Failed to start ffmpeg: ${err.message}`)));
+
+    child.on('close', () => {
+      const silences = [];
+      const lines = output.split('\n');
+      let currentStart = null;
+
+      for (const line of lines) {
+        const startMatch = line.match(/silence_start:\s*([\d.]+)/);
+        const endMatch = line.match(/silence_end:\s*([\d.]+)/);
+
+        if (startMatch) {
+          currentStart = parseFloat(startMatch[1]);
+        }
+        if (endMatch && currentStart !== null) {
+          const end = parseFloat(endMatch[1]);
+          silences.push({
+            start: currentStart,
+            end,
+            midpoint: (currentStart + end) / 2,
+          });
+          currentStart = null;
+        }
+      }
+
+      console.log(`🔇 Detected ${silences.length} silence region(s) for smart chunking`);
+      resolve(silences);
+    });
   });
-
-  const output = `${r.stderr || ''}\n${r.stdout || ''}`;
-
-  const silences = [];
-  const lines = output.split('\n');
-  let currentStart = null;
-
-  for (const line of lines) {
-    const startMatch = line.match(/silence_start:\s*([\d.]+)/);
-    const endMatch = line.match(/silence_end:\s*([\d.]+)/);
-
-    if (startMatch) {
-      currentStart = parseFloat(startMatch[1]);
-    }
-    if (endMatch && currentStart !== null) {
-      const end = parseFloat(endMatch[1]);
-      silences.push({
-        start: currentStart,
-        end,
-        midpoint: (currentStart + end) / 2,
-      });
-      currentStart = null;
-    }
-  }
-
-  console.log(`🔇 Detected ${silences.length} silence region(s) for smart chunking`);
-  return silences;
 };
 
 // ── Step 3: Smart chunk boundaries ───────────────────────────────────────────
@@ -266,7 +271,7 @@ export const splitAudioIntoChunks = async (audioPath, targetChunkSize = 28, _ove
   ensureDir(runDir);
 
   // Step 8: Get exact duration from ffprobe
-  const audioDuration = getAudioDuration(audioPath);
+  const audioDuration = await getAudioDuration(audioPath);
   console.log(`⏱️  Audio duration: ${audioDuration.toFixed(3)}s`);
 
   // Short audio — single chunk, no splitting needed
@@ -296,7 +301,7 @@ export const splitAudioIntoChunks = async (audioPath, targetChunkSize = 28, _ove
   }
 
   // Step 2: Detect silence boundaries
-  const silences = findSilenceBoundaries(audioPath);
+  const silences = await findSilenceBoundaries(audioPath);
 
   // Step 3: Compute smart split points aligned to silences
   const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize);

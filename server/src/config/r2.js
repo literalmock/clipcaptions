@@ -1,4 +1,5 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { Upload } from '@aws-sdk/lib-storage';
 import fs from 'fs';
 import path from 'path';
 
@@ -45,12 +46,19 @@ export const uploadOriginalToR2 = async ({ filePath, originalName, mimeType }) =
   const base = sanitizeBaseName(path.basename(originalName || 'video', ext));
   const key = `originals/${Date.now()}-${base}${ext}`;
 
-  await r2Client.send(new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
-    Key: key,
-    Body: fs.createReadStream(filePath),
-    ContentType: mimeType || 'video/mp4',
-  }));
+  const uploader = new Upload({
+    client: r2Client,
+    params: {
+      Bucket: process.env.R2_BUCKET_NAME,
+      Key: key,
+      Body: fs.createReadStream(filePath),
+      ContentType: mimeType || 'video/mp4',
+    },
+    partSize: 5 * 1024 * 1024, // 5 MB per chunk
+    queueSize: 4, // 4 concurrent uploads
+  });
+
+  await uploader.done();
 
   return {
     key,

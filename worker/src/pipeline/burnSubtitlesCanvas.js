@@ -445,7 +445,14 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
 
   const { width: VW, height: VH } = videoDimensions;
   const tmpDir = path.join(os.tmpdir(), `qs_canvas_${Date.now()}`);
-  fs.mkdirSync(tmpDir, { recursive: true });
+  await fs.promises.mkdir(tmpDir, { recursive: true });
+
+  const getPngBuffer = (canvasObj) => new Promise((resolve, reject) => {
+    canvasObj.toBuffer((err, buf) => {
+      if (err) reject(err);
+      else resolve(buf);
+    }, 'image/png');
+  });
 
   console.log(`🖼️  Canvas renderer: ${VW}×${VH}, ${subtitles.length} subtitle blocks`);
 
@@ -461,7 +468,8 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     // Blank transparent frame for gaps between subtitles
     ctx.clearRect(0, 0, VW, VH);
     const blankPngPath = path.join(tmpDir, 'blank.png');
-    fs.writeFileSync(blankPngPath, canvas.toBuffer('image/png'));
+    const blankBuf = await getPngBuffer(canvas);
+    await fs.promises.writeFile(blankPngPath, blankBuf);
 
     let cursorTime = 0;
 
@@ -491,7 +499,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
         if (duration < 0.01) { cursorTime = seg.end; continue; }
 
         renderCaptionFrame(canvas, template, words, seg.activeWordIdx);
-        const buf  = canvas.toBuffer('image/png');
+        const buf  = await getPngBuffer(canvas);
         const hash = buf.length; // cheap change-detection fingerprint
 
         let pngPath;
@@ -499,7 +507,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
           pngPath = lastPngPath; // reuse: same visual state
         } else {
           pngPath      = path.join(tmpDir, `f${(frameIdx++).toString().padStart(5, '0')}.png`);
-          fs.writeFileSync(pngPath, buf);
+          await fs.promises.writeFile(pngPath, buf);
           lastPngPath  = pngPath;
           lastPngHash  = hash;
         }
@@ -514,7 +522,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
     if (lastPngPath) concatLines.push(`file '${path.basename(lastPngPath)}'`);
 
     const concatPath = path.join(tmpDir, 'captions.ffconcat');
-    fs.writeFileSync(concatPath, concatLines.join('\n'), 'utf-8');
+    await fs.promises.writeFile(concatPath, concatLines.join('\n'), 'utf-8');
     console.log(`✅ Generated ${frameIdx} unique PNG frames, ${concatLines.length} concat entries`);
 
     const outputPath = videoPath.replace(

@@ -90,14 +90,28 @@ export class OpenAIProvider extends TranscriptionProvider {
     const data = response.data;
 
     // Normalize → unified format (identical shape to Groq verbose_json)
-    const words = (data.words || [])
-      .map((w) => ({
-        word:       (w.word || '').trim(),
-        start:      w.start,
-        end:        w.end,
-        confidence: 1.0,
-      }))
-      .filter((w) => w.word.length > 0);
+    let rawWords = [];
+    if (data.words && data.words.length > 0) {
+      rawWords = data.words;
+    } else if (data.segments && data.segments.length > 0) {
+      rawWords = data.segments.map(s => ({ word: s.text, start: s.start, end: s.end }));
+    }
+
+    const words = [];
+    for (const w of rawWords) {
+      const parts = String(w.word || '').trim().split(/\\s+/).filter(Boolean);
+      if (!parts.length) continue;
+      const duration = (w.end || 0) - (w.start || 0);
+      const wordDuration = duration / parts.length;
+      parts.forEach((p, j) => {
+        words.push({
+          word: p,
+          start: (w.start || 0) + (j * wordDuration),
+          end: (w.start || 0) + ((j + 1) * wordDuration),
+          confidence: 1.0,
+        });
+      });
+    }
 
     return {
       words,
