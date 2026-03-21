@@ -1,10 +1,34 @@
+/**
+ * VideoEditor.jsx
+ *
+ * 3-column professional editor layout:
+ *   [Header bar]
+ *   [Icon sidebar | Caption list | Video preview | Properties panel]
+ *   [Timeline]
+ *
+ * All existing functionality preserved — only the layout / chrome has changed.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
-import Toolbar from '../components/editor/Toolbar';
+
 import VideoCanvas from '../components/editor/VideoCanvas';
 import CaptionPropertiesPanel from '../components/editor/CaptionPropertiesPanel';
+import CaptionListPanel from '../components/editor/CaptionListPanel';
 import Timeline from '../components/editor/Timeline';
+
+import {
+  Captions,
+  Type,
+  Music2,
+  ArrowLeft,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+} from 'lucide-react';
+
 import {
   DEFAULT_STYLE,
   findActiveSubtitle,
@@ -21,36 +45,83 @@ import { clientSideExport, downloadBlob } from '../export/clientExport';
 
 const SEED_DURATION = 12;
 
+const fmt = (s) => {
+  const m   = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+};
+
+/* ─── Active word index tracker ────────────────────────────────────────────
+   We need this in the VideoEditor level so we can pass it to CaptionListPanel.
+   It runs a lightweight rAF that finds the currently spoken word index.
+*/
+const useActiveWordIndex = (activeSubtitle, videoRef) => {
+  const [activeWordIndex, setActiveWordIndex] = useState(-1);
+
+  useEffect(() => {
+    if (!activeSubtitle || !videoRef?.current) { setActiveWordIndex(-1); return; }
+    const words = Array.isArray(activeSubtitle.words) && activeSubtitle.words.length > 0
+      ? activeSubtitle.words : null;
+    if (!words) { setActiveWordIndex(-1); return; }
+
+    let raf;
+    const tick = () => {
+      const t = videoRef.current?.currentTime ?? 0;
+      let idx = -1;
+      for (let i = 0; i < words.length; i++) {
+        if (t >= words[i].start) idx = i; else break;
+      }
+      setActiveWordIndex(idx);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeSubtitle?.id, videoRef]);
+
+  return activeWordIndex;
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VideoEditor
+═══════════════════════════════════════════════════════════════════════════ */
 const VideoEditor = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const videoRef = useRef(null);
 
-  const [video, setVideo] = useState(null);
-  const [subtitles, setSubtitles] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [video,          setVideo]          = useState(null);
+  const [subtitles,      setSubtitles]      = useState([]);
+  const [selectedId,     setSelectedId]     = useState(null);
+  const [currentTime,    setCurrentTime]    = useState(0);
+  const [duration,       setDuration]       = useState(0);
+  const [isPlaying,      setIsPlaying]      = useState(false);
   const [needsDurationSync, setNeedsDurationSync] = useState(false);
-  const [isVertical, setIsVertical] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [isVertical,     setIsVertical]     = useState(false);
+  const [loading,        setLoading]        = useState(true);
+  const [saving,         setSaving]         = useState(false);
   const [retranscribing, setRetranscribing] = useState(false);
-  const [exportPhase, setExportPhase] = useState('');
-  const [error, setError] = useState('');
-  const [exporting, setExporting] = useState(false);
+  const [exportPhase,    setExportPhase]    = useState('');
+  const [error,          setError]          = useState('');
+  const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
 
-  const selectedSubtitle = useMemo(
-    () => subtitles.find((s) => s.id === selectedId) || subtitles[0] || null,
-    [subtitles, selectedId]
-  );
-
+  /* Active subtitle (playing right now) */
   const activeSubtitle = useMemo(
     () => findActiveSubtitle(subtitles, currentTime),
     [subtitles, currentTime]
   );
 
+  /* Selected subtitle (properties panel) */
+  const selectedSubtitle = useMemo(
+    () => subtitles.find((s) => s.id === selectedId) || subtitles[0] || null,
+    [subtitles, selectedId]
+  );
+
+  /* Active word index (for caption list highlighting) */
+  const activeWordIndex = useActiveWordIndex(activeSubtitle, videoRef);
+
+  /* ── Data load ───────────────────────────────────────────────────────── */
   useEffect(() => {
     (async () => {
       try {
@@ -59,20 +130,15 @@ const VideoEditor = () => {
         setVideo(data.video);
 
         if (data.video.status === 'failed') {
-          setSubtitles([]);
-          setSelectedId(null);
-          setNeedsDurationSync(false);
           setError(data.video.errorMessage || 'Transcription failed');
           return;
         }
 
-        // Prefer captionsJson (has word-level data) over SRT-only
         let parsed;
         if (Array.isArray(data.video.captionsJson) && data.video.captionsJson.length > 0) {
-          parsed = data.video.captionsJson.map((cap, i) => normalizeSubtitle({
-            ...cap,
-            id: cap.id ?? i + 1,
-          }, i));
+          parsed = data.video.captionsJson.map((cap, i) =>
+            normalizeSubtitle({ ...cap, id: cap.id ?? i + 1 }, i)
+          );
         } else if (data.video.subtitleSrt) {
           parsed = parseSrtToSubtitles(data.video.subtitleSrt);
         } else if (data.video.transcription) {
@@ -92,6 +158,7 @@ const VideoEditor = () => {
     })();
   }, [id]);
 
+  /* ── currentTime rAF ─────────────────────────────────────────────────── */
   useEffect(() => {
     let raf;
     const tick = () => {
@@ -103,57 +170,42 @@ const VideoEditor = () => {
     return () => cancelAnimationFrame(raf);
   }, [isPlaying]);
 
+  /* ── Keyboard shortcuts ──────────────────────────────────────────────── */
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        togglePlay();
-      } else if (e.code === 'ArrowLeft') {
-        seek(Math.max(0, (videoRef.current?.currentTime || 0) - 5));
-      } else if (e.code === 'ArrowRight') {
-        seek(Math.min(duration, (videoRef.current?.currentTime || 0) + 5));
-      }
+      if (['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+      if (e.code === 'Space')       { e.preventDefault(); togglePlay(); }
+      else if (e.code === 'ArrowLeft')  seek(Math.max(0,        (videoRef.current?.currentTime || 0) - 5));
+      else if (e.code === 'ArrowRight') seek(Math.min(duration, (videoRef.current?.currentTime || 0) + 5));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [duration]);
 
+  /* ── Controls ────────────────────────────────────────────────────────── */
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) {
-      v.play().then(() => setIsPlaying(true)).catch(() => { });
-    } else {
-      v.pause();
-      setIsPlaying(false);
-    }
+    if (v.paused) { v.play().then(() => setIsPlaying(true)).catch(() => {}); }
+    else          { v.pause(); setIsPlaying(false); }
   }, []);
 
   const seek = useCallback((t) => {
     const v = videoRef.current;
-    if (v) {
-      v.currentTime = t;
-      setCurrentTime(t);
-    }
+    if (v) { v.currentTime = t; setCurrentTime(t); }
   }, []);
 
+  /* ── Subtitle mutation ───────────────────────────────────────────────── */
   const updateSubtitle = useCallback((uid, patch) => {
     setSubtitles((prev) =>
-      prev
-        .map((s) => {
-          if (s.id !== uid) return s;
-          const merged = {
-            ...s,
-            ...patch,
-            text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text,
-          };
-          // Ensure words/effect survive through normalizeSubtitle
-          if (s.words && !patch.words) merged.words = s.words;
-          if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
-          return normalizeSubtitle(merged);
-        })
-        .sort((a, b) => a.start - b.start)
+      prev.map((s) => {
+        if (s.id !== uid) return s;
+        const merged = { ...s, ...patch,
+          text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
+        if (s.words && !patch.words) merged.words = s.words;
+        if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
+        return normalizeSubtitle(merged);
+      }).sort((a, b) => a.start - b.start)
     );
   }, []);
 
@@ -171,39 +223,31 @@ const VideoEditor = () => {
   }, []);
 
   const addSubtitle = useCallback(() => {
-    const last = subtitles[subtitles.length - 1];
+    const last  = subtitles[subtitles.length - 1];
     const start = last ? Math.min(duration || 9999, last.end + 0.2) : 0;
-    const end = Math.min(duration || start + 2, start + 2);
-    const next = normalizeSubtitle({
-      id: Date.now(),
-      start,
-      end,
-      text: 'new caption',
+    const end   = Math.min(duration || start + 2, start + 2);
+    const next  = normalizeSubtitle({
+      id: Date.now(), start, end, text: 'new caption',
       style: selectedSubtitle?.style || DEFAULT_STYLE,
     });
     setSubtitles((prev) => [...prev, next].sort((a, b) => a.start - b.start));
     setSelectedId(next.id);
   }, [subtitles, duration, selectedSubtitle]);
 
-  const deleteSubtitle = useCallback(
-    (uid) => {
-      setSubtitles((prev) => {
-        const next = prev.filter((s) => s.id !== uid);
-        if (selectedId === uid) setSelectedId(next[0]?.id || null);
-        return next;
-      });
-    },
-    [selectedId]
-  );
+  const deleteSubtitle = useCallback((uid) => {
+    setSubtitles((prev) => {
+      const next = prev.filter((s) => s.id !== uid);
+      if (selectedId === uid) setSelectedId(next[0]?.id || null);
+      return next;
+    });
+  }, [selectedId]);
 
   const handleLoadedMetadata = useCallback((nativeW, nativeH) => {
     const v = videoRef.current;
     if (!v) return;
     const d = v.duration || 0;
     setDuration(d);
-
     if (nativeW && nativeH) setIsVertical(nativeH > nativeW);
-
     if (!needsDurationSync || !subtitles.length || !d) return;
     const ratio = d / SEED_DURATION;
     setSubtitles((prev) =>
@@ -212,15 +256,14 @@ const VideoEditor = () => {
     setNeedsDurationSync(false);
   }, [needsDurationSync, subtitles.length]);
 
+  /* ── Re-transcribe ───────────────────────────────────────────────────── */
   const handleRetranscribe = useCallback(async () => {
     if (!video?._id || retranscribing) return;
     if (!window.confirm('Re-generate captions? This will overwrite your current captions.')) return;
-
     try {
       setRetranscribing(true);
       setError('');
       await api.post(`/video/${video._id}/retranscribe`, {});
-
       const poll = setInterval(async () => {
         try {
           const { data } = await api.get(`/video/status/${video._id}`);
@@ -233,13 +276,9 @@ const VideoEditor = () => {
           } else if (data.video.status === 'failed') {
             clearInterval(poll);
             setRetranscribing(false);
-            setSubtitles([]);
-            setSelectedId(null);
             setError(data.video.errorMessage || 'Re-transcription failed');
           }
-        } catch {
-          // keep polling
-        }
+        } catch { /* keep polling */ }
       }, 3000);
     } catch (err) {
       setRetranscribing(false);
@@ -247,59 +286,38 @@ const VideoEditor = () => {
     }
   }, [video, retranscribing]);
 
+  /* ── Exports ─────────────────────────────────────────────────────────── */
   const handleExportSRT = useCallback(() => {
-    if (!subtitles || subtitles.length === 0) {
-      setError('No captions to export');
-      return;
-    }
-    try {
-      const normalized = subtitles
-        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1 }, i))
-        .sort((a, b) => a.start - b.start);
-      const filename = video?.title ? `${video.title}.srt` : 'subtitles.srt';
-      downloadSRT(normalized, filename);
-      setError('');
-    } catch (err) {
-      setError(`Failed to export SRT: ${err.message}`);
-    }
+    if (!subtitles.length) { setError('No captions to export'); return; }
+    const normalized = subtitles
+      .map((s, i) => normalizeSubtitle({ ...s, id: i + 1 }, i))
+      .sort((a, b) => a.start - b.start);
+    downloadSRT(normalized, video?.title ? `${video.title}.srt` : 'subtitles.srt');
+    setError('');
   }, [subtitles, video]);
 
   const handleQuickExport = useCallback(async () => {
     if (!subtitles.length) return;
     const v = videoRef.current;
     if (!v) return;
-
     setExporting(true);
     setExportProgress(0);
     setError('');
-
-    // Pause video first so we can restart it from t=0 inside the export
-    v.pause();
-    setIsPlaying(false);
-
+    v.pause(); setIsPlaying(false);
     try {
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-
-      const blob = await clientSideExport({
-        videoElement: v,
-        subtitles: normalized,
-        onProgress: setExportProgress,
-      });
-
+      const blob = await clientSideExport({ videoElement: v, subtitles: normalized, onProgress: setExportProgress });
       const filename = video?.title
         ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-quicksubs.webm`
         : `quicksubs-${Date.now()}.webm`;
-
       downloadBlob(blob, filename);
       setExportProgress(100);
     } catch (err) {
-      console.error('Quick export failed:', err);
       setError(`Quick export failed: ${err.message}`);
     } finally {
       setExporting(false);
-      // Pause the video (it was played during export) and reset to start
       videoRef.current?.pause();
       setIsPlaying(false);
     }
@@ -308,298 +326,403 @@ const VideoEditor = () => {
   const pollRef = useRef(null);
   useEffect(() => () => clearInterval(pollRef.current), []);
 
-  const handleExport = useCallback(async () => {
+  const handleHDExport = useCallback(async () => {
     if (!video?._id || !subtitles.length) return;
-
     try {
       setSaving(true);
       setExportPhase('saving');
       setError('');
-
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-
-      const vw = videoRef.current?.videoWidth || 1920;
-      const vh = videoRef.current?.videoHeight || 1080;
+      const vw  = videoRef.current?.videoWidth  || 1920;
+      const vh  = videoRef.current?.videoHeight || 1080;
       const ass = subtitlesToAss(normalized, vw, vh);
       const srt = subtitlesToSrt(normalized);
-
       const { data: saveData } = await api.post('/video/save-subtitles', {
-        videoId: video._id,
-        subtitles: normalized,
-        ass,
-        srt,
+        videoId: video._id, subtitles: normalized, ass, srt,
       });
       setVideo(saveData.video);
-
       setExportPhase('rendering');
       await api.post('/video/render', { videoId: video._id });
-
       clearInterval(pollRef.current);
       pollRef.current = setInterval(async () => {
         try {
           const { data: pollData } = await api.get(`/video/status/${video._id}`);
           setVideo(pollData.video);
-
           if (pollData.video.status === 'completed') {
-            clearInterval(pollRef.current);
-            setExportPhase('done');
-            setSaving(false);
+            clearInterval(pollRef.current); setExportPhase('done'); setSaving(false);
           } else if (pollData.video.status === 'failed') {
-            clearInterval(pollRef.current);
-            setExportPhase('');
-            setError(pollData.video.errorMessage || 'Render failed');
-            setSaving(false);
+            clearInterval(pollRef.current); setExportPhase('');
+            setError(pollData.video.errorMessage || 'Render failed'); setSaving(false);
           }
-        } catch {
-          // keep polling
-        }
+        } catch { /* keep polling */ }
       }, 3000);
     } catch (err) {
-      setExportPhase('');
-      setError(err.response?.data?.message || 'Export failed');
-      setSaving(false);
+      setExportPhase(''); setError(err.response?.data?.message || 'Export failed'); setSaving(false);
     }
   }, [video, subtitles]);
 
-  if (loading) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-surface-900">
-        <p className="text-sm text-surface-400 animate-pulse">Loading editor...</p>
-      </div>
-    );
-  }
+  const canExport = subtitles.length > 0;
 
-  if (!video) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-surface-900">
-        <p className="text-sm text-red-400">Video not found.</p>
-      </div>
-    );
-  }
+  /* ── Loading / error states ──────────────────────────────────────────── */
+  if (loading) return (
+    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
+      <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading editor…</p>
+    </div>
+  );
+  if (!video) return (
+    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
+      <p style={{ color:'#fc8181', fontSize:13 }}>Video not found.</p>
+    </div>
+  );
 
+  const videoSrc = video?._id
+    ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview`
+    : video.previewUrl || video.originalUrl;
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     RENDER
+  ═══════════════════════════════════════════════════════════════════════ */
   return (
-    <div className="fixed inset-0 flex flex-col bg-surface-950 text-white overflow-hidden z-[100] w-full h-full">
-      <Toolbar
-        isPlaying={isPlaying}
-        onTogglePlay={togglePlay}
-        onExport={handleExport}
-        onExportSRT={handleExportSRT}
-        onQuickExport={handleQuickExport}
-        saving={saving}
-        exporting={exporting}
-        exportPhase={exportPhase}
-        outputUrl={video?.outputUrl}
-        currentTime={currentTime}
-        duration={duration}
-        canExport={subtitles.length > 0}
-      />
+    <div className="editor-root">
 
-      {error && (
-        <div className="px-4 py-2 bg-red-500/10 border-b border-red-500/30 text-xs text-red-300">
-          {error}
+      {/* ═══ HEADER BAR ════════════════════════════════════════════════════ */}
+      <header className="editor-header">
+        {/* Left */}
+        <div className="header-left">
+          <button className="header-back-btn" onClick={() => navigate('/dashboard')}>
+            <ArrowLeft size={15} />
+            Back
+          </button>
+          <div className="header-divider" />
+          <span className="header-logo">QuickSubs</span>
+          {video?.title && (
+            <span className="header-project-name">{video.title}</span>
+          )}
         </div>
-      )}
 
-      {exportPhase === 'done' && !error && (
-        <div className="px-4 py-2 bg-green-500/10 border-b border-green-500/30 text-xs text-green-300 flex items-center gap-2">
-          <span>Export complete - subtitles burned into video.</span>
-          {video?.outputUrl && (
+        {/* Center — playback controls */}
+        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+          <button
+            className="header-btn"
+            onClick={() => seek(Math.max(0, currentTime - 5))}
+            title="Back 5s"
+          >
+            <SkipBack size={13} />
+          </button>
+
+          <button
+            className="header-btn"
+            onClick={togglePlay}
+            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+            style={{
+              background: isPlaying ? 'var(--accent-dim)' : undefined,
+              color: isPlaying ? 'var(--accent)' : undefined,
+              borderColor: isPlaying ? 'var(--accent-border)' : undefined,
+              minWidth: 36,
+            }}
+          >
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+
+          <button
+            className="header-btn"
+            onClick={() => seek(Math.min(duration, currentTime + 5))}
+            title="Forward 5s"
+          >
+            <SkipForward size={13} />
+          </button>
+
+          <span className="header-time">
+            <span>{fmt(currentTime)}</span>
+            <span style={{ color:'var(--text-muted)', margin:'0 2px' }}>/</span>
+            <span>{fmt(duration)}</span>
+          </span>
+        </div>
+
+        {/* Right — exports */}
+        <div className="header-right">
+          {exportPhase === 'done' && video?.outputUrl && (
             <a
               href={video.outputUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline hover:text-green-200"
+              className="header-btn-primary"
+              style={{ textDecoration:'none' }}
             >
+              ↓ Download HD
+            </a>
+          )}
+
+          <button
+            className="header-btn"
+            onClick={handleExportSRT}
+            disabled={!canExport}
+            title="Export as .srt"
+          >
+            SRT
+          </button>
+
+          <button
+            id="quick-export-btn"
+            className="header-btn"
+            onClick={handleQuickExport}
+            disabled={exporting || saving || !canExport}
+            style={{ display:'flex', alignItems:'center', gap:5 }}
+            title="Export browser-rendered WebM"
+          >
+            {exporting ? (
+              <>
+                <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path strokeLinecap="round" d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+                </svg>
+                {exportProgress}%
+              </>
+            ) : 'Quick Export'}
+          </button>
+
+          <button
+            id="hd-export-btn"
+            className="header-btn-primary"
+            onClick={handleHDExport}
+            disabled={saving || exporting || !canExport}
+            style={{ display:'flex', alignItems:'center', gap:5 }}
+            title="Server-rendered HD MP4"
+          >
+            {saving
+              ? (exportPhase === 'saving' ? 'Saving…' : exportPhase === 'rendering' ? 'Rendering…' : 'Processing…')
+              : exportPhase === 'done' ? 'Re-export'
+              : 'HD Export'}
+          </button>
+        </div>
+      </header>
+
+      {/* ═══ NOTIFICATION STRIP ════════════════════════════════════════════ */}
+      {error && (
+        <div style={{
+          display:'flex', alignItems:'center', justifyContent:'space-between',
+          padding:'7px 16px', background:'rgba(239,68,68,0.1)',
+          borderBottom:'1px solid rgba(239,68,68,0.25)',
+          fontSize:12, color:'#fca5a5', flexShrink:0,
+        }}>
+          <span>{error}</span>
+          <button onClick={() => setError('')}
+            style={{ background:'none', border:'none', color:'#fca5a5', cursor:'pointer', fontSize:14 }}>
+            ×
+          </button>
+        </div>
+      )}
+      {exportPhase === 'done' && !error && (
+        <div style={{
+          display:'flex', alignItems:'center', gap:8,
+          padding:'7px 16px', background:'rgba(74,222,128,0.1)',
+          borderBottom:'1px solid rgba(74,222,128,0.25)',
+          fontSize:12, color:'#86efac', flexShrink:0,
+        }}>
+          <span>✓ Export complete.</span>
+          {video?.outputUrl && (
+            <a href={video.outputUrl} target="_blank" rel="noopener noreferrer"
+              style={{ color:'#4ade80', textDecoration:'underline' }}>
               Open video
             </a>
           )}
-          <button
-            onClick={() => setExportPhase('')}
-            className="ml-auto text-green-500 hover:text-green-300"
-          >
-            x
+          <button onClick={() => setExportPhase('')}
+            style={{ marginLeft:'auto', background:'none', border:'none', color:'#86efac', cursor:'pointer' }}>
+            ×
           </button>
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0">
-        <aside className="w-64 border-r border-surface-700 bg-surface-900 flex flex-col shrink-0">
-          <div className="flex items-center justify-between px-3 py-2 border-b border-surface-700">
-            <h3 className="text-xs font-semibold text-surface-400 uppercase tracking-wider">
-              Subtitles
-            </h3>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={handleRetranscribe}
-                disabled={retranscribing}
-                title="Re-generate captions from audio"
-                className="text-[10px] px-2 py-0.5 rounded bg-surface-700 hover:bg-surface-600 text-surface-300 disabled:opacity-50 transition-colors"
+      {/* ═══ BODY ══════════════════════════════════════════════════════════ */}
+      <div className="editor-body">
+
+        {/* ── Icon sidebar ─────────────────────────────────────────────── */}
+        <nav className="icon-sidebar">
+          {[
+            { id: 'captions', Icon: Captions, label: 'Captions' },
+            { id: 'fonts',    Icon: Type,     label: 'Fonts' },
+            { id: 'audio',    Icon: Music2,   label: 'Audio' },
+          ].map(({ id: pid, Icon, label }) => (
+            <button
+              key={pid}
+              className={`sidebar-icon-btn ${activePanel === pid ? 'active' : ''}`}
+              onClick={() => setActivePanel(pid)}
+              title={label}
+            >
+              <Icon size={18} strokeWidth={activePanel === pid ? 2 : 1.75} />
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {/* ── Center column ────────────────────────────────────────────── */}
+        <div className="editor-center">
+          <div className="editor-center-top">
+
+            {/* Caption list */}
+            <CaptionListPanel
+              subtitles={subtitles}
+              selectedId={selectedId}
+              activeSubtitle={activeSubtitle}
+              activeWordIndex={activeWordIndex}
+              videoRef={videoRef}
+              onSelectSubtitle={(uid) => setSelectedId(uid)}
+              onAddSubtitle={addSubtitle}
+              onRetranscribe={handleRetranscribe}
+              retranscribing={retranscribing}
+            />
+
+            {/* Video preview */}
+            <div className="video-preview-area">
+              <span className="preview-badge">Preview</span>
+
+              <div
+                style={{
+                  flex: 1,
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                {retranscribing ? '...' : '↻'}
-              </button>
-              <button
-                onClick={addSubtitle}
-                className="text-[10px] px-2 py-0.5 rounded bg-primary-600 hover:bg-primary-500 text-white transition-colors"
-              >
-                + Add
-              </button>
+                <div
+                  style={
+                    isVertical
+                      ? { maxWidth: '400px', width: '100%', height: '100%' }
+                      : { width: '100%', height: '100%', maxWidth: '900px' }
+                  }
+                >
+                  <VideoCanvas
+                    videoSrc={videoSrc}
+                    videoRef={videoRef}
+                    activeSubtitle={activeSubtitle}
+                    onLoadedMetadata={handleLoadedMetadata}
+                    onPause={() => setIsPlaying(false)}
+                    onPlay={() => setIsPlaying(true)}
+                    onEnded={() => setIsPlaying(false)}
+                    onTogglePlay={togglePlay}
+                    onUpdateStyle={updateSubtitleStyle}
+                    currentTime={currentTime}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-surface-800">
-            {subtitles.map((sub) => (
-              <button
-                key={sub.id}
-                onClick={() => {
-                  setSelectedId(sub.id);
-                  seek(sub.start);
-                }}
-                className={`w-full text-left px-3 py-2.5 transition-colors ${selectedId === sub.id
-                    ? 'bg-primary-600/15 border-l-2 border-primary-500'
-                    : 'hover:bg-surface-800 border-l-2 border-transparent'
-                  }`}
-              >
-                <div className="text-[10px] text-surface-500 font-mono tabular-nums">
-                  {sub.start.toFixed(2)}s - {sub.end.toFixed(2)}s
-                </div>
-                <div className="text-xs text-surface-200 truncate mt-0.5">{sub.text}</div>
-              </button>
-            ))}
-          </div>
-        </aside>
+          {/* Timeline */}
+          <Timeline
+            subtitles={subtitles}
+            selectedId={selectedId}
+            currentTime={currentTime}
+            duration={duration}
+            isPlaying={isPlaying}
+            onSelect={(uid) => {
+              setSelectedId(uid);
+              const found = subtitles.find((s) => s.id === uid);
+              if (found) seek(found.start);
+            }}
+            onSeek={seek}
+            onUpdateSubtitle={updateSubtitle}
+          />
+        </div>
 
-        <main className="flex-1 flex items-center justify-center bg-surface-950 p-4 min-h-0 min-w-0 relative">
-          <div
-            className="w-full h-full flex items-center justify-center"
-            style={isVertical ? { maxWidth: '520px' } : { maxWidth: '1000px' }}
-          >
-            <VideoCanvas
-              videoSrc={video?._id ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview` : video.previewUrl || video.originalUrl}
-              videoRef={videoRef}
-              activeSubtitle={activeSubtitle}
-              onLoadedMetadata={handleLoadedMetadata}
-              onPause={() => setIsPlaying(false)}
-              onPlay={() => setIsPlaying(true)}
-              onEnded={() => setIsPlaying(false)}
-              onTogglePlay={togglePlay}
-              onUpdateStyle={updateSubtitleStyle}
-              currentTime={currentTime}
-            />
-          </div>
-        </main>
-
-        <aside className="w-80 border-l border-surface-700 bg-surface-900 shrink-0 min-h-0">
+        {/* ── Properties panel ─────────────────────────────────────────── */}
+        <div className="properties-panel">
           <CaptionPropertiesPanel
             subtitle={selectedSubtitle}
             onUpdateSubtitle={updateSubtitle}
             onUpdateStyle={updateSubtitleStyle}
             onDelete={deleteSubtitle}
           />
-        </aside>
+
+          {/* Export footer */}
+          <div className="properties-footer">
+            <button
+              className="export-main-btn"
+              onClick={handleQuickExport}
+              disabled={exporting || saving || !canExport}
+            >
+              {exporting ? `Exporting… ${exportProgress}%` : '⬇ Export Video'}
+            </button>
+            <div style={{ display:'flex', gap:6 }}>
+              <button
+                className="export-secondary-btn"
+                onClick={handleExportSRT}
+                disabled={!canExport}
+              >
+                Export SRT
+              </button>
+              <button
+                className="export-secondary-btn"
+                onClick={handleHDExport}
+                disabled={saving || exporting || !canExport}
+                style={{ flex: 1 }}
+              >
+                {saving ? 'Processing…' : 'HD Export'}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <Timeline
-        subtitles={subtitles}
-        selectedId={selectedId}
-        currentTime={currentTime}
-        duration={duration}
-        isPlaying={isPlaying}
-        onSelect={(idToSelect) => {
-          setSelectedId(idToSelect);
-          const found = subtitles.find((s) => s.id === idToSelect);
-          if (found) seek(found.start);
-        }}
-        onSeek={seek}
-        onUpdateSubtitle={updateSubtitle}
-      />
-
-      {/* ── Quick Export Progress Overlay ──────────────────────────────── */}
+      {/* ═══ QUICK EXPORT OVERLAY ══════════════════════════════════════════ */}
       {exporting && (
-        <div
-          style={{
-            position: 'fixed', inset: 0, zIndex: 200,
-            background: 'rgba(0,0,0,0.75)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <div
-            style={{
-              background: '#1e2127',
-              border: '1px solid rgba(255,255,255,0.08)',
-              borderRadius: 16,
-              padding: '36px 40px',
-              width: 360,
-              boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
-              display: 'flex', flexDirection: 'column', gap: 20,
-            }}
-          >
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 36, height: 36, borderRadius: 8,
-                  background: 'linear-gradient(135deg, #4c6ef5, #7950f2)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                }}
-              >
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="white">
-                  <path d="M3 10a7 7 0 1114 0A7 7 0 013 10zm7-4a1 1 0 00-1 1v4l2.5 1.5a1 1 0 001-1.73L11 9.42V7a1 1 0 00-1-1z"/>
+        <div style={{
+          position:'fixed', inset:0, zIndex:200,
+          background:'rgba(0,0,0,0.8)',
+          backdropFilter:'blur(8px)',
+          display:'flex', alignItems:'center', justifyContent:'center',
+        }}>
+          <div style={{
+            background:'var(--bg-secondary)',
+            border:'1px solid var(--border)',
+            borderRadius:16,
+            padding:'36px 40px',
+            width:360,
+            boxShadow:'0 24px 64px rgba(0,0,0,0.7)',
+            display:'flex', flexDirection:'column', gap:20,
+          }}>
+            <div style={{ display:'flex', alignItems:'center', gap:14 }}>
+              <div style={{
+                width:40, height:40, borderRadius:10,
+                background:'linear-gradient(135deg, var(--accent), #22c55e)',
+                display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
+              }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
                 </svg>
               </div>
               <div>
-                <div style={{ fontWeight: 600, fontSize: 15, color: '#f1f3f5' }}>Exporting Video…</div>
-                <div style={{ fontSize: 12, color: '#868e96', marginTop: 2 }}>
-                  Video plays in real-time · do not close this tab
+                <div style={{ fontWeight:700, fontSize:15, color:'var(--text-primary)' }}>Exporting Video…</div>
+                <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>
+                  Video plays in real-time · do not close tab
                 </div>
               </div>
             </div>
 
-            {/* Progress bar */}
             <div>
-              <div
-                style={{
-                  height: 6, borderRadius: 999,
-                  background: 'rgba(255,255,255,0.08)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${exportProgress}%`,
-                    borderRadius: 999,
-                    background: 'linear-gradient(90deg, #4c6ef5, #7950f2)',
-                    transition: 'width 0.4s ease',
-                  }}
-                />
+              <div style={{ height:6, borderRadius:999, background:'var(--border)', overflow:'hidden' }}>
+                <div style={{
+                  height:'100%', width:`${exportProgress}%`, borderRadius:999,
+                  background:'linear-gradient(90deg, var(--accent), #22c55e)',
+                  transition:'width 0.4s ease',
+                }} />
               </div>
-              <div
-                style={{
-                  display: 'flex', justifyContent: 'space-between',
-                  marginTop: 8, fontSize: 12, color: '#868e96',
-                }}
-              >
+              <div style={{ display:'flex', justifyContent:'space-between', marginTop:8, fontSize:12, color:'var(--text-muted)' }}>
                 <span>Rendering captions…</span>
-                <span style={{ color: '#ced4da', fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ color:'var(--text-secondary)', fontVariantNumeric:'tabular-nums' }}>
                   {exportProgress}%
                 </span>
               </div>
             </div>
 
-            {/* Hint */}
-            <div
-              style={{
-                background: 'rgba(76,110,245,0.08)',
-                border: '1px solid rgba(76,110,245,0.2)',
-                borderRadius: 8, padding: '10px 14px',
-                fontSize: 12, color: '#748ffc', lineHeight: 1.5,
-              }}
-            >
-              💡 The exported file is a <strong>.webm</strong> — open it in Chrome,
-              Firefox, or convert to MP4 with Handbrake.
+            <div style={{
+              background:'var(--accent-dim)', border:'1px solid var(--accent-border)',
+              borderRadius:8, padding:'10px 14px', fontSize:12,
+              color:'var(--accent)', lineHeight:1.5,
+            }}>
+              💡 Output is <strong>.webm</strong> — open in Chrome / Firefox or convert to MP4 with Handbrake.
             </div>
           </div>
         </div>

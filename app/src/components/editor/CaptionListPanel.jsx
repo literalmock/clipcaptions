@@ -1,0 +1,165 @@
+/**
+ * CaptionListPanel.jsx
+ *
+ * Scrollable list of all caption blocks alongside the video preview.
+ * Active block is highlighted with a green left-border + dot indicator.
+ * Currently spoken word within that block is highlighted inline.
+ * Clicking a block seeks the video to that block's start time.
+ */
+
+import { useEffect, useRef } from 'react';
+import { Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw } from 'lucide-react';
+
+const fmt = (s) => {
+  const m   = Math.floor(s / 60);
+  const sec = (s % 60).toFixed(1);
+  return `${m}:${String(sec).padStart(4, '0')}`;
+};
+
+const CaptionListPanel = ({
+  subtitles = [],
+  selectedId,
+  activeSubtitle,
+  activeWordIndex,
+  videoRef,
+  onSelectSubtitle,
+  onAddSubtitle,
+  onRetranscribe,
+  retranscribing = false,
+}) => {
+  const listRef = useRef(null);
+
+  /* Auto-scroll active block into view */
+  useEffect(() => {
+    if (!activeSubtitle || !listRef.current) return;
+    const el = listRef.current.querySelector('.caption-item.active');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [activeSubtitle?.id]);
+
+  return (
+    <div className="caption-list-panel">
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div className="caption-list-header">
+        <h2>Captions</h2>
+
+        <div className="caption-list-actions">
+          <button className="icon-btn" title="Search captions">
+            <Search size={14} />
+          </button>
+
+          <button className="caption-tools-btn" title="Caption tools">
+            <Settings2 size={12} />
+            <span>Tools</span>
+            <ChevronDown size={11} />
+          </button>
+
+          <button
+            className="icon-btn"
+            title="Re-transcribe"
+            onClick={onRetranscribe}
+            disabled={retranscribing}
+            style={{ color: retranscribing ? 'var(--accent)' : undefined }}
+          >
+            <RefreshCw
+              size={13}
+              style={retranscribing ? { animation: 'spin 1s linear infinite' } : undefined}
+            />
+          </button>
+
+          <button
+            className="icon-btn"
+            title="Add caption block"
+            onClick={onAddSubtitle}
+            style={{ color: 'var(--accent)' }}
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* ── Scrollable list ──────────────────────────────────────────────── */}
+      <div className="caption-list-scroll" ref={listRef}>
+        {subtitles.length === 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              gap: 10,
+              padding: 32,
+              color: 'var(--text-muted)',
+              textAlign: 'center',
+            }}
+          >
+            <Settings2 size={28} strokeWidth={1.25} />
+            <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+              No captions yet.<br />Upload a video or add a block.
+            </p>
+          </div>
+        )}
+
+        {subtitles.map((sub, idx) => {
+          const isActive   = activeSubtitle?.id === sub.id;
+          const isSelected = selectedId === sub.id;
+          const words      = Array.isArray(sub.words) && sub.words.length > 0 ? sub.words : null;
+
+          return (
+            <div
+              key={sub.id || idx}
+              className={`caption-item ${isActive ? 'active' : ''}`}
+              style={isSelected && !isActive ? { background: 'var(--bg-tertiary)' } : undefined}
+              onClick={() => {
+                onSelectSubtitle(sub.id);
+                if (videoRef?.current) videoRef.current.currentTime = sub.start;
+              }}
+            >
+              {/* Number badge */}
+              <div className={`caption-number ${isActive ? 'active' : ''}`}>
+                {isActive && <span className="active-dot" />}
+                {idx + 1}
+              </div>
+
+              {/* Text + timing */}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="caption-text-body">
+                  {words
+                    ? words.map((w, wi) => (
+                        <span
+                          key={wi}
+                          className={`caption-word-span ${
+                            isActive && wi === activeWordIndex ? 'word-active' : ''
+                          }`}
+                        >
+                          {w.word}{' '}
+                        </span>
+                      ))
+                    : <span>{sub.text}</span>
+                  }
+                </div>
+                <div className="caption-time-badge">
+                  {fmt(sub.start)} → {fmt(sub.end)}
+                </div>
+              </div>
+
+              {/* Edit button (appears on hover) */}
+              <button
+                className="caption-edit-btn"
+                title="Edit caption"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectSubtitle(sub.id);
+                }}
+              >
+                <Pencil size={12} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default CaptionListPanel;
