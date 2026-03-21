@@ -10,6 +10,7 @@ import {
   retranscribeVideo,
   deleteVideo,
   getTranscriptionProviders,
+  regroupCaptions,
 } from '../controllers/videoController.js';
 import { saveSubtitles, renderVideo } from '../controllers/subtitleController.js';
 import multer from 'multer';
@@ -37,6 +38,7 @@ router.get('/status/:id', protect, getVideoStatus);
 router.get('/source/:id', streamVideoSource); // Made public to allow cross-origin streaming without auth headers
 router.delete('/:id', protect, deleteVideo);
 router.post('/:id/retranscribe', protect, retranscribeVideo);
+router.post('/:id/regroup', protect, regroupCaptions);
 
 // Subtitle actions
 router.post('/save-subtitles', protect, saveSubtitles);

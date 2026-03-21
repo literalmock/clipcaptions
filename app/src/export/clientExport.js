@@ -170,7 +170,8 @@ export async function clientSideExport({ videoElement, subtitles, onProgress }) 
               ctx,
               { ...activeSub, words: wordsList },
               wordIdx,
-              { width: videoWidth, height: videoHeight }
+              { width: videoWidth, height: videoHeight },
+              currentTime  // ← animation state driven by real video time
             );
           }
         }

@@ -62,6 +62,11 @@ const videoSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  // Word-grouped caption blocks from smart grouper
+  captionsJson: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null,
+  },
   transcriptionQuality: {
     type: mongoose.Schema.Types.Mixed,
     default: null,

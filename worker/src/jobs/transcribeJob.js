@@ -25,71 +25,186 @@ import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
 
 const MAX_RETRIES = 3;
-const WORDS_PER_CAPTION = 4;
-const MAX_CAPTION_DURATION = 2.5; // seconds
-const WORD_PAUSE_THRESHOLD = 0.4; // seconds – break caption on 0.4s gap
 
 /**
  * How long to wait between chunk API calls, per provider.
  * Keeps us within free-tier rate limits.
  */
 const PROVIDER_INTER_CHUNK_DELAY_MS = {
-  groq:     1000, // Groq free tier: 20 req/min
-  openai:   200,
-  sarvam:   500,
+  groq: 1000, // Groq free tier: 20 req/min
+  openai: 200,
+  sarvam: 500,
   hinglish: 1500, // Makes 2 concurrent calls (Groq + Sarvam) per chunk
 };
 
-// ── Caption Building ─────────────────────────────────────────────────────────
+// ── Smart Caption Grouping ────────────────────────────────────────────────────
+
+const MAX_WORDS_PER_BLOCK  = 6;
+const MIN_WORDS_PER_BLOCK  = 2;
+const MAX_BLOCK_DURATION   = 3.5;  // seconds
+const MAX_BLOCK_CHARS      = 42;   // characters (keeps line readable on screen)
+const PAUSE_THRESHOLD      = 0.35; // seconds — gap strongly suggesting a breath
+const SOFT_PAUSE_THRESHOLD = 0.15; // seconds — minor gap usable as fallback break
 
 /**
- * Converts word-level timestamps into caption groups.
+ * Words/tokens that must NEVER end a caption block.
+ * Breaking after these leaves a dangling grammatical dependency on the next block.
+ */
+const NO_BREAK_AFTER = new Set([
+  // English articles & determiners
+  'a', 'an', 'the', 'this', 'that', 'these', 'those',
+  'my', 'your', 'his', 'her', 'its', 'our', 'their',
+  // Prepositions
+  'to', 'for', 'in', 'on', 'at', 'by', 'of', 'with',
+  'from', 'into', 'onto', 'upon', 'about', 'between',
+  'through', 'during', 'before', 'after', 'above', 'below',
+  // Conjunctions
+  'and', 'but', 'or', 'nor', 'so', 'yet',
+  // Auxiliary / modal verbs
+  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'have', 'has', 'had', 'do', 'does', 'did',
+  'will', 'would', 'shall', 'should', 'can', 'could',
+  'may', 'might', 'must', "don't", "won't", "can't", "isn't",
+  // Common Hinglish function words
+  'ka', 'ki', 'ke', 'ko', 'se', 'me', 'ne', 'pe',
+  'hai', 'hain', 'tha', 'thi', 'the',
+  'ye', 'wo', 'jo', 'kya', 'kab', 'kaise',
+  'aur', 'ya', 'par', 'lekin', 'magar',
+  'ek', 'is', 'us', 'in', 'un',
+  'nahi', 'na', 'mat',
+  'toh', 'bhi', 'hi', 'sirf',
+  'apna', 'apni', 'apne',
+  'mera', 'meri', 'mere', 'tera', 'teri', 'tere',
+  'uska', 'uski', 'uske', 'iska', 'iski', 'iske',
+]);
+
+const SENTENCE_END  = /[.!?।॥]+$/;    // Hard sentence boundary
+const CLAUSE_BREAK  = /[,;:—–]+$/;    // Soft clause boundary
+
+/**
+ * Group word-level timestamps into natural, phrase-aware caption blocks.
+ *
+ * Decision priority (per word position):
+ *   1. MUST break: hard word/duration/character limits
+ *   2. MUST NOT break if fewer than MIN words accumulated
+ *   3. MUST NOT end on a determiner / preposition / auxiliary
+ *   4. SHOULD break: sentence-end punctuation
+ *   5. SHOULD break: significant pause (≥ PAUSE_THRESHOLD)
+ *   6. SHOULD break: clause punctuation with ≥3 words
+ *   7. CAN break: ≥4 words + minor pause (≥ SOFT_PAUSE_THRESHOLD)
+ *
+ * After grouping: single-word blocks are merged into the previous block
+ * (up to the word limit) to avoid orphans.
  *
  * @param {Array<{ word: string, start: number, end: number }>} words
- * @returns {Array<{ text: string, start: number, end: number, words: Array }>}
+ * @returns {Array<{ id: string, text: string, start: number, end: number, words: Array }>}
  */
-const buildCaptionsFromWords = (words) => {
+const createSmartCaptionBlocks = (words) => {
   if (!words || !words.length) return [];
 
-  const captions = [];
-  let group = [];
+  const blocks = [];
+  let group   = [];  // accumulator of current block's words
+  let groupChars = 0;
 
-  const flush = () => {
+  const flushGroup = () => {
     if (!group.length) return;
-    captions.push({
+    blocks.push({
+      id:    `block_${blocks.length}`,
       start: group[0].start,
       end:   group[group.length - 1].end,
       text:  group.map((w) => w.word).join(' ').trim(),
-      words: [...group],
+      words: group.map((w, idx) => ({ ...w, index: idx })),
     });
-    group = [];
+    group      = [];
+    groupChars = 0;
   };
 
-  for (const word of words) {
-    const current = {
-      word:  String(word.word || '').trim(),
+  for (let i = 0; i < words.length; i++) {
+    const word     = words[i];
+    const wordText = String(word.word || '').trim();
+    if (!wordText) continue;
+
+    const normalized = {
+      word:  wordText,
       start: Number(word.start) || 0,
       end:   Number(word.end)   || Number(word.start) || 0,
     };
-    if (!current.word) continue;
 
-    const prev              = group[group.length - 1];
-    const gap               = prev ? current.start - prev.end : 0;
-    const wouldExceedDuration = prev && current.end - group[0].start > MAX_CAPTION_DURATION;
+    group.push(normalized);
+    groupChars += wordText.length + 1; // +1 for the space between words
 
-    if (group.length && (gap >= WORD_PAUSE_THRESHOLD || wouldExceedDuration)) {
-      flush();
+    const nextWord     = words[i + 1];
+    const gapToNext    = nextWord ? Math.max(0, nextWord.start - normalized.end) : 999;
+    const blockDur     = normalized.end - group[0].start;
+    const wordLower    = wordText.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '');
+    const atMinWords   = group.length < MIN_WORDS_PER_BLOCK;
+    const blockedBreak = NO_BREAK_AFTER.has(wordLower);
+
+    // ── 1. MUST-break: hard limits ─────────────────────────────────────────
+    if (group.length >= MAX_WORDS_PER_BLOCK || blockDur >= MAX_BLOCK_DURATION || groupChars >= MAX_BLOCK_CHARS) {
+      flushGroup();
+      continue;
     }
 
-    group.push(current);
+    // ── 2 & 3. DON'T break: too few words or dangling article/preposition ──
+    if (atMinWords || blockedBreak) continue;
 
-    if (group.length >= WORDS_PER_CAPTION || /[.!?]$/.test(current.word)) {
-      flush();
+    // ── 4. SHOULD break: sentence-ending punctuation ────────────────────────
+    if (SENTENCE_END.test(wordText)) {
+      flushGroup();
+      continue;
+    }
+
+    // ── 5. SHOULD break: long natural pause (breath / thought boundary) ────
+    if (gapToNext >= PAUSE_THRESHOLD) {
+      flushGroup();
+      continue;
+    }
+
+    // ── 6. SHOULD break: clause punctuation with ≥3 words ──────────────────
+    if (CLAUSE_BREAK.test(wordText) && group.length >= 3) {
+      flushGroup();
+      continue;
+    }
+
+    // ── 7. CAN break: ≥4 words + minor pause hints at a phrase boundary ────
+    if (group.length >= 4 && gapToNext >= SOFT_PAUSE_THRESHOLD) {
+      flushGroup();
+      continue;
     }
   }
 
-  flush();
-  return captions;
+  flushGroup(); // emit any trailing words
+
+  // ── Post-pass: merge orphan single-word blocks into their neighbour ───────
+  const merged = [];
+  for (const block of blocks) {
+    const prev = merged[merged.length - 1];
+    const isSingleWord = block.words.length === 1;
+    const prevCanAbsorb = prev &&
+      prev.words.length < MAX_WORDS_PER_BLOCK &&
+      (block.end - prev.start) < MAX_BLOCK_DURATION;
+
+    if (isSingleWord && prevCanAbsorb) {
+      prev.words.push({ ...block.words[0], index: prev.words.length });
+      prev.text = prev.words.map((w) => w.word).join(' ');
+      prev.end  = block.end;
+    } else {
+      merged.push({ ...block }); // clone to avoid mutating loops
+    }
+  }
+
+  // Logging
+  console.log(`[GROUPING] ${words.length} words → ${merged.length} caption blocks`);
+  if (merged.length > 0) {
+    const avgWords = (words.length / merged.length).toFixed(1);
+    console.log(`[GROUPING] Average ${avgWords} words/block`);
+    merged.slice(0, 3).forEach((b, i) => {
+      console.log(`[GROUPING]   [${i}] "${b.text}" (${b.words.length}w, ${(b.end - b.start).toFixed(2)}s)`);
+    });
+  }
+
+  return merged;
 };
 
 /**
@@ -97,9 +212,9 @@ const buildCaptionsFromWords = (words) => {
  */
 const captionsToSrt = (captions) => {
   const toSrtTime = (seconds) => {
-    const h  = Math.floor(seconds / 3600);
-    const m  = Math.floor((seconds % 3600) / 60);
-    const s  = Math.floor(seconds % 60);
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
     const ms = Math.round((seconds % 1) * 1000);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
   };
@@ -112,7 +227,7 @@ const captionsToSrt = (captions) => {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const roundMs = (v) => Math.round(v * 1000) / 1000;
-const sleep   = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Removes duplicate words at chunk seam boundaries */
 const deduplicateWords = (words) => {
@@ -152,7 +267,7 @@ const deduplicateWords = (words) => {
  */
 const transcribeAudio = async (audioPath, options = {}) => {
   const providerName = options.provider || process.env.DEFAULT_TRANSCRIBER || 'sarvam';
-  const language     = options.language || 'hinglish';
+  const language = options.language || 'hinglish';
 
   const transcriber = createTranscriber(providerName);
 
@@ -163,7 +278,7 @@ const transcribeAudio = async (audioPath, options = {}) => {
 
   let chunkDir_ = chunkDir;
   const allWords = [];
-  let fullText   = '';
+  let fullText = '';
 
   const removePathSafe = (p) => {
     if (!p || !fs.existsSync(p)) return;
@@ -209,12 +324,12 @@ const transcribeAudio = async (audioPath, options = {}) => {
       }
 
       // Apply chunk offset and tag words with boundary distance for deduplication
-      const offset   = typeof chunk.exactStartTime === 'number' ? chunk.exactStartTime : chunk.offset;
-      const chunkEnd = typeof chunk.exactEndTime   === 'number' ? chunk.exactEndTime   : null;
+      const offset = typeof chunk.exactStartTime === 'number' ? chunk.exactStartTime : chunk.offset;
+      const chunkEnd = typeof chunk.exactEndTime === 'number' ? chunk.exactEndTime : null;
 
       for (const w of result.words) {
         const globalStart = roundMs(w.start + offset);
-        const globalEnd   = roundMs(w.end   + offset);
+        const globalEnd = roundMs(w.end + offset);
 
         let distanceFromChunkBoundary = globalStart - offset;
         if (chunkEnd !== null) {
@@ -222,9 +337,9 @@ const transcribeAudio = async (audioPath, options = {}) => {
         }
 
         allWords.push({
-          word:  String(w.word).trim(),
+          word: String(w.word).trim(),
           start: globalStart,
-          end:   globalEnd,
+          end: globalEnd,
           distanceFromChunkBoundary,
         });
       }
@@ -251,13 +366,13 @@ export const processTranscribeJob = async (job) => {
   const {
     videoId,
     originalUrl,
-    language     = 'hinglish',
-    provider     = process.env.DEFAULT_TRANSCRIBER || 'sarvam',
+    language = 'hinglish',
+    provider = process.env.DEFAULT_TRANSCRIBER || 'sarvam',
     // Cached assets for re-transcription
-    audioUrl:          cachedAudioUrl          = null,
-    audioPublicId:     cachedAudioPublicId     = null,
-    previewUrl:        existingPreviewUrl       = null,
-    previewPublicId:   existingPreviewPublicId  = null,
+    audioUrl: cachedAudioUrl = null,
+    audioPublicId: cachedAudioPublicId = null,
+    previewUrl: existingPreviewUrl = null,
+    previewPublicId: existingPreviewPublicId = null,
   } = job.data;
 
   console.log(`\n🎬 Transcribe job ${job.id} | videoId: ${videoId} | language: ${language} | provider: ${provider}`);
@@ -271,7 +386,7 @@ export const processTranscribeJob = async (job) => {
   if ((videoDoc.failureCount || 0) >= MAX_RETRIES) {
     console.error(`❌ Video ${videoId} has failed too many times (${videoDoc.failureCount}) — aborting`);
     await Video.findByIdAndUpdate(videoId, {
-      status:       'failed',
+      status: 'failed',
       errorMessage: `Transcription failed ${videoDoc.failureCount} consecutive times. Stopped retrying.`,
     });
     return { success: false, reason: 'max_retries_exceeded' };
@@ -279,11 +394,11 @@ export const processTranscribeJob = async (job) => {
 
   let inputPath, audioPath, previewPath;
   let previewAsset = {
-    url: existingPreviewUrl || videoDoc.previewUrl  || null,
+    url: existingPreviewUrl || videoDoc.previewUrl || null,
     key: existingPreviewPublicId || videoDoc.previewPublicId || null,
   };
   let audioAsset = {
-    url: cachedAudioUrl  || videoDoc.audioUrl  || null,
+    url: cachedAudioUrl || videoDoc.audioUrl || null,
     key: cachedAudioPublicId || videoDoc.audioPublicId || null,
   };
 
@@ -305,24 +420,24 @@ export const processTranscribeJob = async (job) => {
       // Create preview for editor playback (once)
       if (!previewAsset.url) {
         console.log('🎞️  Creating preview video…');
-        previewPath  = await createPreview(inputPath);
+        previewPath = await createPreview(inputPath);
         previewAsset = await uploadVideoAssetToR2({
-          filePath:     previewPath,
+          filePath: previewPath,
           originalName: `${path.parse(inputPath).name}-preview.mp4`,
-          prefix:       'previews',
-          mimeType:     'video/mp4',
+          prefix: 'previews',
+          mimeType: 'video/mp4',
         });
       }
       await job.updateProgress(30);
 
       // Extract audio
       console.log('🎵 Extracting audio…');
-      audioPath  = await extractAudio(inputPath);
+      audioPath = await extractAudio(inputPath);
       audioAsset = await uploadVideoAssetToR2({
-        filePath:     audioPath,
+        filePath: audioPath,
         originalName: `${path.parse(inputPath).name}-audio.wav`,
-        prefix:       'audio',
-        mimeType:     'audio/wav',
+        prefix: 'audio',
+        mimeType: 'audio/wav',
       });
       await job.updateProgress(40);
     }
@@ -343,7 +458,7 @@ export const processTranscribeJob = async (job) => {
 
     // 4. Build captions from word-level timestamps
     console.log('✂️  Building captions from word timestamps…');
-    const captions = buildCaptionsFromWords(transcription.words);
+    const captions = createSmartCaptionBlocks(transcription.words);
 
     if (!captions.length) {
       throw new Error('Transcription produced zero valid captions');
@@ -354,17 +469,17 @@ export const processTranscribeJob = async (job) => {
 
     // 5. Save results to MongoDB
     await Video.findByIdAndUpdate(videoId, {
-      status:              'completed',
-      transcription:       transcription.text,
-      subtitleSrt:         srt,
-      captionsJson:        captions,
-      previewUrl:          previewAsset.url,
-      previewPublicId:     previewAsset.key,
-      audioUrl:            audioAsset.url,
-      audioPublicId:       audioAsset.key,
+      status: 'completed',
+      transcription: transcription.text,
+      subtitleSrt: srt,
+      captionsJson: captions,
+      previewUrl: previewAsset.url,
+      previewPublicId: previewAsset.key,
+      audioUrl: audioAsset.url,
+      audioPublicId: audioAsset.key,
       transcriptionEngine: provider,
-      failureCount:        0,
-      errorMessage:        null,
+      failureCount: 0,
+      errorMessage: null,
     });
 
     await job.updateProgress(100);
@@ -374,13 +489,13 @@ export const processTranscribeJob = async (job) => {
     console.error(`❌ Transcribe job failed:`, err.message);
     const newCount = (videoDoc.failureCount || 0) + 1;
     await Video.findByIdAndUpdate(videoId, {
-      status:          'failed',
-      errorMessage:    err.message,
-      failureCount:    newCount,
-      previewUrl:      previewAsset.url  || videoDoc.previewUrl  || null,
-      previewPublicId: previewAsset.key  || videoDoc.previewPublicId || null,
-      audioUrl:        audioAsset.url    || videoDoc.audioUrl    || null,
-      audioPublicId:   audioAsset.key    || videoDoc.audioPublicId || null,
+      status: 'failed',
+      errorMessage: err.message,
+      failureCount: newCount,
+      previewUrl: previewAsset.url || videoDoc.previewUrl || null,
+      previewPublicId: previewAsset.key || videoDoc.previewPublicId || null,
+      audioUrl: audioAsset.url || videoDoc.audioUrl || null,
+      audioPublicId: audioAsset.key || videoDoc.audioPublicId || null,
     });
     throw err;
   } finally {

@@ -11,11 +11,12 @@
  *  - All template themes (classic / viral / mrbeast / aliAbdaal)
  *  - Text effects (fade / slideUp / wordPop / highlightSweep)
  *
- * Performance improvements over previous version:
- *  - No OFFSET hack — drawing happens directly in the rAF frame, zero latency
- *  - No setState/re-render on every word change (was ~3-5 re-renders/sec)
- *  - setupCanvas() only called when container dimensions actually change
- *  - Component re-renders only on theme / style / subtitle / dimension changes
+ * Animation improvements:
+ *  - rAF loop keeps drawing during a 280ms window after any word/block change
+ *    so crossfades and block-entry animations from CanvasCaptionRenderer render
+ *    smoothly (not just on the single frame when the index flips).
+ *  - currentTime is passed directly into renderFrame so the renderer can use
+ *    real video time for its animation state — making it export-safe.
  */
 
 import { useEffect, useRef, useMemo, useCallback, memo } from 'react';
@@ -56,6 +57,7 @@ const fallbackWords = (subtitle) => {
  * Runs a rAF loop that:
  *  1. Finds the active word index from video.currentTime (no OFFSET)
  *  2. Draws the canvas DIRECTLY when the index changes — zero React state involved
+ *  3. Keeps drawing for ANIM_WINDOW seconds after each change for smooth animations
  *
  * Returns pointerRef so the component can reset it to -999 (sentinel) to
  * force a redraw after a canvas-setup or renderer change.
@@ -79,6 +81,17 @@ const useCanvasSync = ({
 
     let rafId;
     let lastTime = -1;
+
+    // Animation window tracking — allows the rAF loop to keep drawing
+    // for a short period after a word or block change so CSS-free transitions
+    // (crossfades, entry animations) render smoothly.
+    let _lastWordChangeT  = -999;
+    let _lastBlockChangeT = -999;
+    let _lastBlockId      = null;
+
+    // How long to keep drawing after an event (in video seconds).
+    // Must be >= the longest animation duration in CanvasCaptionRenderer.
+    const ANIM_WINDOW = 0.28;
 
     const tick = () => {
       const ct       = video.currentTime;
@@ -118,17 +131,30 @@ const useCanvasSync = ({
 
       lastTime = ct;
 
-      // ── Redraw only when something changed ────────────────────────────────
-      if (idx !== pointerRef.current) {
-        pointerRef.current = idx;
+      // ── Detect changes ────────────────────────────────────────────────────
+      const wordChanged    = idx !== pointerRef.current;
+      const currentBlockId = sub?.id ?? sub?.start;
+      const blockChanged   = currentBlockId !== _lastBlockId;
 
+      if (wordChanged)  { pointerRef.current = idx; _lastWordChangeT = ct; }
+      if (blockChanged) { _lastBlockChangeT = ct; _lastBlockId = currentBlockId; }
+
+      // ── Decide whether to redraw ──────────────────────────────────────────
+      // Always draw if something changed; keep drawing during the animation
+      // window so the renderer's crossfades & entry animations finish smoothly.
+      const inAnimWindow = (ct - _lastWordChangeT  < ANIM_WINDOW) ||
+                           (ct - _lastBlockChangeT < ANIM_WINDOW);
+      const shouldDraw   = wordChanged || blockChanged || inAnimWindow || idx === -999;
+
+      if (shouldDraw) {
         // DRAW DIRECTLY — no setState, no re-render, no useEffect
         ctx.clearRect(0, 0, dims.width, dims.height);
         const bounds = renderer.renderFrame(
           ctx,
           { ...sub, words: wList },
           idx,
-          { width: dims.width, height: dims.height }
+          { width: dims.width, height: dims.height },
+          ct  // ← real video time drives the renderer's animation state
         );
 
         // Update caption bounds ref for drag handle positioning
