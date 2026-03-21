@@ -27,6 +27,8 @@ import {
   Pause,
   SkipBack,
   SkipForward,
+  Keyboard,
+  X,
 } from 'lucide-react';
 
 import {
@@ -106,6 +108,8 @@ const VideoEditor = () => {
   const [exportProgress, setExportProgress] = useState(0);
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
   const [propertiesTab,  setPropertiesTab]  = useState('text');
+  const [waveformPeaks,  setWaveformPeaks]  = useState([]);
+  const [showShortcuts,  setShowShortcuts]  = useState(false);
   /* Active subtitle (playing right now) */
   const activeSubtitle = useMemo(
     () => findActiveSubtitle(subtitles, currentTime),
@@ -150,6 +154,13 @@ const VideoEditor = () => {
         setSubtitles(parsed);
         setSelectedId(parsed[0]?.id || null);
         setNeedsDurationSync(!data.video.subtitleSrt && !data.video.captionsJson && parsed.length > 0);
+
+        // Fetch waveform peaks (non-blocking, best-effort)
+        if (data.video._id) {
+          api.get(`/video/${data.video._id}/waveform`)
+            .then(({ data: wd }) => setWaveformPeaks(wd.peaks || []))
+            .catch(() => {});
+        }
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to load video');
       } finally {
@@ -157,6 +168,52 @@ const VideoEditor = () => {
       }
     })();
   }, [id]);
+
+  /* ── Web Audio waveform fallback (for videos without server-side peaks) ── */
+  useEffect(() => {
+    // Only run when we have a src but no peaks yet
+    if (waveformPeaks.length > 0 || !video) return;
+
+    let cancelled = false;
+    const src = video._id
+      ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview`
+      : video.previewUrl || video.originalUrl;
+
+    if (!src) return;
+
+    (async () => {
+      try {
+        const NUM_BARS = 200;
+        const res = await fetch(src, { credentials: 'include' });
+        if (!res.ok || cancelled) return;
+        const arrayBuf = await res.arrayBuffer();
+        if (cancelled) return;
+
+        const audioCtx = new OfflineAudioContext(1, 1, 44100);
+        const decoded  = await audioCtx.decodeAudioData(arrayBuf);
+        if (cancelled) return;
+
+        const data = decoded.getChannelData(0);
+        const spb  = Math.max(1, Math.floor(data.length / NUM_BARS));
+        const peaks = [];
+        for (let i = 0; i < NUM_BARS; i++) {
+          const start = i * spb;
+          const end   = Math.min(start + spb, data.length);
+          let max = 0;
+          for (let j = start; j < end; j++) {
+            const abs = Math.abs(data[j]);
+            if (abs > max) max = abs;
+          }
+          peaks.push(max);
+        }
+        const maxPeak = Math.max(...peaks, 1e-6);
+        if (!cancelled) setWaveformPeaks(peaks.map(p => Math.round((p / maxPeak) * 1000) / 1000));
+      } catch { /* Web Audio not available or CORS blocked — silently skip */ }
+    })();
+
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video?._id, waveformPeaks.length]);
 
   /* ── currentTime rAF ─────────────────────────────────────────────────── */
   useEffect(() => {
@@ -170,17 +227,7 @@ const VideoEditor = () => {
     return () => cancelAnimationFrame(raf);
   }, [isPlaying]);
 
-  /* ── Keyboard shortcuts ──────────────────────────────────────────────── */
-  useEffect(() => {
-    const onKey = (e) => {
-      if (['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
-      if (e.code === 'Space')       { e.preventDefault(); togglePlay(); }
-      else if (e.code === 'ArrowLeft')  seek(Math.max(0,        (videoRef.current?.currentTime || 0) - 5));
-      else if (e.code === 'ArrowRight') seek(Math.min(duration, (videoRef.current?.currentTime || 0) + 5));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [duration]);
+  /* ── Keyboard shortcuts ─ defined below, after helper fns ─────────────── */
 
   /* ── Controls ────────────────────────────────────────────────────────── */
   const togglePlay = useCallback(() => {
@@ -195,6 +242,76 @@ const VideoEditor = () => {
     if (v) { v.currentTime = t; setCurrentTime(t); }
   }, []);
 
+  /* Quick save (Cmd+S) — just saves SRT silently */
+  const handleQuickSave = useCallback(async () => {
+    if (!video?._id || !subtitles.length) return;
+    try {
+      const normalized = subtitles
+        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
+        .sort((a, b) => a.start - b.start);
+      await api.post('/video/save-subtitles', {
+        videoId: video._id,
+        subtitles: normalized,
+        srt: subtitlesToSrt(normalized),
+      });
+    } catch { /* silent save */ }
+  }, [video, subtitles]);
+
+  /* Adjust active word start timing ±ms */
+  const adjustActiveWordTiming = useCallback((delta) => {
+    const v = videoRef.current;
+    if (!v || !subtitles.length) return;
+    const ct = v.currentTime;
+    setSubtitles(prev => prev.map(sub => {
+      if (!Array.isArray(sub.words) || !sub.words.length) return sub;
+      if (ct < sub.start || ct > sub.end) return sub;
+      const newWords = sub.words.map(w => {
+        if (Math.abs(w.start - ct) < 0.3) {
+          return { ...w, start: Math.max(0, w.start + delta), end: Math.max(w.start + delta + 0.05, w.end + delta) };
+        }
+        return w;
+      });
+      return normalizeSubtitle({ ...sub, words: newWords });
+    }));
+  }, [subtitles]);
+
+  // Single ref that always holds the latest callbacks — populated after all
+  // useCallbacks are declared so there's never a TDZ issue.
+  const keyCbRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target.tagName;
+      const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) ||
+                       e.target.contentEditable === 'true';
+
+      if (e.key === '?' && !isTyping) { setShowShortcuts(s => !s); return; }
+      if (e.code === 'Escape') { setShowShortcuts(false); return; }
+      if (isTyping) return;
+
+      const cb = keyCbRef.current;
+      if (!cb) return;
+      const v = videoRef.current;
+      switch (e.code) {
+        case 'Space':       e.preventDefault(); cb.togglePlay(); break;
+        case 'ArrowLeft':   e.preventDefault(); if (v) cb.seek(Math.max(0, v.currentTime - (e.shiftKey ? 1 : 5))); break;
+        case 'ArrowRight':  e.preventDefault(); if (v) cb.seek(Math.min(cb.duration, v.currentTime + (e.shiftKey ? 1 : 5))); break;
+        case 'KeyJ':        if (v) cb.seek(Math.max(0, v.currentTime - 10)); break;
+        case 'KeyK':        cb.togglePlay(); break;
+        case 'KeyL':        if (v) cb.seek(Math.min(cb.duration, v.currentTime + 10)); break;
+        case 'KeyS':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickSave?.(); } break;
+        case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickExport?.(); } break;
+        case 'BracketLeft':  cb.adjustActiveWordTiming?.(-0.05); break;
+        case 'BracketRight': cb.adjustActiveWordTiming?.(0.05);  break;
+        default: break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  // bind once — reads latest values via keyCbRef every keypress
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* ── Subtitle mutation ───────────────────────────────────────────────── */
   const updateSubtitle = useCallback((uid, patch) => {
     setSubtitles((prev) =>
@@ -202,7 +319,10 @@ const VideoEditor = () => {
         if (s.id !== uid) return s;
         const merged = { ...s, ...patch,
           text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
-        if (s.words && !patch.words) merged.words = s.words;
+        // When text is being explicitly edited, clear cached word timestamps
+        // so CanvasSubtitleOverlay regenerates them from the new text.
+        if (patch.text !== undefined) merged.words = undefined;
+        else if (s.words && !patch.words) merged.words = s.words;
         if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
         return normalizeSubtitle(merged);
       }).sort((a, b) => a.start - b.start)
@@ -365,6 +485,11 @@ const VideoEditor = () => {
 
   const canExport = subtitles.length > 0;
 
+  // Populate the keyboard callback ref every render (all useCallbacks now defined)
+  keyCbRef.current = {
+    togglePlay, seek, handleQuickSave, handleQuickExport, adjustActiveWordTiming, duration,
+  };
+
   /* ── Loading / error states ──────────────────────────────────────────── */
   if (loading) return (
     <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
@@ -442,7 +567,14 @@ const VideoEditor = () => {
         </div>
 
         {/* Right — exports */}
-        <div className="header-right">
+        <div className="header-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            onClick={() => setShowShortcuts(true)}
+            className="header-btn"
+            title="Keyboard shortcuts (?)"
+          >
+            <Keyboard size={13} />
+          </button>
         </div>
       </header>
 
@@ -517,6 +649,7 @@ const VideoEditor = () => {
               videoRef={videoRef}
               onSelectSubtitle={(uid) => setSelectedId(uid)}
               onAddSubtitle={addSubtitle}
+              onDelete={deleteSubtitle}
               onRetranscribe={handleRetranscribe}
               retranscribing={retranscribing}
               onEditClick={() => setPropertiesTab('text')}
@@ -566,6 +699,7 @@ const VideoEditor = () => {
             currentTime={currentTime}
             duration={duration}
             isPlaying={isPlaying}
+            waveformPeaks={waveformPeaks}
             onSelect={(uid) => {
               setSelectedId(uid);
               const found = subtitles.find((s) => s.id === uid);
@@ -687,6 +821,109 @@ const VideoEditor = () => {
             }}>
               💡 Output is <strong>.webm</strong> — open in Chrome / Firefox or convert to MP4 with Handbrake.
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ KEYBOARD SHORTCUTS MODAL ═══════════════════════════════════════ */}
+      {showShortcuts && (
+        <div
+          onClick={() => setShowShortcuts(false)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 300,
+            background: 'rgba(0,0,0,0.65)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border)',
+              borderRadius: 16,
+              padding: '28px 32px',
+              width: 440,
+              maxHeight: '80vh',
+              overflowY: 'auto',
+              boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Keyboard size={18} style={{ color: 'var(--accent)' }} />
+                <span style={{ fontWeight: 700, fontSize: 16 }}>Keyboard Shortcuts</span>
+              </div>
+              <button
+                onClick={() => setShowShortcuts(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex', padding: 4, borderRadius: 6 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {[
+              { section: 'Playback' },
+              { keys: ['Space'], desc: 'Play / Pause' },
+              { keys: ['K'], desc: 'Play / Pause' },
+              { keys: ['J'], desc: 'Back 10 seconds' },
+              { keys: ['L'], desc: 'Forward 10 seconds' },
+              { keys: ['←'], desc: 'Back 5 seconds' },
+              { keys: ['→'], desc: 'Forward 5 seconds' },
+              { keys: ['Shift', '←'], desc: 'Back 1 second' },
+              { keys: ['Shift', '→'], desc: 'Forward 1 second' },
+              { section: 'Caption Timing' },
+              { keys: ['['], desc: 'Move active word start −50ms' },
+              { keys: [']'], desc: 'Move active word start +50ms' },
+              { section: 'File' },
+              { keys: ['⌘/Ctrl', 'S'], desc: 'Quick save captions' },
+              { keys: ['⌘/Ctrl', 'E'], desc: 'Quick export video' },
+              { section: 'UI' },
+              { keys: ['?'], desc: 'Toggle shortcuts panel' },
+              { keys: ['Esc'], desc: 'Close modal' },
+            ].map((item, i) => {
+              if (item.section) {
+                return (
+                  <div key={i} style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginTop: i === 0 ? 0 : 16, marginBottom: 8 }}>
+                    {item.section}
+                  </div>
+                );
+              }
+              return (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)' }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{item.desc}</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {item.keys.map((k, ki) => (
+                      <kbd key={ki} style={{
+                        background: 'var(--bg-tertiary)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 5,
+                        padding: '2px 7px',
+                        fontSize: 11,
+                        fontFamily: 'var(--font-mono)',
+                        color: 'var(--text-secondary)',
+                        minWidth: 28,
+                        textAlign: 'center',
+                      }}>
+                        {k}
+                      </kbd>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            <button
+              onClick={() => setShowShortcuts(false)}
+              style={{
+                marginTop: 20, width: '100%', padding: '10px',
+                background: 'var(--accent)', color: 'var(--text-inverse)',
+                border: 'none', borderRadius: 8,
+                fontWeight: 700, fontSize: 14, cursor: 'pointer',
+              }}
+            >
+              Got it
+            </button>
           </div>
         </div>
       )}

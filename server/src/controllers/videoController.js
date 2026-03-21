@@ -424,6 +424,19 @@ export const regroupCaptions = async (req, res, next) => {
   }
 };
 
+// ── Waveform peaks ────────────────────────────────────────────────────────
+export const getWaveform = async (req, res, next) => {
+  try {
+    const video = await Video.findOne({ _id: req.params.id, userId: req.user._id })
+      .select('waveformPeaks')
+      .lean();
+    if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
+    res.json({ success: true, peaks: video.waveformPeaks || [] });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── Delete Video ──────────────────────────────────────
 export const deleteVideo = async (req, res, next) => {
   try {

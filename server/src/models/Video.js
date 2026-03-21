@@ -89,6 +89,10 @@ const videoSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  waveformPeaks: {
+    type: [Number],
+    default: null,
+  },
 }, { timestamps: true });
 
 export default mongoose.models.Video || mongoose.model('Video', videoSchema);

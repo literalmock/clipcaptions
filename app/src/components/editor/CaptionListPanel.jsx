@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 const fmt = (s) => {
   const m   = Math.floor(s / 60);
@@ -24,6 +24,7 @@ const CaptionListPanel = ({
   videoRef,
   onSelectSubtitle,
   onAddSubtitle,
+  onDelete,
   onRetranscribe,
   retranscribing = false,
   onEditClick,
@@ -144,18 +145,35 @@ const CaptionListPanel = ({
                 </div>
               </div>
 
-              {/* Edit button (appears on hover) */}
-              <button
-                className="caption-edit-btn"
-                title="Edit caption"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectSubtitle(sub.id);
-                  if (typeof onEditClick === 'function') onEditClick();
-                }}
-              >
-                <Pencil size={12} />
-              </button>
+              {/* Action buttons (appear on hover) */}
+              <div style={{ display: 'flex', gap: 2 }}>
+                <button
+                  className="caption-edit-btn"
+                  title="Edit caption"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectSubtitle(sub.id);
+                    if (typeof onEditClick === 'function') onEditClick();
+                  }}
+                >
+                  <Pencil size={12} />
+                </button>
+                {typeof onDelete === 'function' && (
+                  <button
+                    className="caption-edit-btn"
+                    title="Delete caption"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(sub.id);
+                    }}
+                    style={{ color: 'var(--text-muted)' }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = '#f87171')}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

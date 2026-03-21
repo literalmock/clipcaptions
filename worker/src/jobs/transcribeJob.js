@@ -16,6 +16,7 @@
 import Video from '../models/Video.js';
 import path from 'path';
 import fs from 'fs';
+import { spawn } from 'child_process';
 import { downloadVideo } from '../pipeline/download.js';
 import { createPreview } from '../pipeline/createPreview.js';
 import { extractAudio } from '../pipeline/extractAudio.js';
@@ -23,8 +24,54 @@ import { uploadVideoAssetToR2 } from '../config/r2.js';
 import { cleanup } from '../utils/cleanup.js';
 import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
+import ffmpegStatic from 'ffmpeg-static';
 
 const MAX_RETRIES = 3;
+
+/**
+ * Extract waveform peaks from an audio file using FFmpeg PCM decode.
+ * Returns 500 normalized floats (0-1) representing amplitude over time.
+ * Fully asynchronous — will not block the event loop.
+ *
+ * @param {string} audioPath
+ * @param {number} [numBars=500]
+ * @returns {Promise<number[]>}
+ */
+const extractWaveformPeaks = (audioPath, numBars = 500) =>
+  new Promise((resolve) => {
+    const chunks = [];
+    const ffmpeg = spawn(ffmpegStatic, [
+      '-i', audioPath,
+      '-ac', '1',          // mono
+      '-ar', '8000',       // low sample rate — fast decode
+      '-f', 'f32le',       // raw 32-bit little-endian floats
+      '-acodec', 'pcm_f32le',
+      'pipe:1',
+    ], { stdio: ['ignore', 'pipe', 'ignore'] });
+
+    ffmpeg.stdout.on('data', (chunk) => chunks.push(chunk));
+    ffmpeg.on('close', (code) => {
+      if (code !== 0 || !chunks.length) { resolve([]); return; }
+      const buf = Buffer.concat(chunks);
+      const samples = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+      const samplesPerBar = Math.max(1, Math.floor(samples.length / numBars));
+      const peaks = [];
+      for (let i = 0; i < numBars; i++) {
+        const start = i * samplesPerBar;
+        const end   = Math.min(start + samplesPerBar, samples.length);
+        let max = 0;
+        for (let j = start; j < end; j++) {
+          const abs = Math.abs(samples[j]);
+          if (abs > max) max = abs;
+        }
+        peaks.push(max);
+      }
+      const maxPeak = Math.max(...peaks, 1e-6);
+      resolve(peaks.map((p) => Math.round((p / maxPeak) * 1000) / 1000));
+    });
+    ffmpeg.on('error', () => resolve([]));
+  });
+
 
 /**
  * How long to wait between chunk API calls, per provider.
@@ -484,6 +531,17 @@ export const processTranscribeJob = async (job) => {
 
     await job.updateProgress(100);
     console.log(`✅ Transcription job completed (${captions.length} captions)`);
+
+    // 6. Extract waveform peaks (fire-and-forget — never blocks the job)
+    if (audioPath && fs.existsSync(audioPath)) {
+      extractWaveformPeaks(audioPath).then((peaks) => {
+        if (peaks.length > 0) {
+          Video.findByIdAndUpdate(videoId, { waveformPeaks: peaks }).catch(() => {});
+          console.log(`🎵 Waveform: saved ${peaks.length} peaks for video ${videoId}`);
+        }
+      }).catch(() => {});
+    }
+
     return { success: true, captions };
   } catch (err) {
     console.error(`❌ Transcribe job failed:`, err.message);

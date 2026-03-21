@@ -6,6 +6,7 @@ import {
   uploadLocalVideo,
   listVideos,
   getVideoStatus,
+  getWaveform,
   streamVideoSource,
   retranscribeVideo,
   deleteVideo,
@@ -39,6 +40,7 @@ router.get('/source/:id', streamVideoSource); // Made public to allow cross-orig
 router.delete('/:id', protect, deleteVideo);
 router.post('/:id/retranscribe', protect, retranscribeVideo);
 router.post('/:id/regroup', protect, regroupCaptions);
+router.get('/:id/waveform', protect, getWaveform);
 
 // Subtitle actions
 router.post('/save-subtitles', protect, saveSubtitles);

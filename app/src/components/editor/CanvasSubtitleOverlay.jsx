@@ -204,15 +204,27 @@ const CanvasSubtitleOverlay = ({
 
   // ── Build word list ────────────────────────────────────────────────────────
   const wordsList = useMemo(() => {
-    const rawWords = Array.isArray(subtitle?.words) && subtitle.words.length > 0
-      ? subtitle.words
-      : fallbackWords(subtitle);
+    // Use subtitle.words (transcribed timestamps) ONLY when the joined text still
+    // matches the current subtitle.text. If the user has edited the text, the
+    // old word tokens won't match — we fall back to evenly-spaced fake timestamps
+    // so the canvas always renders what the user actually typed.
+    let rawWords;
+    if (Array.isArray(subtitle?.words) && subtitle.words.length > 0) {
+      const joinedWords = subtitle.words.map((w) => w.word).join(' ');
+      const currentText = (subtitle?.text || '').trim();
+      // Compare case-insensitively to handle uppercase transforms
+      const wordsMatchText = joinedWords.toLowerCase().replace(/\s+/g, ' ') ===
+                             currentText.toLowerCase().replace(/\s+/g, ' ');
+      rawWords = wordsMatchText ? subtitle.words : fallbackWords(subtitle);
+    } else {
+      rawWords = fallbackWords(subtitle);
+    }
     const tmpl = getTemplateDescriptor(themeKey);
     if (tmpl.text.textTransform === 'uppercase') {
       return rawWords.map((w) => ({ ...w, word: w.word.toUpperCase() }));
     }
     return rawWords;
-  }, [subtitle, themeKey]);
+  }, [subtitle?.text, subtitle?.words, subtitle?.start, subtitle?.end, themeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Stable refs that the rAF loop reads without causing re-subscriptions ───
   const wordsRef   = useRef(wordsList);

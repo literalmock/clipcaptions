@@ -26,31 +26,31 @@ import { SarvamProvider } from './SarvamProvider.js';
 
 const DEVA_MAP = {
   // Independent vowels
-  'अ': 'a',  'आ': 'aa', 'इ': 'i',  'ई': 'ee', 'उ': 'u',  'ऊ': 'oo',
-  'ए': 'e',  'ऐ': 'ai', 'ओ': 'o',  'औ': 'au', 'ऋ': 'ri', 'ॠ': 'ri',
-  'ऌ': 'li', 'ॡ': 'li', 'अं': 'an','अः': 'ah',
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri', 'ॠ': 'ri',
+  'ऌ': 'li', 'ॡ': 'li', 'अं': 'an', 'अः': 'ah',
   // Vowel signs (matras)
-  'ा': 'a',  'ि': 'i',  'ी': 'ee', 'ु': 'u',  'ू': 'oo',
-  'े': 'e',  'ै': 'ai', 'ो': 'o',  'ौ': 'au', 'ृ': 'ri',
-  'ॉ': 'o',  'ॅ': 'e',
+  'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo',
+  'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri',
+  'ॉ': 'o', 'ॅ': 'e',
   // Consonants
-  'क': 'k',   'ख': 'kh',  'ग': 'g',   'घ': 'gh',  'ङ': 'ng',
-  'च': 'ch',  'छ': 'chh', 'ज': 'j',   'झ': 'jh',  'ञ': 'ny',
-  'ट': 't',   'ठ': 'th',  'ड': 'd',   'ढ': 'dh',  'ण': 'n',
-  'त': 't',   'थ': 'th',  'द': 'd',   'ध': 'dh',  'न': 'n',
-  'प': 'p',   'फ': 'f',   'ब': 'b',   'भ': 'bh',  'म': 'm',
-  'य': 'y',   'र': 'r',   'ल': 'l',   'व': 'v',
-  'श': 'sh',  'ष': 'sh',  'स': 's',   'ह': 'h',
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
+  'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+  'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'f', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+  'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v',
+  'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
   // Nuktated consonants (Urdu-origin sounds)
-  'क़': 'q',  'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z',  'फ़': 'f',
-  'ड़': 'r',  'ढ़': 'rh',
+  'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'फ़': 'f',
+  'ड़': 'r', 'ढ़': 'rh',
   // Anusvara / visarga / chandrabindu
-  'ं': 'n',   'ँ': 'n',  'ः': 'h',
+  'ं': 'n', 'ँ': 'n', 'ः': 'h',
   // Halant (virama) — suppresses inherent 'a'; handled in loop
   '्': '',
   // Devanagari digits
-  '०':'0','१':'1','२':'2','३':'3','४':'4',
-  '५':'5','६':'6','७':'7','८':'8','९':'9',
+  '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
+  '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
   // Punctuation
   '।': '.', '॥': '.',
   // Nukta modifier (bare)
@@ -59,22 +59,22 @@ const DEVA_MAP = {
 
 // Characters classed as consonants (need inherent 'a' appended if no matra follows)
 const CONSONANTS = new Set([
-  'क','ख','ग','घ','ङ','च','छ','ज','झ','ञ',
-  'ट','ठ','ड','ढ','ण','त','थ','द','ध','न',
-  'प','फ','ब','भ','म','य','र','ल','व',
-  'श','ष','स','ह',
-  'क़','ख़','ग़','ज़','फ़','ड़','ढ़',
+  'क', 'ख', 'ग', 'घ', 'ङ', 'च', 'छ', 'ज', 'झ', 'ञ',
+  'ट', 'ठ', 'ड', 'ढ', 'ण', 'त', 'थ', 'द', 'ध', 'न',
+  'प', 'फ', 'ब', 'भ', 'म', 'य', 'र', 'ल', 'व',
+  'श', 'ष', 'स', 'ह',
+  'क़', 'ख़', 'ग़', 'ज़', 'फ़', 'ड़', 'ढ़',
 ]);
 
 // Matra characters (vowel signs that follow a consonant)
-const MATRAS = new Set(['ा','ि','ी','ु','ू','े','ै','ो','ौ','ृ','ॉ','ॅ']);
+const MATRAS = new Set(['ा', 'ि', 'ी', 'ु', 'ू', 'े', 'ै', 'ो', 'ौ', 'ृ', 'ॉ', 'ॅ']);
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export class HinglishProvider extends TranscriptionProvider {
   constructor(config = {}) {
     super(config);
-    this.groq   = new GroqProvider(config);
+    this.groq = new GroqProvider(config);
     this.sarvam = new SarvamProvider(config);
   }
 
@@ -104,7 +104,7 @@ export class HinglishProvider extends TranscriptionProvider {
     console.log(`[HINGLISH] Starting hybrid transcription (language: ${lang})`);
 
     // Map language option for each provider
-    const groqOptions   = { ...options, language: lang };
+    const groqOptions = { ...options, language: lang };
     const sarvamOptions = { ...options, language: lang };
 
     // ── Run both in parallel ──────────────────────────────────────────────────
@@ -113,14 +113,14 @@ export class HinglishProvider extends TranscriptionProvider {
       this.sarvam.transcribe(audioPath, sarvamOptions),
     ]);
 
-    const groqOk   = groqResult.status   === 'fulfilled';
+    const groqOk = groqResult.status === 'fulfilled';
     const sarvamOk = sarvamResult.status === 'fulfilled';
 
     if (groqOk) console.log(`[HINGLISH] Groq: ${groqResult.value.words.length} words`);
-    else         console.warn(`[HINGLISH] Groq failed: ${groqResult.reason?.message}`);
+    else console.warn(`[HINGLISH] Groq failed: ${groqResult.reason?.message}`);
 
     if (sarvamOk) console.log(`[HINGLISH] Sarvam: ${sarvamResult.value.words.length} words`);
-    else          console.warn(`[HINGLISH] Sarvam failed: ${sarvamResult.reason?.message}`);
+    else console.warn(`[HINGLISH] Sarvam failed: ${sarvamResult.reason?.message}`);
 
     // ── Case 1: Both succeeded ────────────────────────────────────────────────
     if (groqOk && sarvamOk) {
@@ -131,8 +131,8 @@ export class HinglishProvider extends TranscriptionProvider {
       console.log(`[HINGLISH] Aligned: ${aligned.length} words`);
       this._logSample(aligned, 'groq+sarvam');
       return {
-        words:    aligned,
-        text:     aligned.map((w) => w.word).join(' '),
+        words: aligned,
+        text: aligned.map((w) => w.word).join(' '),
         language: lang,
         provider: 'hinglish (groq+sarvam)',
       };
@@ -146,12 +146,12 @@ export class HinglishProvider extends TranscriptionProvider {
       const llmText = await this._transliterateWithLLM(devanagariText);
       if (llmText) {
         // Try to align LLM words onto Groq timestamps
-        const llmWords  = llmText.trim().split(/\s+/).map((w) => ({ word: w }));
-        const aligned   = this._alignWords(groqResult.value.words, llmWords);
+        const llmWords = llmText.trim().split(/\s+/).map((w) => ({ word: w }));
+        const aligned = this._alignWords(groqResult.value.words, llmWords);
         this._logSample(aligned, 'groq+llm');
         return {
-          words:    aligned,
-          text:     aligned.map((w) => w.word).join(' '),
+          words: aligned,
+          text: aligned.map((w) => w.word).join(' '),
           language: lang,
           provider: 'hinglish (groq+llm)',
         };
@@ -165,8 +165,8 @@ export class HinglishProvider extends TranscriptionProvider {
       }));
       this._logSample(transliterated, 'groq+mechanical');
       return {
-        words:    transliterated,
-        text:     transliterated.map((w) => w.word).join(' '),
+        words: transliterated,
+        text: transliterated.map((w) => w.word).join(' '),
         language: lang,
         provider: 'hinglish (groq+mechanical)',
       };
@@ -209,9 +209,9 @@ export class HinglishProvider extends TranscriptionProvider {
     // Perfect match — simple 1:1
     if (groqWords.length === sarvamWords.length) {
       return groqWords.map((gw, i) => ({
-        word:       sarvamWords[i].word,
-        start:      gw.start,
-        end:        gw.end,
+        word: sarvamWords[i].word,
+        start: gw.start,
+        end: gw.end,
         confidence: gw.confidence,
       }));
     }
@@ -243,16 +243,16 @@ export class HinglishProvider extends TranscriptionProvider {
         continue;
       }
 
-      const groqRatio   = gi / groqWords.length;
+      const groqRatio = gi / groqWords.length;
       const sarvamRatio = si / sarvamWords.length;
-      const drift       = sarvamRatio - groqRatio; // positive = Sarvam is ahead
+      const drift = sarvamRatio - groqRatio; // positive = Sarvam is ahead
 
       if (Math.abs(drift) < 0.25) {
         // Roughly aligned — 1:1 mapping
         result.push({
-          word:       sarvamWords[si].word,
-          start:      gw.start,
-          end:        gw.end,
+          word: sarvamWords[si].word,
+          start: gw.start,
+          end: gw.end,
           confidence: gw.confidence,
         });
         si++;
@@ -263,7 +263,7 @@ export class HinglishProvider extends TranscriptionProvider {
         si++;
         while (si < sarvamWords.length) {
           const nextSarvamRatio = si / sarvamWords.length;
-          const nextGroqRatio   = (gi + 1) / groqWords.length;
+          const nextGroqRatio = (gi + 1) / groqWords.length;
           if (nextSarvamRatio < nextGroqRatio) {
             merged += ' ' + sarvamWords[si].word;
             si++;
@@ -364,12 +364,12 @@ export class HinglishProvider extends TranscriptionProvider {
     // Already Roman (ASCII letters/digits/punctuation) — leave as-is
     if (/^[\x20-\x7E]+$/.test(word)) return word;
 
-    const chars  = [...word]; // spread handles multi-byte Devanagari codepoints
-    let result   = '';
-    let i        = 0;
+    const chars = [...word]; // spread handles multi-byte Devanagari codepoints
+    let result = '';
+    let i = 0;
 
     while (i < chars.length) {
-      const ch   = chars[i];
+      const ch = chars[i];
       const next = chars[i + 1];
 
       // Try two-char compound first (e.g. "अं", "अः")
