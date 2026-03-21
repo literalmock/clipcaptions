@@ -343,9 +343,9 @@ const CaptionPropertiesPanel = ({
   onUpdateSubtitle,
   onUpdateStyle,
   onDelete,
+  activeTab,
+  onTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState('text');
-
   if (!subtitle) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 gap-3">
@@ -368,7 +368,7 @@ const CaptionPropertiesPanel = ({
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => onTabChange(tab.id)}
               className={`flex-1 py-3 text-[12px] font-semibold tracking-wide transition-all relative ${
                 isActive
                   ? 'text-white'

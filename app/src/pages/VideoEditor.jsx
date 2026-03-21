@@ -105,7 +105,7 @@ const VideoEditor = () => {
   const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
-
+  const [propertiesTab,  setPropertiesTab]  = useState('text');
   /* Active subtitle (playing right now) */
   const activeSubtitle = useMemo(
     () => findActiveSubtitle(subtitles, currentTime),
@@ -443,58 +443,6 @@ const VideoEditor = () => {
 
         {/* Right — exports */}
         <div className="header-right">
-          {exportPhase === 'done' && video?.outputUrl && (
-            <a
-              href={video.outputUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="header-btn-primary"
-              style={{ textDecoration:'none' }}
-            >
-              ↓ Download HD
-            </a>
-          )}
-
-          <button
-            className="header-btn"
-            onClick={handleExportSRT}
-            disabled={!canExport}
-            title="Export as .srt"
-          >
-            SRT
-          </button>
-
-          <button
-            id="quick-export-btn"
-            className="header-btn"
-            onClick={handleQuickExport}
-            disabled={exporting || saving || !canExport}
-            style={{ display:'flex', alignItems:'center', gap:5 }}
-            title="Export browser-rendered WebM"
-          >
-            {exporting ? (
-              <>
-                <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path strokeLinecap="round" d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
-                </svg>
-                {exportProgress}%
-              </>
-            ) : 'Quick Export'}
-          </button>
-
-          <button
-            id="hd-export-btn"
-            className="header-btn-primary"
-            onClick={handleHDExport}
-            disabled={saving || exporting || !canExport}
-            style={{ display:'flex', alignItems:'center', gap:5 }}
-            title="Server-rendered HD MP4"
-          >
-            {saving
-              ? (exportPhase === 'saving' ? 'Saving…' : exportPhase === 'rendering' ? 'Rendering…' : 'Processing…')
-              : exportPhase === 'done' ? 'Re-export'
-              : 'HD Export'}
-          </button>
         </div>
       </header>
 
@@ -571,11 +519,12 @@ const VideoEditor = () => {
               onAddSubtitle={addSubtitle}
               onRetranscribe={handleRetranscribe}
               retranscribing={retranscribing}
+              onEditClick={() => setPropertiesTab('text')}
             />
 
             {/* Video preview */}
             <div className="video-preview-area">
-              <span className="preview-badge">Preview</span>
+              <span className="preview-badge">Low Res Preview</span>
 
               <div
                 style={{
@@ -634,6 +583,8 @@ const VideoEditor = () => {
             onUpdateSubtitle={updateSubtitle}
             onUpdateStyle={updateSubtitleStyle}
             onDelete={deleteSubtitle}
+            activeTab={propertiesTab}
+            onTabChange={setPropertiesTab}
           />
 
           {/* Export footer */}
@@ -653,14 +604,26 @@ const VideoEditor = () => {
               >
                 Export SRT
               </button>
-              <button
-                className="export-secondary-btn"
-                onClick={handleHDExport}
-                disabled={saving || exporting || !canExport}
-                style={{ flex: 1 }}
-              >
-                {saving ? 'Processing…' : 'HD Export'}
-              </button>
+              {exportPhase === 'done' && video?.outputUrl ? (
+                <a
+                  href={video.outputUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="export-secondary-btn"
+                  style={{ flex: 1, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--accent)', color: 'var(--bg-primary)', fontWeight: 600, border: 'none' }}
+                >
+                  Download HD
+                </a>
+              ) : (
+                <button
+                  className="export-secondary-btn"
+                  onClick={handleHDExport}
+                  disabled={saving || exporting || !canExport}
+                  style={{ flex: 1 }}
+                >
+                  {saving ? 'Processing…' : 'HD Export'}
+                </button>
+              )}
             </div>
           </div>
         </div>

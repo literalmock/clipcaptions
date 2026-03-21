@@ -14,32 +14,32 @@ const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
 export const getTranscriptionProviders = (_req, res) => {
   const providers = [
     {
-      id:       'sarvam',
-      label:    'Sarvam AI (Indian Languages)',
-      emoji:    '🇮🇳',
-      hasKey:   Boolean(process.env.SARVAM_API_KEY),
+      id: 'sarvam',
+      label: 'Engine 1(high accuracy)',
+      emoji: '🇮🇳',
+      hasKey: Boolean(process.env.SARVAM_API_KEY),
       languages: ['hinglish', 'hindi', 'english', 'bn', 'gu', 'kn', 'ml', 'mr', 'pa', 'ta', 'te'],
     },
     {
-      id:       'groq',
-      label:    'Groq Whisper (Fastest)',
-      emoji:    '⚡',
-      hasKey:   Boolean(process.env.GROQ_API_KEY),
+      id: 'groq',
+      label: 'Fastest Engine (beta testing)',
+      emoji: '⚡',
+      hasKey: Boolean(process.env.GROQ_API_KEY),
       languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
     },
     {
-      id:       'openai',
-      label:    'OpenAI Whisper (Most Accurate)',
-      emoji:    '🎯',
-      hasKey:   Boolean(process.env.OPENAI_API_KEY),
+      id: 'openai',
+      label: 'OpenAI Whisper (Most Accurate)',
+      emoji: '🎯',
+      hasKey: Boolean(process.env.OPENAI_API_KEY),
       languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
     },
     {
-      id:       'hinglish',
-      label:    'Hinglish Mode (Best for Hindi)',
-      emoji:    '🔥',
+      id: 'hinglish',
+      label: 'Hinglish Mode',
+      emoji: '🔥',
       // Requires Groq key; Sarvam key strongly improves quality
-      hasKey:   Boolean(process.env.GROQ_API_KEY),
+      hasKey: Boolean(process.env.GROQ_API_KEY),
       hasBothKeys: Boolean(process.env.GROQ_API_KEY && process.env.SARVAM_API_KEY),
       languages: ['hinglish', 'hindi', 'hi', 'bn', 'gu', 'ta', 'te', 'kn', 'ml', 'mr', 'pa'],
     },
@@ -117,7 +117,7 @@ export const uploadLocalVideo = async (req, res, next) => {
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
     const provider = VALID_PROVIDERS.includes(rawProvider) ? rawProvider : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
-    
+
     // 1. Upload the local file to R2
     console.log(`📦 uploadLocalVideo: Moving large file to Cloudflare R2: ${uploadedFile.originalname} (${uploadedFile.size} bytes)`);
     const r2Result = await uploadOriginalToR2({
@@ -223,7 +223,7 @@ export const streamVideoSource = async (req, res, next) => {
     const video = await Video.findById(req.params.id).lean();
 
     if (!video) {
-        return res.status(404).json({ success: false, message: 'Video not found' });
+      return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
     const variant = req.query.variant === 'preview' ? 'preview' : 'original';
@@ -333,15 +333,15 @@ export const retranscribeVideo = async (req, res, next) => {
 const _MAX_W = 6, _MIN_W = 2, _MAX_DUR = 3.5, _MAX_CH = 42, _PAUSE = 0.35, _SOFT = 0.15;
 
 const _NO_BREAK = new Set([
-  'a','an','the','this','that','these','those','my','your','his','her','its','our','their',
-  'to','for','in','on','at','by','of','with','from','into','onto','upon','about','between',
-  'through','during','before','after','above','below',
-  'and','but','or','nor','so','yet',
-  'am','is','are','was','were','be','been','being','have','has','had','do','does','did',
-  'will','would','shall','should','can','could','may','might','must',
-  'ka','ki','ke','ko','se','me','ne','pe','hai','hain','tha','thi','the',
-  'ye','wo','jo','kya','kab','kaise','aur','ya','par','lekin','magar',
-  'ek','nahi','na','mat','toh','bhi','hi','sirf',
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
+  'to', 'for', 'in', 'on', 'at', 'by', 'of', 'with', 'from', 'into', 'onto', 'upon', 'about', 'between',
+  'through', 'during', 'before', 'after', 'above', 'below',
+  'and', 'but', 'or', 'nor', 'so', 'yet',
+  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
+  'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must',
+  'ka', 'ki', 'ke', 'ko', 'se', 'me', 'ne', 'pe', 'hai', 'hain', 'tha', 'thi', 'the',
+  'ye', 'wo', 'jo', 'kya', 'kab', 'kaise', 'aur', 'ya', 'par', 'lekin', 'magar',
+  'ek', 'nahi', 'na', 'mat', 'toh', 'bhi', 'hi', 'sirf',
 ]);
 
 const _regroup = (words) => {
@@ -352,19 +352,21 @@ const _regroup = (words) => {
   let g = [], gc = 0;
   const flush = () => {
     if (!g.length) return;
-    blocks.push({ id: `block_${blocks.length}`, start: g[0].start, end: g[g.length-1].end,
-      text: g.map(w=>w.word).join(' ').trim(), words: g.map((w,i)=>({...w,index:i})) });
+    blocks.push({
+      id: `block_${blocks.length}`, start: g[0].start, end: g[g.length - 1].end,
+      text: g.map(w => w.word).join(' ').trim(), words: g.map((w, i) => ({ ...w, index: i }))
+    });
     g = []; gc = 0;
   };
   for (let i = 0; i < words.length; i++) {
-    const wt = String(words[i].word||'').trim();
+    const wt = String(words[i].word || '').trim();
     if (!wt) continue;
-    const n = { word: wt, start: Number(words[i].start)||0, end: Number(words[i].end)||0 };
+    const n = { word: wt, start: Number(words[i].start) || 0, end: Number(words[i].end) || 0 };
     g.push(n); gc += wt.length + 1;
-    const nx = words[i+1];
+    const nx = words[i + 1];
     const gap = nx ? Math.max(0, nx.start - n.end) : 999;
     const dur = n.end - g[0].start;
-    const wl  = wt.toLowerCase().replace(/[.,!?;:।॥—–]+$/,'');
+    const wl = wt.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '');
     if (g.length >= _MAX_W || dur >= _MAX_DUR || gc >= _MAX_CH) { flush(); continue; }
     if (g.length < _MIN_W || _NO_BREAK.has(wl)) continue;
     if (SE.test(wt)) { flush(); continue; }
@@ -375,19 +377,19 @@ const _regroup = (words) => {
   flush();
   const merged = [];
   for (const b of blocks) {
-    const prev = merged[merged.length-1];
+    const prev = merged[merged.length - 1];
     if (b.words.length === 1 && prev && prev.words.length < _MAX_W && (b.end - prev.start) < _MAX_DUR) {
-      prev.words.push({...b.words[0], index: prev.words.length});
-      prev.text = prev.words.map(w=>w.word).join(' ');
-      prev.end  = b.end;
-    } else { merged.push({...b}); }
+      prev.words.push({ ...b.words[0], index: prev.words.length });
+      prev.text = prev.words.map(w => w.word).join(' ');
+      prev.end = b.end;
+    } else { merged.push({ ...b }); }
   }
   return merged;
 };
 
 const _toSrt = (caps) => {
-  const t = s => `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')},${String(Math.round((s%1)*1000)).padStart(3,'0')}`;
-  return caps.map((c,i)=>`${i+1}\n${t(c.start)} --> ${t(c.end)}\n${c.text}`).join('\n\n');
+  const t = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')},${String(Math.round((s % 1) * 1000)).padStart(3, '0')}`;
+  return caps.map((c, i) => `${i + 1}\n${t(c.start)} --> ${t(c.end)}\n${c.text}`).join('\n\n');
 };
 
 export const regroupCaptions = async (req, res, next) => {
@@ -410,7 +412,7 @@ export const regroupCaptions = async (req, res, next) => {
 
     allWords.sort((a, b) => a.start - b.start);
     const newBlocks = _regroup(allWords);
-    const newSrt    = _toSrt(newBlocks);
+    const newSrt = _toSrt(newBlocks);
 
     await redisConnection.del(`video:${video._id}:${req.user._id}`);
     await video.updateOne({ captionsJson: newBlocks, subtitleSrt: newSrt });

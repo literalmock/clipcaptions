@@ -26,6 +26,7 @@ const CaptionListPanel = ({
   onAddSubtitle,
   onRetranscribe,
   retranscribing = false,
+  onEditClick,
 }) => {
   const listRef = useRef(null);
 
@@ -150,6 +151,7 @@ const CaptionListPanel = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectSubtitle(sub.id);
+                  if (typeof onEditClick === 'function') onEditClick();
                 }}
               >
                 <Pencil size={12} />
