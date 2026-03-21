@@ -9,6 +9,7 @@ import {
   streamVideoSource,
   retranscribeVideo,
   deleteVideo,
+  getTranscriptionProviders,
 } from '../controllers/videoController.js';
 import { saveSubtitles, renderVideo } from '../controllers/subtitleController.js';
 import multer from 'multer';
@@ -24,6 +25,9 @@ const storage = multer.diskStorage({
   },
 });
 const upload = multer({ storage });
+
+// ── Transcription provider listing (public-ish — no sensitive data) ──
+router.get('/transcription/providers', protect, getTranscriptionProviders);
 
 router.get('/upload-signature', protect, getUploadSignature);
 router.post('/register', protect, registerVideo);

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import api from '../api/axios';
 
@@ -68,9 +68,47 @@ const UploadZone = ({ onUploadComplete }) => {
   const [error, setError] = useState(null);
 
   const [language, setLanguage] = useState('hinglish');
+  const [provider, setProvider] = useState('');
+  const [providers, setProviders] = useState([]);
   const [pendingFile, setPendingFile] = useState(null);
   const [showLanguagePopup, setShowLanguagePopup] = useState(false);
   const [activeUpload, setActiveUpload] = useState(null);
+
+  // Load available providers from the server on mount
+  useEffect(() => {
+    api.get('/video/transcription/providers')
+      .then(({ data }) => {
+        const available = (data.providers || []).filter((p) => p.hasKey);
+        setProviders(available);
+        // Default: prefer 'hinglish' provider for Indian languages, otherwise first available
+        if (available.length > 0) {
+          const hinglish = available.find((p) => p.id === 'hinglish');
+          const sarvam   = available.find((p) => p.id === 'sarvam');
+          setProvider((hinglish || sarvam || available[0]).id);
+        }
+      })
+      .catch(() => setProviders([]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-switch provider when language changes
+  useEffect(() => {
+    if (!providers.length) return;
+    if (language === 'hinglish' || language === 'hindi') {
+      // Prefer hinglish > sarvam for Indian-language content
+      const hinglish = providers.find((p) => p.id === 'hinglish');
+      const sarvam   = providers.find((p) => p.id === 'sarvam');
+      if (hinglish) setProvider(hinglish.id);
+      else if (sarvam) setProvider(sarvam.id);
+    } else if (language === 'english') {
+      // Prefer groq > openai for English
+      const groq   = providers.find((p) => p.id === 'groq');
+      const openai = providers.find((p) => p.id === 'openai');
+      if (groq) setProvider(groq.id);
+      else if (openai) setProvider(openai.id);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language, providers]);
 
   const closeLanguagePopup = () => {
     if (uploading) return;
@@ -78,7 +116,7 @@ const UploadZone = ({ onUploadComplete }) => {
     setPendingFile(null);
   };
 
-  const startUpload = useCallback(async (file, selectedLanguage) => {
+  const startUpload = useCallback(async (file, selectedLanguage, selectedProvider) => {
     if (!file) return;
 
     if (file.size > MAX_FILE_SIZE) {
@@ -104,6 +142,7 @@ const UploadZone = ({ onUploadComplete }) => {
         formData.append('file', file);
         formData.append('title', file.name);
         formData.append('language', selectedLanguage);
+        if (selectedProvider) formData.append('provider', selectedProvider);
 
         const { data } = await api.post('/video/upload-local', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
@@ -183,6 +222,7 @@ const UploadZone = ({ onUploadComplete }) => {
         cloudinaryPublicId: cloudData.public_id,
         title: file.name,
         language: selectedLanguage,
+        provider: selectedProvider || undefined,
       });
 
       onUploadComplete?.(data.video);
@@ -208,10 +248,11 @@ const UploadZone = ({ onUploadComplete }) => {
 
   const confirmLanguageAndUpload = async () => {
     if (!pendingFile || uploading) return;
-    const file = pendingFile;
+    const file             = pendingFile;
     const selectedLanguage = language;
+    const selectedProvider = provider;
     setShowLanguagePopup(false);
-    await startUpload(file, selectedLanguage);
+    await startUpload(file, selectedLanguage, selectedProvider);
   };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -290,11 +331,11 @@ const UploadZone = ({ onUploadComplete }) => {
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-2xl rounded-2xl border border-surface-600 bg-surface-900 shadow-2xl">
             <div className="px-6 py-5 border-b border-surface-700">
-              <h3 className="text-lg font-semibold text-surface-100">Choose Subtitle Language</h3>
+              <h3 className="text-lg font-semibold text-surface-100">Choose Settings</h3>
               <p className="text-sm text-surface-400 mt-1">
                 We will generate captions for
                 <span className="text-surface-200 font-medium"> {pendingFile?.name}</span>
-                {' '}using AI in Roman script.
+                {' '}using AI.
               </p>
             </div>
 
@@ -319,6 +360,35 @@ const UploadZone = ({ onUploadComplete }) => {
                 ))}
               </div>
 
+              {/* Provider selector — only shown when ≥2 providers are configured */}
+              {providers.length > 1 && (
+                <div className="mt-5">
+                  <p className="text-xs font-medium text-surface-400 uppercase tracking-wider mb-2">Transcription Engine</p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {providers.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => setProvider(p.id)}
+                        className={`rounded-xl border px-4 py-3 text-left transition-all duration-200 flex items-center gap-3 ${
+                          provider === p.id
+                            ? 'border-primary-500 bg-primary-600/20 text-primary-300'
+                            : 'border-surface-600 bg-surface-800/40 text-surface-300 hover:border-surface-500'
+                        } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                      >
+                        <span className="text-xl">{p.emoji || '🤖'}</span>
+                        <span className="text-sm font-medium flex-1">{p.label || p.id}</span>
+                        {p.id === 'hinglish' && (
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                            Recommended
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-6 flex items-center justify-end gap-2">
                 <button
                   type="button"

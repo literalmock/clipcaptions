@@ -8,6 +8,44 @@ import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { uploadOriginalToR2 } from '../config/r2.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
+const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
+
+// ── List available transcription providers ──
+export const getTranscriptionProviders = (_req, res) => {
+  const providers = [
+    {
+      id:       'sarvam',
+      label:    'Sarvam AI (Indian Languages)',
+      emoji:    '🇮🇳',
+      hasKey:   Boolean(process.env.SARVAM_API_KEY),
+      languages: ['hinglish', 'hindi', 'english', 'bn', 'gu', 'kn', 'ml', 'mr', 'pa', 'ta', 'te'],
+    },
+    {
+      id:       'groq',
+      label:    'Groq Whisper (Fastest)',
+      emoji:    '⚡',
+      hasKey:   Boolean(process.env.GROQ_API_KEY),
+      languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
+    },
+    {
+      id:       'openai',
+      label:    'OpenAI Whisper (Most Accurate)',
+      emoji:    '🎯',
+      hasKey:   Boolean(process.env.OPENAI_API_KEY),
+      languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
+    },
+    {
+      id:       'hinglish',
+      label:    'Hinglish Mode (Best for Hindi)',
+      emoji:    '🔥',
+      // Requires Groq key; Sarvam key strongly improves quality
+      hasKey:   Boolean(process.env.GROQ_API_KEY),
+      hasBothKeys: Boolean(process.env.GROQ_API_KEY && process.env.SARVAM_API_KEY),
+      languages: ['hinglish', 'hindi', 'hi', 'bn', 'gu', 'ta', 'te', 'kn', 'ml', 'mr', 'pa'],
+    },
+  ];
+  res.json({ success: true, providers });
+};
 
 // ── Signed upload params for direct Cloudinary upload ──
 export const getUploadSignature = (req, res, next) => {
@@ -35,13 +73,14 @@ export const getUploadSignature = (req, res, next) => {
 // ── Register video after direct Cloudinary upload ─────
 export const registerVideo = async (req, res, next) => {
   try {
-    const { cloudinaryUrl, cloudinaryPublicId, title, language: rawLang } = req.body;
+    const { cloudinaryUrl, cloudinaryPublicId, title, language: rawLang, provider: rawProvider } = req.body;
 
     if (!cloudinaryUrl || !cloudinaryPublicId) {
       return res.status(400).json({ success: false, message: 'Missing Cloudinary upload details' });
     }
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
+    const provider = VALID_PROVIDERS.includes(rawProvider) ? rawProvider : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
 
     const video = await Video.create({
       userId: req.user._id,
@@ -57,6 +96,7 @@ export const registerVideo = async (req, res, next) => {
       originalUrl: cloudinaryUrl,
       originalPublicId: cloudinaryPublicId,
       language,
+      provider,
     });
 
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
@@ -68,7 +108,7 @@ export const registerVideo = async (req, res, next) => {
 // ── Upload video to local storage ──
 export const uploadLocalVideo = async (req, res, next) => {
   try {
-    const { title, language: rawLang } = req.body;
+    const { title, language: rawLang, provider: rawProvider } = req.body;
     const uploadedFile = req.file;
 
     if (!uploadedFile) {
@@ -76,6 +116,7 @@ export const uploadLocalVideo = async (req, res, next) => {
     }
 
     const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
+    const provider = VALID_PROVIDERS.includes(rawProvider) ? rawProvider : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
     
     // 1. Upload the local file to R2
     console.log(`📦 uploadLocalVideo: Moving large file to Cloudflare R2: ${uploadedFile.originalname} (${uploadedFile.size} bytes)`);
@@ -101,6 +142,7 @@ export const uploadLocalVideo = async (req, res, next) => {
       originalUrl: r2Result.url,
       originalPublicId: r2Result.key,
       language,
+      provider,
     });
 
     // 4. Delete the local temporary file
@@ -242,10 +284,13 @@ export const retranscribeVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    const { language } = req.body || {};
+    const { language, provider: rawProvider } = req.body || {};
     const chosenLanguage = VALID_LANGUAGES.includes(language)
       ? language
       : video.language || 'hinglish';
+    const chosenProvider = VALID_PROVIDERS.includes(rawProvider)
+      ? rawProvider
+      : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
 
     const cacheKey = `video:${video._id}:${req.user._id}`;
     await redisConnection.del(cacheKey);
@@ -264,6 +309,7 @@ export const retranscribeVideo = async (req, res, next) => {
       originalUrl: video.originalUrl,
       originalPublicId: video.originalPublicId,
       language: chosenLanguage,
+      provider: chosenProvider,
       // Reuse cached audio/preview for faster re-transcription
       audioUrl: video.audioUrl || null,
       audioPublicId: video.audioPublicId || null,
@@ -273,7 +319,7 @@ export const retranscribeVideo = async (req, res, next) => {
 
     res.json({
       success: true,
-      message: `Re-transcription queued (provider: sarvam, language: ${chosenLanguage})`,
+      message: `Re-transcription queued (provider: ${chosenProvider}, language: ${chosenLanguage})`,
     });
   } catch (err) {
     next(err);
