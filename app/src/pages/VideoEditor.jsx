@@ -621,8 +621,6 @@ const VideoEditor = () => {
         <nav className="icon-sidebar">
           {[
             { id: 'captions', Icon: Captions, label: 'Captions' },
-            { id: 'fonts',    Icon: Type,     label: 'Fonts' },
-            { id: 'audio',    Icon: Music2,   label: 'Audio' },
           ].map(({ id: pid, Icon, label }) => (
             <button
               key={pid}
@@ -716,7 +714,6 @@ const VideoEditor = () => {
             subtitle={selectedSubtitle}
             onUpdateSubtitle={updateSubtitle}
             onUpdateStyle={updateSubtitleStyle}
-            onDelete={deleteSubtitle}
             activeTab={propertiesTab}
             onTabChange={setPropertiesTab}
           />
@@ -728,7 +725,7 @@ const VideoEditor = () => {
               onClick={handleQuickExport}
               disabled={exporting || saving || !canExport}
             >
-              {exporting ? `Exporting… ${exportProgress}%` : '⬇ Export Video'}
+              {exporting ? `Exporting… ${exportProgress}%` : '⬇ Quick Export'}
             </button>
             <div style={{ display:'flex', gap:6 }}>
               <button

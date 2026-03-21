@@ -342,7 +342,6 @@ const CaptionPropertiesPanel = ({
   subtitle,
   onUpdateSubtitle,
   onUpdateStyle,
-  onDelete,
   activeTab,
   onTabChange,
 }) => {
@@ -382,15 +381,6 @@ const CaptionPropertiesPanel = ({
             </button>
           );
         })}
-
-        {/* Delete button */}
-        <button
-          onClick={() => onDelete(subtitle.id)}
-          title="Delete caption"
-          className="px-3 py-3 text-surface-600 hover:text-red-400 transition-colors text-sm shrink-0"
-        >
-          ✕
-        </button>
       </div>
 
       {/* Tab content */}

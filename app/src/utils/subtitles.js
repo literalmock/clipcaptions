@@ -53,7 +53,7 @@ export const normalizeToLatin = (value) => {
     .replace(/['']/g, "'")
     .replace(/[/|]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/^\s+/, ''); // only trim leading space so trailing space during typing is preserved
   return text;
 };
 
