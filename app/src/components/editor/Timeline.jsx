@@ -171,7 +171,7 @@ const Timeline = ({
   return (
     <div
       className="bg-surface-800 border-t border-surface-700 shrink-0 flex flex-col select-none"
-      style={{ height: 220, borderTop: '1px solid var(--border)' }}
+      style={{ height: 'var(--timeline-h, 180px)', borderTop: '1px solid var(--border)', background: 'var(--bg-primary)' }}
     >
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div

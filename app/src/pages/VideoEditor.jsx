@@ -110,6 +110,7 @@ const VideoEditor = () => {
   const [propertiesTab,  setPropertiesTab]  = useState('text');
   const [waveformPeaks,  setWaveformPeaks]  = useState([]);
   const [showShortcuts,  setShowShortcuts]  = useState(false);
+  const [captionsCollapsed, setCaptionsCollapsed] = useState(false);
   /* Active subtitle (playing right now) */
   const activeSubtitle = useMemo(
     () => findActiveSubtitle(subtitles, currentTime),
@@ -634,78 +635,76 @@ const VideoEditor = () => {
           ))}
         </nav>
 
-        {/* ── Center column ────────────────────────────────────────────── */}
-        <div className="editor-center">
-          <div className="editor-center-top">
-
-            {/* Caption list */}
-            <CaptionListPanel
-              subtitles={subtitles}
-              selectedId={selectedId}
-              activeSubtitle={activeSubtitle}
-              activeWordIndex={activeWordIndex}
-              videoRef={videoRef}
-              onSelectSubtitle={(uid) => setSelectedId(uid)}
-              onAddSubtitle={addSubtitle}
-              onDelete={deleteSubtitle}
-              onRetranscribe={handleRetranscribe}
-              retranscribing={retranscribing}
-              onEditClick={() => setPropertiesTab('text')}
-            />
-
-            {/* Video preview */}
-            <div className="video-preview-area">
-              <span className="preview-badge">Low Res Preview</span>
-
-              <div
-                style={{
-                  flex: 1,
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <div
-                  style={
-                    isVertical
-                      ? { maxWidth: '400px', width: '100%', height: '100%' }
-                      : { width: '100%', height: '100%', maxWidth: '900px' }
-                  }
-                >
-                  <VideoCanvas
-                    videoSrc={videoSrc}
-                    videoRef={videoRef}
-                    activeSubtitle={activeSubtitle}
-                    onLoadedMetadata={handleLoadedMetadata}
-                    onPause={() => setIsPlaying(false)}
-                    onPlay={() => setIsPlaying(true)}
-                    onEnded={() => setIsPlaying(false)}
-                    onTogglePlay={togglePlay}
-                    onUpdateStyle={updateSubtitleStyle}
-                    currentTime={currentTime}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Timeline */}
-          <Timeline
+        {/* ── Left column (Captions + Timeline) ───────────────────────── */}
+        <div className={`editor-left${captionsCollapsed ? ' collapsed' : ''}${isVertical && !captionsCollapsed ? ' vertical-mode' : ''}`}>
+          <CaptionListPanel
             subtitles={subtitles}
             selectedId={selectedId}
-            currentTime={currentTime}
-            duration={duration}
-            isPlaying={isPlaying}
-            waveformPeaks={waveformPeaks}
-            onSelect={(uid) => {
-              setSelectedId(uid);
-              const found = subtitles.find((s) => s.id === uid);
-              if (found) seek(found.start);
-            }}
-            onSeek={seek}
-            onUpdateSubtitle={updateSubtitle}
+            activeSubtitle={activeSubtitle}
+            activeWordIndex={activeWordIndex}
+            videoRef={videoRef}
+            isVertical={isVertical}
+            collapsed={captionsCollapsed}
+            onToggleCollapse={() => setCaptionsCollapsed(c => !c)}
+            onSelectSubtitle={(uid) => setSelectedId(uid)}
+            onAddSubtitle={addSubtitle}
+            onDelete={deleteSubtitle}
+            onRetranscribe={handleRetranscribe}
+            retranscribing={retranscribing}
+            onEditClick={() => setPropertiesTab('text')}
           />
+          {!captionsCollapsed && (
+            <Timeline
+              subtitles={subtitles}
+              selectedId={selectedId}
+              currentTime={currentTime}
+              duration={duration}
+              isPlaying={isPlaying}
+              waveformPeaks={waveformPeaks}
+              onSelect={(uid) => {
+                setSelectedId(uid);
+                const found = subtitles.find((s) => s.id === uid);
+                if (found) seek(found.start);
+              }}
+              onSeek={seek}
+              onUpdateSubtitle={updateSubtitle}
+            />
+          )}
+        </div>
+
+        {/* ── Center column (Video ONLY) ─────────────────────────────── */}
+        <div className="editor-center">
+          {/* Video preview:
+              • Portrait (9:16): fixed width = available_height × (9/16).
+                This eliminates black letterbox bars — video fills the panel exactly.
+                available_height = 100vh − header(48px) − padding(8px) (Timeline is gone!)
+              • Landscape: flex:1, fills remaining center space. */}
+          <div
+            className="video-preview-area"
+            style={isVertical ? {
+              flex: 1, /* Fixes missing height! The element now fills vertical space instead of collapsing to 0 */
+              width: 'calc((100vh - 48px - 8px) * 9 / 16)',
+              alignSelf: 'center', /* Center horizontally inside editor-center column */
+              minWidth: 180,
+            } : undefined}
+          >
+            <span className="preview-badge">Low Res Preview</span>
+
+            <div style={{ width: '100%', height: '100%', minHeight: 0 }}>
+              <VideoCanvas
+                videoSrc={videoSrc}
+                videoRef={videoRef}
+                activeSubtitle={activeSubtitle}
+                onLoadedMetadata={handleLoadedMetadata}
+                onPause={() => setIsPlaying(false)}
+                onPlay={() => setIsPlaying(true)}
+                onEnded={() => setIsPlaying(false)}
+                onTogglePlay={togglePlay}
+                onUpdateStyle={updateSubtitleStyle}
+                currentTime={currentTime}
+              />
+            </div>
+          </div>
         </div>
 
         {/* ── Properties panel ─────────────────────────────────────────── */}

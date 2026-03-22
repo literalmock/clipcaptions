@@ -7,13 +7,14 @@
  * Clicking a block seeks the video to that block's start time.
  */
 
-import { useEffect, useRef } from 'react';
-import { Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw, Trash2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
+/* Short format: 0:12 (no ms) — saves horizontal space in compact panel */
 const fmt = (s) => {
   const m   = Math.floor(s / 60);
-  const sec = (s % 60).toFixed(1);
-  return `${m}:${String(sec).padStart(4, '0')}`;
+  const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
 const CaptionListPanel = ({
@@ -22,14 +23,17 @@ const CaptionListPanel = ({
   activeSubtitle,
   activeWordIndex,
   videoRef,
+  isVertical = false,
   onSelectSubtitle,
   onAddSubtitle,
   onDelete,
   onRetranscribe,
   retranscribing = false,
   onEditClick,
+  collapsed,
+  onToggleCollapse
 }) => {
-  const listRef = useRef(null);
+  const listRef    = useRef(null);
 
   /* Auto-scroll active block into view */
   useEffect(() => {
@@ -40,43 +44,59 @@ const CaptionListPanel = ({
 
   return (
     <div className="caption-list-panel">
-      {/* ── Header ──────────────────────────────────────────────────────── */}
+      {/* ── Header ───────────────────────────────────────────────────────── */}
       <div className="caption-list-header">
-        <h2>Captions</h2>
+        {/* Toggle button — always visible, even when collapsed */}
+        <button
+          className="icon-btn"
+          title={collapsed ? 'Expand captions' : 'Collapse captions'}
+          onClick={onToggleCollapse}
+          style={{ flexShrink: 0 }}
+        >
+          {collapsed
+            ? <PanelLeftOpen size={14} />
+            : <PanelLeftClose size={14} />}
+        </button>
 
-        <div className="caption-list-actions">
-          <button className="icon-btn" title="Search captions">
-            <Search size={14} />
-          </button>
+        {!collapsed && (
+          <>
+            <h2 style={{ flex: 1 }}>Captions</h2>
 
-          <button className="caption-tools-btn" title="Caption tools">
-            <Settings2 size={12} />
-            <span>Tools</span>
-            <ChevronDown size={11} />
-          </button>
+            <div className="caption-list-actions">
+              <button className="icon-btn" title="Search captions">
+                <Search size={14} />
+              </button>
 
-          <button
-            className="icon-btn"
-            title="Re-transcribe"
-            onClick={onRetranscribe}
-            disabled={retranscribing}
-            style={{ color: retranscribing ? 'var(--accent)' : undefined }}
-          >
-            <RefreshCw
-              size={13}
-              style={retranscribing ? { animation: 'spin 1s linear infinite' } : undefined}
-            />
-          </button>
+              <button className="caption-tools-btn" title="Caption tools">
+                <Settings2 size={12} />
+                <span>Tools</span>
+                <ChevronDown size={11} />
+              </button>
 
-          <button
-            className="icon-btn"
-            title="Add caption block"
-            onClick={onAddSubtitle}
-            style={{ color: 'var(--accent)' }}
-          >
-            <Plus size={15} />
-          </button>
-        </div>
+              <button
+                className="icon-btn"
+                title="Re-transcribe"
+                onClick={onRetranscribe}
+                disabled={retranscribing}
+                style={{ color: retranscribing ? 'var(--accent)' : undefined }}
+              >
+                <RefreshCw
+                  size={13}
+                  style={retranscribing ? { animation: 'spin 1s linear infinite' } : undefined}
+                />
+              </button>
+
+              <button
+                className="icon-btn"
+                title="Add caption block"
+                onClick={onAddSubtitle}
+                style={{ color: 'var(--accent)' }}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* ── Scrollable list ──────────────────────────────────────────────── */}
@@ -118,7 +138,7 @@ const CaptionListPanel = ({
               }}
             >
               {/* Number badge */}
-              <div className={`caption-number ${isActive ? 'active' : ''}`}>
+              <div className={`caption-number ${isActive ? 'active' : ''}`} style={{ width: 22, height: 22, fontSize: 10 }}>
                 {isActive && <span className="active-dot" />}
                 {idx + 1}
               </div>

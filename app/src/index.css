@@ -59,9 +59,9 @@
 
   /* Panel sizes */
   --icon-bar-w:   52px;
-  --caption-w:    380px;
-  --props-w:      300px;
-  --timeline-h:   168px;
+  --caption-w:    260px;
+  --props-w:      292px;
+  --timeline-h:   180px;   /* Timeline is only under captions now! */
   --header-h:     48px;
 
   /* Shadows */
@@ -275,15 +275,46 @@ body {
 .sidebar-icon-btn.active { background: var(--accent-dim); color: var(--accent); }
 .sidebar-icon-btn.active svg { stroke: var(--accent); }
 
-/* ─── Caption List Panel ─────────────────────────────────────────────────── */
-.caption-list-panel {
-  width: var(--caption-w);
+/* ─── Editor Left Column (Captions + Timeline) ─────────────────────────────── */
+.editor-left {
+  width: 100%;
+  max-width: var(--caption-w);
+  min-width: 180px;
   background: var(--bg-primary);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   flex-shrink: 0;
+  transition: max-width var(--ease-normal), width var(--ease-normal);
+}
+
+.editor-left.vertical-mode {
+  flex: 1;
+  max-width: 450px;
+}
+
+.editor-left.collapsed {
+  width: 44px;
+  min-width: 44px;
+}
+
+/* ─── Caption List Panel ─────────────────────────────────────────────────── */
+.caption-list-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Collapsed state overrides for list panel internals */
+.editor-left.collapsed .caption-list-header h2,
+.editor-left.collapsed .caption-list-actions,
+.editor-left.collapsed .caption-list-scroll { display: none; }
+.editor-left.collapsed .caption-list-header {
+  flex-direction: column;
+  padding: 10px 6px;
+  align-items: center;
 }
 
 .caption-list-header {
@@ -354,12 +385,12 @@ body {
 .caption-item {
   display: flex;
   align-items: flex-start;
-  padding: 9px 14px;
-  gap: 10px;
+  padding: 7px 10px;       /* Tighter: was 9px 14px */
+  gap: 8px;
   cursor: pointer;
   transition: background var(--ease-fast);
   border-left: 2px solid transparent;
-  min-height: 44px;
+  min-height: 40px;
 }
 .caption-item:hover { background: var(--bg-tertiary); }
 .caption-item.active {
@@ -400,13 +431,21 @@ body {
 
 .caption-text-body {
   flex: 1;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12px;          /* Slightly smaller: was 13px */
+  line-height: 1.5;
   color: var(--text-secondary);
-  word-break: break-word;
   min-width: 0;
+  /* Truncate long text to one line — keeps items compact */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .caption-item.active .caption-text-body { color: var(--text-primary); }
+/* Active block: show two lines to reveal more words */
+.caption-item.active .caption-text-body {
+  white-space: normal;
+  overflow: visible;
+}
 
 .caption-word-span {
   transition: color 0.1s ease, font-weight 0.1s ease;
@@ -466,7 +505,7 @@ body {
   background: #09090c;
   overflow: hidden;
   position: relative;
-  padding: 10px 10px 8px;   /* Tighter padding — more video, less chrome */
+  padding: 4px;   /* Reduced from 10px 10px 8px */
   min-width: 0;
 }
 
