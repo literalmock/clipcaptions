@@ -16,7 +16,8 @@
 import Video from '../models/Video.js';
 import path from 'path';
 import fs from 'fs';
-import { spawn } from 'child_process';
+import { spawn, execFile as execFileCb } from 'child_process';
+import { promisify } from 'util';
 import { downloadVideo } from '../pipeline/download.js';
 import { createPreview } from '../pipeline/createPreview.js';
 import { extractAudio } from '../pipeline/extractAudio.js';
@@ -27,6 +28,7 @@ import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.
 import ffmpegStatic from 'ffmpeg-static';
 
 const MAX_RETRIES = 3;
+const execFile = promisify(execFileCb);
 
 /**
  * Extract waveform peaks from an audio file using FFmpeg PCM decode.
@@ -81,7 +83,7 @@ const PROVIDER_INTER_CHUNK_DELAY_MS = {
   groq: 1000, // Groq free tier: 20 req/min
   openai: 200,
   sarvam: 500,
-  hinglish: 1500, // Makes 2 concurrent calls (Groq + Sarvam) per chunk
+  hinglish: 1500, // Makes 1 Groq call + 1 LLM call per chunk (rate-limit safe)
 };
 
 // ── Smart Caption Grouping ────────────────────────────────────────────────────
@@ -335,6 +337,22 @@ const transcribeAudio = async (audioPath, options = {}) => {
   try {
     const delayMs = PROVIDER_INTER_CHUNK_DELAY_MS[providerName] ?? 500;
 
+    // Safety: ensure chunks are sorted by start time
+    chunks.sort((a, b) => (a.exactStartTime ?? a.offset ?? 0) - (b.exactStartTime ?? b.offset ?? 0));
+
+    // Validate chunk 0
+    if (chunks.length > 0) {
+      const c0Start = chunks[0].exactStartTime ?? chunks[0].offset ?? 0;
+      if (c0Start > 0.5) {
+        console.error(`[PIPELINE] ⚠️ CHUNK 0 STARTS AT ${c0Start}s NOT 0 — forcing to 0`);
+        chunks[0].exactStartTime = 0;
+        chunks[0].offset = 0;
+      }
+      if ((chunks[0].index ?? 0) !== 0) {
+        console.error(`[PIPELINE] ⚠️ First chunk has index ${chunks[0].index} not 0!`);
+      }
+    }
+
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
 
@@ -342,56 +360,137 @@ const transcribeAudio = async (audioPath, options = {}) => {
         await sleep(delayMs);
       }
 
-      console.log(`[TRANSCRIBE] Chunk ${chunk.index}: sending to ${transcriber.name}…`);
+      // ── Chunk-level diagnostics ────────────────────────────────────────────
+      const chunkSizeKB = Math.round(fs.statSync(chunk.file).size / 1024);
+      const chunkStart  = chunk.exactStartTime ?? chunk.offset ?? 0;
+      const chunkEnd    = chunk.exactEndTime ?? null;
+      const chunkDur    = chunkEnd != null ? (chunkEnd - chunkStart).toFixed(2) : '?';
+      console.log(
+        `[PIPELINE] ──────────────────────────────────────────────\n` +
+        `[PIPELINE] Chunk ${chunk.index ?? i}: ${chunkStart.toFixed(2)}s → ${chunkEnd?.toFixed(2) ?? '?'}s` +
+        ` (dur=${chunkDur}s, size=${chunkSizeKB}KB)\n` +
+        `[PIPELINE] File: ${chunk.file}`
+      );
 
+      // Skip genuinely empty files (< 5KB = < 0.1s of 16kHz mono PCM)
+      if (chunkSizeKB < 5) {
+        console.warn(`[PIPELINE] Chunk ${chunk.index ?? i} is too small (${chunkSizeKB}KB) — skipping`);
+        continue;
+      }
+
+      // ── Transcribe ────────────────────────────────────────────────────────
       let result;
       try {
         result = await transcriber.transcribe(chunk.file, { language });
       } catch (err) {
-        console.error(`[TRANSCRIBE] Chunk ${chunk.index} failed with ${transcriber.name}: ${err.message}`);
+        const status = err.response?.status;
+        console.error(`[PIPELINE] Chunk ${chunk.index ?? i} FAILED (${transcriber.name}): ${err.message}`);
+        if (err.response?.data) {
+          console.error(`[PIPELINE] API error body:`, JSON.stringify(err.response.data).slice(0, 400));
+        }
 
-        // Fallback: retry this chunk with Sarvam if a different provider was being used
-        if (providerName !== 'sarvam' && process.env.SARVAM_API_KEY) {
-          console.log(`[TRANSCRIBE] Retrying chunk ${chunk.index} with sarvam (fallback)…`);
+        if (status === 400) {
+          // ── Retry as MP3 ────────────────────────────────────────────────
+          console.log(`[PIPELINE] 400 — retrying chunk ${chunk.index ?? i} as MP3…`);
+          const mp3Path = chunk.file.replace(/\.wav$/, '_retry.mp3');
           try {
-            const fallback = createTranscriber('sarvam');
-            result = await fallback.transcribe(chunk.file, { language });
-            console.log(`[TRANSCRIBE] Fallback succeeded for chunk ${chunk.index}`);
-          } catch (fallbackErr) {
-            console.error(`[TRANSCRIBE] Fallback also failed for chunk ${chunk.index}: ${fallbackErr.message}`);
-            result = { words: [], text: '' };
+            await execFile(ffmpegStatic, [
+              '-y', '-i', chunk.file,
+              '-acodec', 'libmp3lame', '-ar', '16000', '-ac', '1', '-b:a', '64k',
+              mp3Path,
+            ]);
+            result = await transcriber.transcribe(mp3Path, { language });
+            console.log(`[PIPELINE] MP3 retry OK for chunk ${chunk.index ?? i}: ${result.words?.length ?? 0} words`);
+            try { fs.unlinkSync(mp3Path); } catch { /* best-effort */ }
+          } catch (retryErr) {
+            console.error(`[PIPELINE] MP3 retry FAILED for chunk ${chunk.index ?? i}: ${retryErr.message}`);
+            try { fs.unlinkSync(mp3Path); } catch { /* best-effort */ }
+
+            if (providerName !== 'sarvam' && process.env.SARVAM_API_KEY) {
+              console.log(`[PIPELINE] Sarvam fallback for chunk ${chunk.index ?? i}…`);
+              try {
+                result = await createTranscriber('sarvam').transcribe(chunk.file, { language });
+                console.log(`[PIPELINE] Sarvam fallback OK: ${result.words?.length ?? 0} words`);
+              } catch (fbErr) {
+                console.error(`[PIPELINE] ALL retries exhausted for chunk ${chunk.index ?? i}: ${fbErr.message}`);
+                result = { words: [], text: '' };
+              }
+            } else {
+              result = { words: [], text: '' };
+            }
           }
         } else {
-          result = { words: [], text: '' };
+          if (providerName !== 'sarvam' && process.env.SARVAM_API_KEY) {
+            console.log(`[PIPELINE] Sarvam fallback for chunk ${chunk.index ?? i}…`);
+            try {
+              result = await createTranscriber('sarvam').transcribe(chunk.file, { language });
+              console.log(`[PIPELINE] Sarvam fallback OK: ${result.words?.length ?? 0} words`);
+            } catch (fbErr) {
+              console.error(`[PIPELINE] Fallback FAILED for chunk ${chunk.index ?? i}: ${fbErr.message}`);
+              result = { words: [], text: '' };
+            }
+          } else {
+            result = { words: [], text: '' };
+          }
         }
       }
+
+      // Guard: result should always be set
+      if (!result) result = { words: [], text: '' };
 
       if (result.text) {
         fullText = `${fullText} ${result.text}`.trim();
       }
 
-      // Apply chunk offset and tag words with boundary distance for deduplication
-      const offset = typeof chunk.exactStartTime === 'number' ? chunk.exactStartTime : chunk.offset;
-      const chunkEnd = typeof chunk.exactEndTime === 'number' ? chunk.exactEndTime : null;
-
-      for (const w of result.words) {
-        const globalStart = roundMs(w.start + offset);
-        const globalEnd = roundMs(w.end + offset);
-
-        let distanceFromChunkBoundary = globalStart - offset;
-        if (chunkEnd !== null) {
-          distanceFromChunkBoundary = Math.min(distanceFromChunkBoundary, chunkEnd - globalEnd);
-        }
-
-        allWords.push({
-          word: String(w.word).trim(),
-          start: globalStart,
-          end: globalEnd,
-          distanceFromChunkBoundary,
-        });
+      // ── Log raw provider output ────────────────────────────────────────────
+      const rawWords = result.words ?? [];
+      if (rawWords.length > 0) {
+        const fw = rawWords[0];
+        const lw = rawWords[rawWords.length - 1];
+        console.log(
+          `[PIPELINE] Chunk ${chunk.index ?? i} raw: ${rawWords.length} words` +
+          ` | first="${fw.word}" LOCAL[${fw.start?.toFixed(3)}→${fw.end?.toFixed(3)}]` +
+          ` | last="${lw.word}" LOCAL[${lw.start?.toFixed(3)}→${lw.end?.toFixed(3)}]`
+        );
+      } else {
+        console.warn(`[PIPELINE] Chunk ${chunk.index ?? i} returned 0 words`);
       }
 
-      console.log(`[TRANSCRIBE] Chunk ${chunk.index}: ${result.words.length} words`);
+      // ── Apply offset (ALWAYS — every code path reaches here) ──────────────
+      const offset = typeof chunk.exactStartTime === 'number' ? chunk.exactStartTime : (chunk.offset ?? 0);
+      const chunkEndTime = typeof chunk.exactEndTime === 'number' ? chunk.exactEndTime : null;
+
+      let firstGlobal = null;
+      let lastGlobal  = null;
+
+      for (const w of rawWords) {
+        const globalStart = roundMs(w.start + offset);
+        const globalEnd   = roundMs(w.end   + offset);
+
+        let distanceFromChunkBoundary = globalStart - offset;
+        if (chunkEndTime !== null) {
+          distanceFromChunkBoundary = Math.min(distanceFromChunkBoundary, chunkEndTime - globalEnd);
+        }
+
+        const entry = {
+          word: String(w.word).trim(),
+          start: globalStart,
+          end:   globalEnd,
+          distanceFromChunkBoundary,
+        };
+
+        allWords.push(entry);
+        if (!firstGlobal) firstGlobal = entry;
+        lastGlobal = entry;
+      }
+
+      if (firstGlobal) {
+        console.log(
+          `[PIPELINE] Chunk ${chunk.index ?? i} global: offset=${offset.toFixed(2)}s` +
+          ` | first="${firstGlobal.word}" GLOBAL[${firstGlobal.start.toFixed(3)}→${firstGlobal.end.toFixed(3)}]` +
+          ` | last="${lastGlobal.word}" GLOBAL[${lastGlobal.start.toFixed(3)}→${lastGlobal.end.toFixed(3)}]`
+        );
+      }
     }
   } finally {
     removePathSafe(chunkDir_);
@@ -400,9 +499,41 @@ const transcribeAudio = async (audioPath, options = {}) => {
   // Deduplicate seams, then strip the internal bookkeeping field
   const merged = deduplicateWords(allWords).map(({ word, start, end }) => ({ word, start, end }));
 
+  // ── Post-merge validation ──────────────────────────────────────────────────
+  if (merged.length > 0) {
+    console.log(`\n[PIPELINE] ═══════════ Merged word timeline ═══════════`);
+    console.log(`[PIPELINE] Total words: ${merged.length}`);
+    console.log(`[PIPELINE] First word: "${merged[0].word}" at ${merged[0].start.toFixed(3)}s`);
+    console.log(`[PIPELINE] Last word:  "${merged[merged.length - 1].word}" at ${merged[merged.length - 1].end.toFixed(3)}s`);
+
+    // Print first 30 words with timestamps
+    const preview = merged.slice(0, 30);
+    console.log(`[PIPELINE] First 30 words:`);
+    preview.forEach((w, idx) =>
+      console.log(`  [${idx}] "${w.word}" ${w.start.toFixed(3)}→${w.end.toFixed(3)}`)
+    );
+
+    // Check for large gaps in the opening
+    for (let i = 1; i < Math.min(merged.length, 30); i++) {
+      const gap = merged[i].start - merged[i - 1].end;
+      if (gap > 3) {
+        console.warn(
+          `[PIPELINE] ⚠️ Gap of ${gap.toFixed(2)}s between` +
+          ` "${merged[i-1].word}"(${merged[i-1].end.toFixed(2)}s) → "${merged[i].word}"(${merged[i].start.toFixed(2)}s)`
+        );
+      }
+    }
+
+    if (merged[0].start > 5) {
+      console.error(`[PIPELINE] ⚠️ FIRST WORD STARTS AT ${merged[0].start.toFixed(2)}s — chunk 0 likely missing or offset broken!`);
+    }
+    console.log(`[PIPELINE] ═══════════════════════════════════════════════\n`);
+  }
+
   console.log(`✅ Transcription complete — ${merged.length} words total (provider: ${transcriber.name})`);
   return { text: fullText, words: merged };
 };
+
 
 // ── Job Processor ────────────────────────────────────────────────────────────
 

@@ -42,12 +42,23 @@ export const uploadVideoAssetToR2 = async ({ filePath, originalName, prefix = 'p
   const base = sanitizeBaseName(path.basename(originalName || 'video', ext));
   const key = `${prefix}/${Date.now()}-${base}${ext}`;
 
-  await r2Client.send(new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
-    Key: key,
-    Body: fs.createReadStream(filePath),
-    ContentType: mimeType,
-  }));
+  console.log(`☁️  Uploading large processed video to R2 via lib-storage: ${key}`);
+
+  // Using multipart upload via lib-storage to bypass 100MB sizing/payload issues natively
+  const { Upload } = await import('@aws-sdk/lib-storage');
+  const uploader = new Upload({
+    client: r2Client,
+    params: {
+      Bucket: process.env.R2_BUCKET_NAME,
+      Key: key,
+      Body: fs.createReadStream(filePath),
+      ContentType: mimeType,
+    },
+    partSize: 5 * 1024 * 1024, // 5 MB per chunk
+    queueSize: 4, // 4 concurrent uploads
+  });
+
+  await uploader.done();
 
   return {
     key,

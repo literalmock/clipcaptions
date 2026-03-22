@@ -131,33 +131,41 @@ const TEMPLATE_DESCRIPTORS = {
   aliAbdaal: {
     id: 'aliAbdaal',
     container: {
-      positionY: 0.88,
+      positionY: 0.85,
       positionX: 0.5,
-      maxWidthRatio: 0.88,
-      // White pill-box behind the entire caption block (matches browser exactly)
+      maxWidthRatio: 0.92,
+      // Padding INSIDE the background box
+      padding: { top: 14, right: 28, bottom: 14, left: 28 },
       background: {
-        color: '#FFFFFF',
-        borderRadius: 18,
-        padding: { top: 14, right: 26, bottom: 14, left: 26 },
-        shadowColor: 'rgba(0,0,0,0.18)',
-        shadowBlur: 20,
-        shadowOffsetY: 4,
+        color: 'rgba(255, 255, 255, 0.90)',
+        borderRadius: 12,
+        shadowColor: 'rgba(0,0,0,0.12)',
+        shadowBlur: 16,
+        shadowOffsetY: 3,
       },
     },
     text: {
       fontFamily: 'Inter',
-      fontWeight: '700',
-      fontSizeRatio: 0.048,
-      color: '#111111',
+      fontWeight: '600',
+      fontSizeRatio: 0.042,
+      color: '#000000',
       textTransform: 'none',
-      lineHeight: 1.35,
+      lineHeight: 1.0,
       stroke: null,
       shadow: null,
     },
-    wordSpacingRatio: 0.012,
+    wordSpacingRatio: 0.010,
     wordsPerLine: 0,
-    activeWord:   { color: '#111111', fontWeight: '700', background: null },
-    inactiveWord: { color: '#9CA3AF', fontWeight: '400', background: null },
+    forceSingleLine: true,
+    autoShrinkFont: true,
+    minFontSizeRatio: 0.025,
+    // Progressive highlighting: spoken = dark bold, unspoken = faded gray
+    highlightMode: 'progressive',
+    spokenWord:   { color: '#000000', fontWeight: '700', opacity: 1.0 },
+    unspokenWord: { color: '#9ca3af', fontWeight: '600', opacity: 0.55 },
+    // Legacy fields
+    activeWord:   { color: '#000000', fontWeight: '700', background: null },
+    inactiveWord: { color: '#9ca3af', fontWeight: '600', background: null },
   },
 };
 
@@ -168,10 +176,12 @@ function applyStyleOverrides(template, st) {
   if (!st) return template;
   const result = {
     ...template,
-    container:    { ...template.container },
+    container:    { ...template.container, padding: template.container.padding ? { ...template.container.padding } : undefined, background: template.container.background ? { ...template.container.background } : undefined },
     text:         { ...template.text },
     activeWord:   { ...template.activeWord },
     inactiveWord: { ...template.inactiveWord },
+    spokenWord:   template.spokenWord   ? { ...template.spokenWord }   : undefined,
+    unspokenWord: template.unspokenWord ? { ...template.unspokenWord } : undefined,
   };
   if (st.xPct    !== undefined) result.container.positionX    = st.xPct;
   if (st.yPct    !== undefined) result.container.positionY    = st.yPct;
@@ -179,7 +189,10 @@ function applyStyleOverrides(template, st) {
   if (st.fontFamily)             result.text.fontFamily        = st.fontFamily;
   if (st.color) {
     result.text.color = st.color;
-    if (template.id !== 'aliAbdaal') {
+    if (template.highlightMode === 'progressive') {
+      if (result.spokenWord) result.spokenWord.color = st.color;
+      if (result.activeWord)  result.activeWord.color  = st.color;
+    } else {
       result.activeWord.color   = st.color;
       result.inactiveWord.color = st.color;
     }
@@ -220,11 +233,11 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
 
-  const t           = template;
-  const isAliAbdaal = t.id === 'aliAbdaal';
-  const fontSize    = Math.round(H * t.text.fontSizeRatio);
+  const t              = template;
+  const highlightMode  = t.highlightMode || 'activeOnly';
+  const isProgressive  = highlightMode === 'progressive';
+  let   fontSize       = Math.round(H * t.text.fontSizeRatio);
 
-  // node-canvas uses the same font string syntax as the browser
   const fontSpec = (weight) =>
     `${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
 
@@ -238,56 +251,75 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
   const wordSpacing = W * (t.wordSpacingRatio ?? 0.012);
   const maxW        = W * t.container.maxWidthRatio;
 
-  // Measure words (active vs inactive may differ in weight)
-  const measured = wordObjs.map((w, i) => {
-    const isActive  = i <= activeWordIdx;
-    const wordStyle = isActive ? t.activeWord : t.inactiveWord;
-    const weight    = (isAliAbdaal ? wordStyle?.fontWeight : t.text.fontWeight) ?? t.text.fontWeight;
-    ctx.font = fontSpec(weight);
-    return {
-      text:      w.word,
-      width:     ctx.measureText(w.word).width,
-      isActive,
-      weight,
-      fillColor: isActive ? t.activeWord.color : t.inactiveWord.color,
-    };
-  });
+  // Padding from container.padding (Ali Abdaal) or background.padding (legacy)
+  const boxPad  = t.container.padding ?? t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const boxPadV = boxPad.top  + boxPad.bottom;
+  const boxPadH = boxPad.left + boxPad.right;
+
+  // Use heaviest weight for measurement to prevent layout shifts
+  const measureWeight = isProgressive
+    ? (t.spokenWord?.fontWeight || t.text.fontWeight)
+    : t.text.fontWeight;
+
+  // ── Auto-shrink font for single-line templates ────────────────────────────
+  if (t.forceSingleLine && t.autoShrinkFont) {
+    const availW = maxW - boxPadH;
+    ctx.font = fontSpec(measureWeight);
+    let totalW = 0;
+    for (let i = 0; i < wordObjs.length; i++) {
+      totalW += ctx.measureText(wordObjs[i].word).width;
+      if (i < wordObjs.length - 1) totalW += wordSpacing;
+    }
+    if (totalW > availW && availW > 0) {
+      const minFontSize = Math.round(H * (t.minFontSizeRatio ?? 0.025));
+      fontSize = Math.max(minFontSize, Math.floor(fontSize * (availW / totalW)));
+    }
+  }
+
+  // Measure all words at the STABLE weight
+  ctx.font = fontSpec(measureWeight);
+  const measured = wordObjs.map((w, i) => ({
+    text:  w.word,
+    width: ctx.measureText(w.word).width,
+    idx:   i,
+  }));
 
   ctx.font = fontSpec(); // restore default
 
-  // Line wrapping
-  const wpl   = t.wordsPerLine || 0;
-  let   lines = [];
-  if (wpl > 0) {
-    for (let i = 0; i < measured.length; i += wpl) lines.push(measured.slice(i, i + wpl));
+  // Line wrapping — bypass for single-line templates
+  let lines = [];
+  if (t.forceSingleLine) {
+    lines = [measured];
   } else {
-    let current = [], currentW = 0;
-    for (const word of measured) {
-      const addW = word.width + (current.length > 0 ? wordSpacing : 0);
-      if (currentW + addW > maxW && current.length > 0) {
-        lines.push(current);
-        current  = [word];
-        currentW = word.width;
-      } else {
-        current.push(word);
-        currentW += addW;
+    const wpl = t.wordsPerLine || 0;
+    if (wpl > 0) {
+      for (let i = 0; i < measured.length; i += wpl) lines.push(measured.slice(i, i + wpl));
+    } else {
+      let current = [], currentW = 0;
+      for (const word of measured) {
+        const addW = word.width + (current.length > 0 ? wordSpacing : 0);
+        if (currentW + addW > maxW && current.length > 0) {
+          lines.push(current);
+          current  = [word];
+          currentW = word.width;
+        } else {
+          current.push(word);
+          currentW += addW;
+        }
       }
+      if (current.length > 0) lines.push(current);
     }
-    if (current.length > 0) lines.push(current);
   }
 
-  const lineHeight  = fontSize * (t.text.lineHeight ?? 1.35);
-  const totalTextH  = lines.length * lineHeight;
-  const boxPad      = t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
-  const boxPadV     = boxPad.top  + boxPad.bottom;
-  const boxPadH     = boxPad.left + boxPad.right;
+  const lineHeight   = fontSize * (t.text.lineHeight ?? 1.35);
+  const totalTextH   = lines.length * lineHeight;
   const blockCenterY = H * t.container.positionY;
-  const startY      = blockCenterY - (totalTextH + (isAliAbdaal ? boxPadV : 0)) / 2;
+  const startY       = blockCenterY - (totalTextH + (t.container.background ? boxPadV : 0)) / 2;
 
-  // ── Draw container background (Ali Abdaal pill box) ──────────────────────
+  // ── Draw container background ─────────────────────────────────────────────
   let captionBoxX = 0, captionBoxY = 0, captionBoxW = 0, captionBoxH = 0;
 
-  if (isAliAbdaal && t.container.background) {
+  if (t.container.background) {
     const bg = t.container.background;
     const longestLineW = Math.max(...lines.map((l) =>
       l.reduce((acc, w, i) => acc + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
@@ -305,7 +337,7 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
       ctx.shadowOffsetY = bg.shadowOffsetY ?? 4;
     }
     ctx.fillStyle = bg.color;
-    roundRectPath(ctx, captionBoxX, captionBoxY, captionBoxW, captionBoxH, bg.borderRadius ?? 18);
+    roundRectPath(ctx, captionBoxX, captionBoxY, captionBoxW, captionBoxH, bg.borderRadius ?? 12);
     ctx.fill();
     if (bg.shadowBlur) ctx.restore();
   } else {
@@ -326,23 +358,25 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
       (acc, w, i) => acc + w.width + (i < lineWords.length - 1 ? wordSpacing : 0),
       0
     );
-    const lineY = startY + (isAliAbdaal ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
+    const lineY = startY + (t.container.background ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
     let   lineX = W * t.container.positionX - lineW / 2;
 
     lineWords.forEach((word) => {
-      const wordStyle = word.isActive ? t.activeWord : t.inactiveWord;
+      const i          = word.idx;
+      const isActive   = (i === activeWordIdx);
+      const isSpoken   = (i < activeWordIdx);
+      const isUnspoken = (i > activeWordIdx);
 
-      // Per-word background box (non-aliAbdaal themes that need it)
-      if (!isAliAbdaal && wordStyle?.background?.color) {
-        const bg  = wordStyle.background;
-        const p   = bg.padding ?? { top: 4, right: 8, bottom: 4, left: 8 };
-        const bgX = lineX - p.left;
-        const bgY = lineY - fontSize / 2 - p.top;
-        const bgW = word.width + p.left + p.right;
-        const bgH = fontSize  + p.top  + p.bottom;
-        ctx.fillStyle = bg.color;
-        roundRectPath(ctx, bgX, bgY, bgW, bgH, bg.borderRadius ?? 6);
-        ctx.fill();
+      // Per-word background (non-progressive templates)
+      if (!isProgressive) {
+        const wordStyle = (i <= activeWordIdx) ? t.activeWord : t.inactiveWord;
+        if (wordStyle?.background?.color) {
+          const bg  = wordStyle.background;
+          const p   = bg.padding ?? { top: 4, right: 8, bottom: 4, left: 8 };
+          ctx.fillStyle = bg.color;
+          roundRectPath(ctx, lineX - p.left, lineY - fontSize / 2 - p.top, word.width + p.left + p.right, fontSize + p.top + p.bottom, bg.borderRadius ?? 6);
+          ctx.fill();
+        }
       }
 
       // Shadow
@@ -354,7 +388,37 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
         ctx.shadowOffsetY = t.text.shadow.offsetY ?? 0;
       }
 
-      ctx.font = fontSpec(word.weight);
+      // ── Per-word color, weight, opacity ──────────────────────────────────
+      let wordColor, wordWeight, wordOpacity;
+
+      if (isProgressive) {
+        const spokenColor   = t.spokenWord?.color   || t.text.color || '#000000';
+        const unspokenColor = t.unspokenWord?.color || '#9ca3af';
+        const spokenWeight  = t.spokenWord?.fontWeight  || '700';
+        const unspkWeight   = t.unspokenWord?.fontWeight || '600';
+        const spokenOpacity  = t.spokenWord?.opacity  ?? 1.0;
+        const unspkOpacity   = t.unspokenWord?.opacity ?? 0.55;
+
+        if (isSpoken || isActive) {
+          wordColor   = spokenColor;
+          wordWeight  = spokenWeight;
+          wordOpacity = spokenOpacity;
+        } else {
+          wordColor   = unspokenColor;
+          wordWeight  = unspkWeight;
+          wordOpacity = unspkOpacity;
+        }
+      } else {
+        wordColor   = (i <= activeWordIdx) ? t.activeWord.color : t.inactiveWord.color;
+        wordWeight  = t.text.fontWeight;
+        wordOpacity = 1.0;
+      }
+
+      ctx.font = fontSpec(wordWeight);
+
+      // Apply opacity
+      ctx.save();
+      if (wordOpacity < 1.0) ctx.globalAlpha = wordOpacity;
 
       // Stroke
       if (t.text.stroke) {
@@ -366,8 +430,10 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
       }
 
       // Fill
-      ctx.fillStyle = word.fillColor;
+      ctx.fillStyle = wordColor;
       ctx.fillText(word.text, lineX, lineY);
+
+      ctx.restore(); // opacity
 
       if (t.text.shadow) ctx.restore();
 

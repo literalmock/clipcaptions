@@ -209,19 +209,25 @@ const TemplatesTab = ({ subtitle, onUpdateStyle }) => {
                 }}
               >
                 {isAliAbdaal ? (
-                  // White rounded box with dark + gray words — exactly like the screenshot
+                  // Progressive mode preview: spoken=black, active=black bold, unspoken=gray
                   <div style={{
-                    background: '#FFFFFF',
+                    background: 'rgba(255,255,255,0.90)',
                     borderRadius: '8px',
                     padding: '6px 10px',
                     display: 'inline-block',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
                   }}>
-                    <span style={{ fontFamily: '"Inter", sans-serif', fontSize: '11px', fontWeight: '700', color: '#111111', lineHeight: 1 }}>
-                      The quick{' '}
+                    {/* Spoken word — dark black */}
+                    <span style={{ fontFamily: '"Inter", sans-serif', fontSize: '11px', fontWeight: '700', color: '#000000', lineHeight: 1 }}>
+                      The{' '}
                     </span>
-                    <span style={{ fontFamily: '"Inter", sans-serif', fontSize: '11px', fontWeight: '400', color: '#9CA3AF', lineHeight: 1 }}>
-                      brown fox
+                    {/* Active word — same dark black + bold (currently being said) */}
+                    <span style={{ fontFamily: '"Inter", sans-serif', fontSize: '11px', fontWeight: '700', color: '#000000', lineHeight: 1 }}>
+                      quick{' '}
+                    </span>
+                    {/* Unspoken word — faded gray */}
+                    <span style={{ fontFamily: '"Inter", sans-serif', fontSize: '11px', fontWeight: '600', color: '#9ca3af', opacity: 0.6, lineHeight: 1 }}>
+                      fox
                     </span>
                   </div>
                 ) : (
@@ -262,9 +268,9 @@ const TemplatesTab = ({ subtitle, onUpdateStyle }) => {
       {activeTheme === 'aliAbdaal' && (
         <div className="mt-1 rounded-lg bg-surface-800 border border-surface-700 p-3">
           <p className="text-[10px] text-surface-400 leading-relaxed">
-            <span className="text-primary-400 font-semibold">Ali Abdaal style</span> — white pill box,
-            spoken words turn <strong className="text-white">dark bold</strong>, upcoming words stay{' '}
-            <span className="text-surface-400">gray</span>. Synced word-by-word to audio.
+            <span className="text-primary-400 font-semibold">Ali Abdaal style</span> — white rounded box.
+            Words <strong className="text-white">fill in dark</strong> left-to-right as they are spoken.
+            Words not yet spoken stay <span style={{ color: '#9ca3af' }}>faded gray</span>.
           </p>
         </div>
       )}

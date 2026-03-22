@@ -70,23 +70,23 @@ export const CAPTION_THEMES = {
   aliAbdaal: {
     label: 'Ali Abdaal',
     fontFamily: '"Inter", "Poppins", sans-serif',
-    fontSize: 52,
-    fontWeight: '700',
-    // Primary text colour (spoken / active words)
-    color: '#111111',
-    activeColor: '#111111',
-    // Future word colour (not yet spoken)
-    secondaryColor: '#9CA3AF',
-    // No outline — white box provides contrast
+    fontSize: 45,
+    fontWeight: '600',
+    // Progressive highlighting:
+    //   Spoken words (index ≤ active) → dark black (color)
+    //   Active word                   → dark black + bold (same as spoken)
+    //   Unspoken words (index > active) → faded gray (secondaryColor)
+    color: '#000000',          // Spoken words — dark bold
+    activeColor: '#000000',    // Active word — same dark black (NOT a separate color)
+    secondaryColor: '#9ca3af', // Unspoken words — faded gray
     stroke: 'transparent',
     strokeWidth: 0,
     textTransform: 'none',
     wordSplit: false,
     wordsPerLine: 4,
-    // White pill-shaped background box
-    background: '#FFFFFF',
-    backgroundRadius: 18,
-    letterSpacing: '-0.5px',
+    background: 'rgba(255,255,255,0.90)',
+    backgroundRadius: 12,
+    letterSpacing: '0.3px',
   },
 };
 

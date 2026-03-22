@@ -20,7 +20,7 @@ const PROVIDERS = {
   sarvam:   SarvamProvider,
   groq:     GroqProvider,
   openai:   OpenAIProvider,
-  hinglish: HinglishProvider,  // hybrid: Groq timestamps + Sarvam romanized text
+  hinglish: HinglishProvider,  // Groq Whisper auto-detect + Hinglish prompt (no LLM, no Sarvam)
 };
 
 /** Map from provider ID → expected environment variable name */
@@ -28,7 +28,7 @@ const ENV_VARS = {
   sarvam:   'SARVAM_API_KEY',
   groq:     'GROQ_API_KEY',
   openai:   'OPENAI_API_KEY',
-  hinglish: 'GROQ_API_KEY (+ SARVAM_API_KEY for best results)',
+  hinglish: 'GROQ_API_KEY',
 };
 
 // ── Public API ────────────────────────────────────────────────────────────────

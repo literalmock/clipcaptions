@@ -127,16 +127,21 @@ const CaptionListPanel = ({
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="caption-text-body">
                   {words
-                    ? words.map((w, wi) => (
-                        <span
-                          key={wi}
-                          className={`caption-word-span ${
-                            isActive && wi === activeWordIndex ? 'word-active' : ''
-                          }`}
-                        >
-                          {w.word}{' '}
-                        </span>
-                      ))
+                    ? words.map((w, wi) => {
+                        const isCurrent = isActive && wi === activeWordIndex;
+                        const isSpoken  = isActive && wi < activeWordIndex;
+                        return (
+                          <span
+                            key={wi}
+                            className={`caption-word-span ${
+                              isCurrent ? 'word-current' :
+                              isSpoken  ? 'word-spoken'  : ''
+                            }`}
+                          >
+                            {w.word}{' '}
+                          </span>
+                        );
+                      })
                     : <span>{sub.text}</span>
                   }
                 </div>

@@ -32,7 +32,7 @@ export class GroqProvider extends TranscriptionProvider {
   constructor(config = {}) {
     super(config);
     this._apiKey = config.apiKey || process.env.GROQ_API_KEY;
-    this.model   = config.model || process.env.GROQ_MODEL || 'whisper-large-v3-turbo';
+    this.model = config.model || process.env.GROQ_MODEL || 'whisper-large-v3';
     // Options: 'whisper-large-v3' | 'whisper-large-v3-turbo' | 'distil-whisper-large-v3-en'
   }
 
@@ -61,7 +61,7 @@ export class GroqProvider extends TranscriptionProvider {
     }
 
     // Guard: Groq rejects files over 25 MB
-    const stats  = fs.statSync(audioPath);
+    const stats = fs.statSync(audioPath);
     const sizeMB = stats.size / (1024 * 1024);
     if (sizeMB > MAX_CHUNK_MB) {
       throw new Error(
@@ -72,19 +72,23 @@ export class GroqProvider extends TranscriptionProvider {
 
     // Map internal language names → ISO-639-1 codes Whisper understands
     const langMap = { hinglish: 'hi', hindi: 'hi', english: 'en' };
-    const langCode = (options.language && langMap[options.language]) ||
-                     options.language ||
-                     'hi';
+    // If language is explicitly null or not provided → auto-detect (omit the field)
+    const rawLang = options.language;
+    const langCode = rawLang
+      ? ((langMap[rawLang] || rawLang))
+      : null; // null = auto-detect
 
     const form = new FormData();
-    form.append('file',   fs.createReadStream(audioPath), {
-      filename:    'chunk.wav',
+    form.append('file', fs.createReadStream(audioPath), {
+      filename: 'chunk.wav',
       contentType: 'audio/wav',
     });
-    form.append('model',           this.model);
+    form.append('model', this.model);
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'word');
-    form.append('language',    langCode);
+    if (langCode) {
+      form.append('language', langCode);
+    }
     form.append('temperature', '0');
 
     if (options.prompt) {
@@ -97,8 +101,8 @@ export class GroqProvider extends TranscriptionProvider {
         ...form.getHeaders(),
       },
       maxContentLength: Infinity,
-      maxBodyLength:    Infinity,
-      timeout:          120_000, // 2 min
+      maxBodyLength: Infinity,
+      timeout: 120_000, // 2 min
     });
 
     const data = response.data;
@@ -130,8 +134,8 @@ export class GroqProvider extends TranscriptionProvider {
 
     return {
       words,
-      text:     data.text || words.map((w) => w.word).join(' '),
-      language: data.language || langCode,
+      text: data.text || words.map((w) => w.word).join(' '),
+      language: data.language || langCode || 'unknown',
       provider: this.name,
     };
   }

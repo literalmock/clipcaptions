@@ -290,7 +290,7 @@ export const retranscribeVideo = async (req, res, next) => {
       : video.language || 'hinglish';
     const chosenProvider = VALID_PROVIDERS.includes(rawProvider)
       ? rawProvider
-      : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
+      : (process.env.DEFAULT_RETRANSCRIBER || process.env.DEFAULT_TRANSCRIBER || 'sarvam');
 
     const cacheKey = `video:${video._id}:${req.user._id}`;
     await redisConnection.del(cacheKey);

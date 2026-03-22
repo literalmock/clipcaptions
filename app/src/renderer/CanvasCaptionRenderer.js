@@ -8,13 +8,19 @@
  *
  * One renderer → identical output in preview and exported video.
  *
- * ── Animation system ──────────────────────────────────────────────────────────
- * All animations are driven by `currentTime` (video seconds) — NOT wall-clock
- * time. This makes them export-safe: the export rAF loop passes the actual
- * video timestamp so every frame gets the correct animation state.
+ * ── Highlight modes ───────────────────────────────────────────────────────────
+ * 'progressive' (Ali Abdaal / Kalakar):
+ *   - spoken words (index ≤ active)  → dark bold black, opacity 1.0
+ *   - unspoken words (index > active) → gray, lower opacity
+ *   - Smooth crossfade when word transitions from unspoken → spoken
  *
- * Fallback: if currentTime is null/undefined, performance.now()/1000 is used.
- * That's fine for preview-only code paths.
+ * 'activeOnly' (Classic, MrBeast, Viral):
+ *   - active word → activeWord.color
+ *   - all others  → inactiveWord.color
+ *
+ * ── Animation system ──────────────────────────────────────────────────────────
+ * All animations driven by `currentTime` (video seconds) — NOT wall-clock time.
+ * Export-safe: rAF loop passes the actual video timestamp.
  */
 
 // ─── roundRect polyfill (Safari 15-, Firefox 111-, node-canvas) ───────────────
@@ -40,7 +46,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' &&
 
 // ─── Google Fonts preload map ────────────────────────────────────────────────
 const GOOGLE_FONT_URLS = {
-  Inter:    'https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap',
+  Inter:    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
   Poppins:  'https://fonts.googleapis.com/css2?family=Poppins:wght@700&display=swap',
   Anton:    'https://fonts.googleapis.com/css2?family=Anton&display=swap',
 };
@@ -71,13 +77,9 @@ async function loadGoogleFont(family) {
 // ─── Easing library ──────────────────────────────────────────────────────────
 
 const Easing = {
-  /** Smooth deceleration — most natural for UI */
   easeOutCubic:  (t) => 1 - Math.pow(1 - t, 3),
-  /** Smooth acceleration + deceleration */
   easeInOutCubic: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
-  /** Quick start, smooth settle — good for pops */
   easeOutQuart:  (t) => 1 - Math.pow(1 - t, 4),
-  /** Small overshoot — natural pop-in feel */
   easeOutBack:   (t) => {
     const c1 = 1.70158, c3 = c1 + 1;
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
@@ -90,7 +92,6 @@ function lerp(a, b, t)    { return a + (b - a) * t; }
 
 // ─── Color helpers ───────────────────────────────────────────────────────────
 
-/** Parse a CSS color string to {r,g,b,a}. Supports #hex, rgb(), rgba(). */
 function parseColor(color) {
   if (!color) return { r: 255, g: 255, b: 255, a: 1 };
 
@@ -120,7 +121,6 @@ function parseColor(color) {
   return { r: 255, g: 255, b: 255, a: 1 };
 }
 
-/** Interpolate between two CSS color strings, returns `rgba(...)`. */
 function lerpColor(color1, color2, t) {
   const c1 = parseColor(color1);
   const c2 = parseColor(color2);
@@ -130,26 +130,19 @@ function lerpColor(color1, color2, t) {
 // ─── Main renderer class ─────────────────────────────────────────────────────
 
 export class CanvasCaptionRenderer {
-  /**
-   * @param {object} templateDescriptor  — from templateDescriptors.js
-   */
   constructor(templateDescriptor) {
     this.template  = templateDescriptor;
     this._fontReady = false;
 
-    // ── Animation state ────────────────────────────────────────────────────
-    // All timestamps are in VIDEO seconds (matches curentTime, not wall clock).
-    this._prevBlockId   = null;  // detected from block.id or block.start
+    this._prevBlockId   = null;
     this._prevWordIdx   = -1;
-    this._blockEntryT   = 0;     // video time when current block first appeared
-    this._wordChangeT   = 0;     // video time when active word last changed
+    this._blockEntryT   = 0;
+    this._wordChangeT   = 0;
 
-    // Durations read from template.animation or defaults
-    this._entryDur = 0.18;       // block fade+scale in
-    this._wordDur  = 0.10;       // word highlight crossfade
+    this._entryDur = 0.18;
+    this._wordDur  = 0.10;
   }
 
-  /** Call once before first render (safe to call multiple times). */
   async loadFonts() {
     if (this._fontReady) return;
     await loadGoogleFont(this.template.text.fontFamily);
@@ -163,8 +156,8 @@ export class CanvasCaptionRenderer {
    * @param {object|null} block           — active subtitle: { id?, start, end, text, words }
    * @param {number}      activeWordIndex — index of the currently spoken word (-1 = pre-roll)
    * @param {{ width: number, height: number }} displayDimensions
-   * @param {number|null} [currentTime]   — video.currentTime in seconds; falls back to perf.now
-   * @returns {{ x,y,w,h }|null}         — bounding box of the rendered caption (for drag handle)
+   * @param {number|null} [currentTime]   — video.currentTime in seconds
+   * @returns {{ x,y,w,h }|null}
    */
   renderFrame(ctx, block, activeWordIndex, displayDimensions, currentTime = null) {
     if (!block) {
@@ -175,7 +168,8 @@ export class CanvasCaptionRenderer {
     const now = currentTime ?? (performance.now() / 1000);
     const { width: W, height: H } = displayDimensions;
     const t = this.template;
-    const isAliAbdaal = t.id === 'aliAbdaal';
+    const highlightMode = t.highlightMode || 'activeOnly';
+    const isProgressive = highlightMode === 'progressive';
 
     // Read animation durations from template if present
     const anim = t.animation || {};
@@ -207,7 +201,7 @@ export class CanvasCaptionRenderer {
     const easedWord    = Easing.easeOutCubic(wordProgress);
 
     // ── Font ─────────────────────────────────────────────────────────────────
-    const fontSize = Math.round(H * t.text.fontSizeRatio);
+    let fontSize = Math.round(H * t.text.fontSizeRatio);
     const fontSpec = (weight) => `${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
     ctx.font = fontSpec();
     ctx.textBaseline = 'middle';
@@ -221,52 +215,69 @@ export class CanvasCaptionRenderer {
       wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
     }
 
+    // ── Determine the heaviest weight used (for stable layout measurement) ───
+    // Always measure with the heaviest weight so that word widths don't shift
+    // when words transition from unspoken → spoken.
+    const measureWeight = isProgressive
+      ? (t.spokenWord?.fontWeight || t.text.fontWeight)
+      : t.text.fontWeight;
+
+    // ── Padding from container.padding (Ali Abdaal) ───────────────────────────
+    const boxPad = t.container.padding ?? t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const boxPadV = boxPad.top + boxPad.bottom;
+    const boxPadH = boxPad.left + boxPad.right;
+
     // ── Measure words ─────────────────────────────────────────────────────────
     const wordSpacing = W * (t.wordSpacingRatio ?? 0.012);
     const maxW        = W * t.container.maxWidthRatio;
 
-    const measured = wordObjs.map((w, i) => {
-      const isActive = i <= activeWordIndex;
-      const wordStyle = isActive ? t.activeWord : t.inactiveWord;
-      const weight = (isAliAbdaal ? wordStyle?.fontWeight : t.text.fontWeight) ?? t.text.fontWeight;
-      ctx.font = fontSpec(weight);
-      const metrics = ctx.measureText(w.word);
-      return {
-        text:      w.word,
-        width:     metrics.width,
-        idx:       i,
-        isActive,
-        weight,
-        fillColor: (isActive ? t.activeWord.color : t.inactiveWord.color),
-      };
-    });
+    // ── Auto-shrink font for single-line templates ────────────────────────────
+    if (t.forceSingleLine && t.autoShrinkFont) {
+      const availW = maxW - boxPadH;
+      ctx.font = fontSpec(measureWeight);
+      let totalW = 0;
+      for (let i = 0; i < wordObjs.length; i++) {
+        totalW += ctx.measureText(wordObjs[i].word).width;
+        if (i < wordObjs.length - 1) totalW += wordSpacing;
+      }
+      if (totalW > availW && availW > 0) {
+        const minFontSize = Math.round(H * (t.minFontSizeRatio ?? 0.025));
+        fontSize = Math.max(minFontSize, Math.floor(fontSize * (availW / totalW)));
+      }
+    }
+
+    // Measure all words at the STABLE (heaviest) weight for layout
+    ctx.font = fontSpec(measureWeight);
+    const measured = wordObjs.map((w, i) => ({
+      text: w.word,
+      width: ctx.measureText(w.word).width,
+      idx: i,
+    }));
 
     // Restore default font
     ctx.font = fontSpec();
 
     // ── Line wrapping ─────────────────────────────────────────────────────────
-    const wpl = t.wordsPerLine || 0;
-    const lines = wpl > 0
-      ? this._splitByCount(measured, wpl)
-      : this._wrapByWidth(measured, wordSpacing, maxW);
+    let lines;
+    if (t.forceSingleLine) {
+      lines = [measured];
+    } else {
+      const wpl = t.wordsPerLine || 0;
+      lines = wpl > 0
+        ? this._splitByCount(measured, wpl)
+        : this._wrapByWidth(measured, wordSpacing, maxW);
+    }
 
     // ── Vertical layout ───────────────────────────────────────────────────────
-    const lineHeight  = fontSize * (t.text.lineHeight ?? 1.35);
-    const totalTextH  = lines.length * lineHeight;
-    const boxPad      = t.container.background?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
-    const boxPadV     = boxPad.top + boxPad.bottom;
-    const boxPadH     = boxPad.left + boxPad.right;
+    const lineHeight   = fontSize * (t.text.lineHeight ?? 1.35);
+    const totalTextH   = lines.length * lineHeight;
     const blockCenterY = H * t.container.positionY;
-    const startY      = blockCenterY - (totalTextH + (isAliAbdaal ? boxPadV : 0)) / 2;
+    const startY       = blockCenterY - (totalTextH + (t.container.background ? boxPadV : 0)) / 2;
 
     // ── Block-level entry animation ───────────────────────────────────────────
-    // Apply via ctx.save()/restore() around all drawing.
     ctx.save();
-
-    // Fade in
     ctx.globalAlpha = easedBlock;
 
-    // Subtle scale-up (0.94 → 1.0) while entering
     if (blockProgress < 1) {
       const scale   = lerp(0.94, 1.0, Easing.easeOutBack(clamp(blockProgress * 1.2, 0, 1)));
       const centerX = W * t.container.positionX;
@@ -276,10 +287,10 @@ export class CanvasCaptionRenderer {
       ctx.translate(-centerX, -centerY);
     }
 
-    // ── Draw container background (Ali Abdaal pill box) ──────────────────────
+    // ── Draw container background ─────────────────────────────────────────────
     let captionBoxX = 0, captionBoxY = 0, captionBoxW = 0, captionBoxH = 0;
 
-    if (isAliAbdaal && t.container.background) {
+    if (t.container.background) {
       const bg = t.container.background;
       const longestLineW = Math.max(...lines.map((l) =>
         l.reduce((acc, w, i) => acc + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
@@ -288,7 +299,7 @@ export class CanvasCaptionRenderer {
       captionBoxH = totalTextH + boxPadV;
       captionBoxX = W * t.container.positionX - captionBoxW / 2;
       captionBoxY = startY;
-      const radius = bg.borderRadius ?? 18;
+      const radius = bg.borderRadius ?? 12;
 
       if (bg.shadowBlur) {
         ctx.save();
@@ -316,87 +327,108 @@ export class CanvasCaptionRenderer {
       captionBoxY = startY;
     }
 
-    // ── Draw lines with animated word highlighting ─────────────────────────────
+    // ── Draw lines with word highlighting ─────────────────────────────────────
     lines.forEach((lineWords, lineIdx) => {
       const lineW = lineWords.reduce(
         (acc, w, i) => acc + w.width + (i < lineWords.length - 1 ? wordSpacing : 0),
         0
       );
-      const lineY = startY + (isAliAbdaal ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
+      const lineY = startY + (t.container.background ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
       let lineX   = W * t.container.positionX - lineW / 2;
 
       lineWords.forEach((word) => {
-        const i           = word.idx;
-        const isActive    = (i === activeWordIndex);
-        const wasActive   = (i === activeWordIndex - 1); // just deactivated
-        const activeColor   = t.activeWord?.color   || '#FFFF00';
-        const inactiveColor = t.inactiveWord?.color || '#FFFFFF';
+        const i         = word.idx;
+        const isActive  = (i === activeWordIndex);
+        const isSpoken  = (i < activeWordIndex);   // already spoken
+        const isUnspoken = (i > activeWordIndex);  // not yet spoken
 
-        // ── Per-word background (non-aliAbdaal, e.g. karaoke templates) ──────
-        const wordStyle = word.isActive ? t.activeWord : t.inactiveWord;
-        if (!isAliAbdaal && wordStyle?.background?.color) {
+        // ── Per-word background (non-progressive templates with per-word boxes) ─
+        const wordStyle = (i <= activeWordIndex) ? t.activeWord : t.inactiveWord;
+        if (!isProgressive && wordStyle?.background?.color) {
           const bg = wordStyle.background;
           const p  = bg.padding ?? { top: 4, right: 8, bottom: 4, left: 8 };
-          const bgX = lineX - p.left;
-          const bgY = lineY - fontSize / 2 - p.top;
-          const bgW = word.width + p.left + p.right;
-          const bgH = fontSize + p.top + p.bottom;
+          const wordAge2 = now - this._wordChangeT;
+          const wProg2 = clamp(wordAge2 / Math.max(wordDur, 0.001), 0, 1);
+          const eWrd2  = Easing.easeOutCubic(wProg2);
 
-          let bgAlpha = word.isActive ? 1 : 0;
-
-          // Smooth in for currently active word
-          if (isActive) {
-            bgAlpha = easedWord;
-          }
-          // Smooth out for previously active word (brief echo)
-          else if (wasActive && wordProgress < 1) {
-            bgAlpha = (1 - easedWord) * 0.4;
-          }
+          let bgAlpha = (i <= activeWordIndex) ? 1 : 0;
+          if (isActive) bgAlpha = eWrd2;
+          else if (i === activeWordIndex - 1 && wProg2 < 1) bgAlpha = (1 - eWrd2) * 0.4;
 
           if (bgAlpha > 0.01) {
             ctx.save();
             ctx.globalAlpha = (ctx.globalAlpha ?? 1) * bgAlpha;
             ctx.fillStyle   = bg.color;
             ctx.beginPath();
-            ctx.roundRect(bgX, bgY, bgW, bgH, bg.borderRadius ?? 6);
+            ctx.roundRect(lineX - p.left, lineY - fontSize / 2 - p.top, word.width + p.left + p.right, fontSize + p.top + p.bottom, bg.borderRadius ?? 6);
             ctx.fill();
             ctx.restore();
           }
         }
 
-        // ── Shadow ────────────────────────────────────────────────────────────
+        // ── Compute word color, weight, and opacity ───────────────────────────
+        let wordColor, wordWeight, wordOpacity;
+
+        if (isProgressive) {
+          // ── Progressive mode: fill from left to right as words are spoken ──
+          const spokenColor   = t.spokenWord?.color   || t.text.color   || '#000000';
+          const unspokenColor = t.unspokenWord?.color || '#9ca3af';
+          const spokenWeight  = t.spokenWord?.fontWeight  || t.text.fontWeight || '700';
+          const unspkWeight   = t.unspokenWord?.fontWeight || t.text.fontWeight || '600';
+          const spokenOpacity  = t.spokenWord?.opacity  ?? 1.0;
+          const unspkOpacity   = t.unspokenWord?.opacity ?? 0.55;
+
+          if (isActive) {
+            // Word just became active — smooth crossfade from unspoken → spoken
+            if (wordProgress < 1) {
+              wordColor   = lerpColor(unspokenColor, spokenColor, easedWord);
+              wordOpacity = lerp(unspkOpacity, spokenOpacity, easedWord);
+            } else {
+              wordColor   = spokenColor;
+              wordOpacity = spokenOpacity;
+            }
+            wordWeight = spokenWeight;
+          } else if (isSpoken) {
+            wordColor   = spokenColor;
+            wordWeight  = spokenWeight;
+            wordOpacity = spokenOpacity;
+          } else {
+            // isUnspoken
+            wordColor   = unspokenColor;
+            wordWeight  = unspkWeight;
+            wordOpacity = unspkOpacity;
+          }
+        } else {
+          // ── Standard activeOnly mode ──────────────────────────────────────
+          const activeColor   = t.activeWord?.color   || '#FFFF00';
+          const inactiveColor = t.inactiveWord?.color || '#FFFFFF';
+          const wasActive     = (i === activeWordIndex - 1);
+
+          if (isActive) {
+            wordColor = lerpColor(inactiveColor, activeColor, easedWord);
+          } else if (wasActive && wordProgress < 1) {
+            wordColor = lerpColor(inactiveColor, activeColor, (1 - easedWord) * 0.45);
+          } else {
+            wordColor = inactiveColor;
+          }
+          wordWeight  = t.text.fontWeight;
+          wordOpacity = 1.0;
+        }
+
+        // ── Apply font + opacity (outer save wraps everything) ───────────────
+        ctx.font = fontSpec(wordWeight);
+        ctx.save();
+        if (wordOpacity < 1.0) {
+          ctx.globalAlpha = (ctx.globalAlpha ?? 1) * wordOpacity;
+        }
+
+        // ── Shadow (inner save, only when shadow exists) ──────────────────
         if (t.text.shadow) {
           ctx.save();
           ctx.shadowColor   = t.text.shadow.color;
           ctx.shadowBlur    = t.text.shadow.blur;
           ctx.shadowOffsetX = t.text.shadow.offsetX ?? 0;
           ctx.shadowOffsetY = t.text.shadow.offsetY ?? 0;
-        }
-
-        // ── Font per word ─────────────────────────────────────────────────────
-        ctx.font = fontSpec(word.weight);
-
-        // ── Animated fill color ───────────────────────────────────────────────
-        let fillColor;
-
-        if (isAliAbdaal) {
-          // Ali Abdaal: "spoken so far" turns bold+white; smooth crossfade
-          // on the exact word that just became active.
-          if (isActive && wordProgress < 1) {
-            fillColor = lerpColor(inactiveColor, activeColor, easedWord);
-          } else {
-            fillColor = word.fillColor;
-          }
-        } else {
-          // Other templates: highlight only the currently-spoken word.
-          if (isActive) {
-            fillColor = lerpColor(inactiveColor, activeColor, easedWord);
-          } else if (wasActive && wordProgress < 1) {
-            // Brief echo: fade from active back to inactive
-            fillColor = lerpColor(inactiveColor, activeColor, (1 - easedWord) * 0.45);
-          } else {
-            fillColor = inactiveColor;
-          }
         }
 
         // ── Stroke ────────────────────────────────────────────────────────────
@@ -409,18 +441,18 @@ export class CanvasCaptionRenderer {
         }
 
         // ── Fill ──────────────────────────────────────────────────────────────
-        ctx.fillStyle = fillColor;
+        ctx.fillStyle = wordColor;
         ctx.fillText(word.text, lineX, lineY);
 
-        if (t.text.shadow) ctx.restore();
+        if (t.text.shadow) ctx.restore(); // pop shadow
+        ctx.restore(); // pop opacity/font
 
         lineX += word.width + wordSpacing;
       });
     });
 
-    ctx.restore();
+    ctx.restore(); // block animation restore
 
-    // Return bounding box so callers can position a drag handle over the caption
     return { x: captionBoxX, y: captionBoxY, w: captionBoxW, h: captionBoxH };
   }
 
@@ -471,12 +503,6 @@ export class CanvasCaptionRenderer {
 
 /**
  * Convenience: set up canvas for devicePixelRatio and return a scaled ctx.
- * Call once whenever the display size changes.
- *
- * @param {HTMLCanvasElement} canvas
- * @param {number} displayWidth   — CSS pixel width
- * @param {number} displayHeight  — CSS pixel height
- * @returns {CanvasRenderingContext2D}
  */
 export function setupCanvas(canvas, displayWidth, displayHeight) {
   const dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;

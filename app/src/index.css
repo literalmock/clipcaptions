@@ -1,5 +1,5 @@
-@import "tailwindcss";
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
 
 /* ─── Design Token Theme ─────────────────────────────────────────────────── */
 @theme {
@@ -409,14 +409,27 @@ body {
 .caption-item.active .caption-text-body { color: var(--text-primary); }
 
 .caption-word-span {
-  transition: all var(--ease-fast);
+  transition: color 0.1s ease, font-weight 0.1s ease;
+  color: var(--text-muted); /* Default: unspoken words are dimmed */
 }
-.caption-word-span.word-active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  padding: 1px 3px;
-  border-radius: 3px;
+/* Words in non-active blocks should look normal */
+.caption-item:not(.active) .caption-word-span {
+  color: var(--text-secondary);
+}
+/* Spoken words (already said, but not the current word) */
+.caption-word-span.word-spoken {
+  color: var(--text-primary);  /* Bright white = spoken */
   font-weight: 600;
+}
+/* Currently active word */
+.caption-word-span.word-current {
+  color: var(--text-primary);  /* Bright white = current */
+  font-weight: 700;
+}
+/* Legacy word-active class — kept for backward compat */
+.caption-word-span.word-active {
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .caption-edit-btn {
@@ -453,7 +466,7 @@ body {
   background: #09090c;
   overflow: hidden;
   position: relative;
-  padding: 16px 16px 12px;
+  padding: 10px 10px 8px;   /* Tighter padding — more video, less chrome */
   min-width: 0;
 }
 
