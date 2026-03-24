@@ -163,10 +163,20 @@ function applyStyleOverrides(template, st) {
     spokenWord:   template.spokenWord   ? { ...template.spokenWord }   : undefined,
     unspokenWord: template.unspokenWord ? { ...template.unspokenWord } : undefined,
   };
-  if (st.xPct    !== undefined) result.container.positionX    = st.xPct;
-  if (st.yPct    !== undefined) result.container.positionY    = st.yPct;
-  if (st.fontSize !== undefined) result.text.fontSizeRatio     = st.fontSize / 1000;
-  if (st.fontFamily)             result.text.fontFamily        = st.fontFamily;
+  if (st.xPct !== undefined) result.container.positionX = st.xPct;
+  if (st.yPct !== undefined) result.container.positionY = st.yPct;
+
+  // Editor uses pixel values for fontSize (e.g. 48), map to height ratio (1000 base)
+  if (st.fontSize !== undefined) {
+    result.text.fontSizeRatio = st.fontSize / 1000;
+  }
+
+  // Only override fontFamily if specified in the subtitle style (user-chosen)
+  if (st.fontFamily) {
+    result.text.fontFamily = st.fontFamily;
+  }
+
+  // Only override color if specified in the subtitle style (user-chosen)
   if (st.color) {
     result.text.color = st.color;
     if (template.highlightMode === 'progressive') {

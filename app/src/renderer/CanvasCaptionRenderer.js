@@ -45,29 +45,36 @@ if (typeof CanvasRenderingContext2D !== 'undefined' &&
 }
 
 // ─── Google Fonts preload map ────────────────────────────────────────────────
+// weights lists ALL weights each family is used at (for canvas font spec matching).
 const GOOGLE_FONT_URLS = {
-  Inter:    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
-  Poppins:  'https://fonts.googleapis.com/css2?family=Poppins:wght@700&display=swap',
-  Anton:    'https://fonts.googleapis.com/css2?family=Anton&display=swap',
+  Inter:    { url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',   weights: [400, 600, 700] },
+  Poppins:  { url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@700&display=swap',          weights: [700] },
+  Anton:    { url: 'https://fonts.googleapis.com/css2?family=Anton&display=swap',                     weights: [400] },
 };
 
-/** Async: inject a Google Font <link> and wait for the font to be ready. */
+/** Async: inject a Google Font <link> and wait for ALL required weights to be ready. */
 async function loadGoogleFont(family) {
   if (typeof document === 'undefined') return; // node-canvas: fonts loaded externally
-  if (document.fonts && await document.fonts.check(`12px "${family}"`)) return;
 
-  const url = GOOGLE_FONT_URLS[family];
-  if (url && !document.querySelector(`link[data-font="${family}"]`)) {
+  const entry = GOOGLE_FONT_URLS[family];
+  if (!entry) return;
+
+  // Inject the stylesheet if not already present
+  if (!document.querySelector(`link[data-font="${family}"]`)) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = url;
+    link.href = entry.url;
     link.dataset.font = family;
     document.head.appendChild(link);
   }
 
   if (document.fonts) {
     try {
-      await document.fonts.load(`700 16px "${family}"`);
+      // Wait for EVERY weight this family is used at — prevents fallback fonts
+      // during export when lighter weights (e.g. 600) haven't loaded yet.
+      await Promise.all(
+        entry.weights.map((w) => document.fonts.load(`${w} 16px "${family}"`).catch(() => {}))
+      );
     } catch {
       // Non-fatal — canvas will fall back to system sans-serif
     }

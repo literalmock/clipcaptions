@@ -1,10 +1,10 @@
 import { CAPTION_THEMES, splitToWordChunks } from './captionThemes.js';
 
 export const DEFAULT_STYLE = {
-  fontSize: 48,
-  color: '#ffffff',
-  stroke: '#000000',
-  fontFamily: 'Poppins',
+  // Layout / position fields ONLY — these are safe to merge into every subtitle.
+  // DO NOT add fontFamily, color, fontSize, or stroke here — those are
+  // template-specific and must come from the template descriptor, not from
+  // DEFAULT_STYLE, or they will override theme-specific values in applyStyleOverrides.
   align: 'center',
   position: 'bottom', // top | middle | bottom | custom
   xPct: 0.5,

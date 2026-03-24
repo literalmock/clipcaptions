@@ -216,10 +216,12 @@ export const applyStyleOverrides = (template, st) => {
     result.text.fontSizeRatio = st.fontSize / 1000;
   }
 
+  // Only override fontFamily if specified in the subtitle style (user-chosen)
   if (st.fontFamily) {
     result.text.fontFamily = st.fontFamily;
   }
 
+  // Only override color if specified in the subtitle style (user-chosen)
   if (st.color) {
     result.text.color = st.color;
     if (template.highlightMode === 'progressive') {
