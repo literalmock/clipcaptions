@@ -198,12 +198,6 @@ const renderCaptions = (lines, theme, themeKey, activeWordIdx, baseLineStyle, te
               transform = 'scale(1.1)';
               textShadow = '0 0 10px rgba(255,230,0,0.7), ' + baseShadow;
             }
-          } else if (themeKey === 'mrbeast') {
-            wordColor = isActive ? '#00FF00' : '#FFFFFF';
-            if (isActive) {
-              transform = 'scale(1.05)';
-              textShadow = '0 0 15px rgba(0,255,0,0.6), ' + baseShadow;
-            }
           } else {
             if (isActive) transform = 'scale(1.05)';
           }

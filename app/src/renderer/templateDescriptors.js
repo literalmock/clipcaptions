@@ -10,7 +10,7 @@
  *
  * highlightMode:
  *   'progressive' — spoken + active = dark bold, unspoken = faded gray (Ali Abdaal / Kalakar)
- *   'activeOnly'  — only the currently active word changes color (MrBeast, Classic, etc.)
+ *   'activeOnly'  — only the currently active word changes color (Classic, Viral, etc.)
  */
 
 export const TEMPLATE_DESCRIPTORS = {
@@ -100,58 +100,6 @@ export const TEMPLATE_DESCRIPTORS = {
       color: '#FFE600',
       background: null,
       scale: 1.1,
-    },
-
-    inactiveWord: {
-      color: '#FFFFFF',
-      background: null,
-    },
-  },
-
-  mrbeast: {
-    id: 'mrbeast',
-    name: 'MrBeast',
-
-    container: {
-      positionY: 0.88,
-      positionX: 0.5,
-      maxWidthRatio: 0.88,
-    },
-
-    text: {
-      fontFamily: 'Impact',
-      fontWeight: '900',
-      fontSizeRatio: 0.070,
-      color: '#FFFFFF',
-      textTransform: 'uppercase',
-      letterSpacing: 2,
-      lineHeight: 1.2,
-      textAlign: 'center',
-      stroke: {
-        color: '#000000',
-        widthRatio: 0.006,
-      },
-      shadow: {
-        color: 'rgba(0,0,0,0.7)',
-        blur: 8,
-        offsetX: 3,
-        offsetY: 3,
-      },
-    },
-
-    wordSpacingRatio: 0.018,
-    wordsPerLine: 1,
-    highlightMode: 'activeOnly',
-
-    activeWord: {
-      color: '#00FF00',
-      background: {
-        color: '#000000',
-        alpha: 0,
-        borderRadius: 0,
-        padding: { top: 0, right: 0, bottom: 0, left: 0 },
-      },
-      scale: 1.05,
     },
 
     inactiveWord: {

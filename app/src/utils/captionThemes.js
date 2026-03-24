@@ -40,20 +40,6 @@ export const CAPTION_THEMES = {
     background: null,
     letterSpacing: '1px',
   },
-  mrbeast: {
-    label: 'MrBeast',
-    fontFamily: '"Impact", "Anton", sans-serif',
-    fontSize: 76,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    stroke: '#000000',
-    strokeWidth: 4,
-    textTransform: 'uppercase',
-    wordSplit: true,
-    wordsPerLine: 1,
-    background: '#FFD700',
-    letterSpacing: '2px',
-  },
 
   /**
    * Ali Abdaal style — as seen in his YouTube videos and kalakar.io:

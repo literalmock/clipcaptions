@@ -50,6 +50,10 @@ export const saveSubtitles = async (req, res, next) => {
     video.subtitleAss = ass || null;
     video.captionsJson = subtitles || null;
     video.transcription = subtitlesToTranscript(subtitles);
+
+    video.markModified('captionsJson');
+    video.markModified('transcriptionQuality');
+
     await video.save();
 
     const cacheKey = `video:${video._id}:${req.user._id}`;

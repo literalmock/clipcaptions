@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
+import { forceDownloadVideo } from '../utils/download';
 
 const statusConfig = {
   uploading: { color: 'bg-yellow-500/20 text-yellow-400', label: 'Uploading' },
@@ -70,14 +71,12 @@ const VideoCard = ({ video }) => {
           </Link>
 
           {video.status === 'completed' && video.outputUrl && (
-            <a
-              href={video.outputUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              onClick={() => forceDownloadVideo(video.outputUrl, `${video.title || 'video'}.mp4`)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white text-xs font-medium rounded-lg transition-colors"
             >
               ⬇️ Download
-            </a>
+            </button>
           )}
         </div>
 

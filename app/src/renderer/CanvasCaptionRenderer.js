@@ -14,7 +14,7 @@
  *   - unspoken words (index > active) → gray, lower opacity
  *   - Smooth crossfade when word transitions from unspoken → spoken
  *
- * 'activeOnly' (Classic, MrBeast, Viral):
+ * 'activeOnly' (Classic, Viral):
  *   - active word → activeWord.color
  *   - all others  → inactiveWord.color
  *

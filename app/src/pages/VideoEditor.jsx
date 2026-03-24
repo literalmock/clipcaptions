@@ -44,8 +44,9 @@ import {
 } from '../utils/subtitles';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
+import { forceDownloadVideo } from '../utils/download';
 
-const SEED_DURATION = 12;
+const SEED_DURATION = 14;
 
 const fmt = (s) => {
   const m   = Math.floor(s / 60);
@@ -603,10 +604,11 @@ const VideoEditor = () => {
         }}>
           <span>✓ Export complete.</span>
           {video?.outputUrl && (
-            <a href={video.outputUrl} target="_blank" rel="noopener noreferrer"
-              style={{ color:'#4ade80', textDecoration:'underline' }}>
-              Open video
-            </a>
+            <button
+              onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
+              style={{ background: 'none', border: 'none', padding: 0, margin: 0, color:'#4ade80', textDecoration:'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' }}>
+              Download video
+            </button>
           )}
           <button onClick={() => setExportPhase('')}
             style={{ marginLeft:'auto', background:'none', border:'none', color:'#86efac', cursor:'pointer' }}>
@@ -735,15 +737,13 @@ const VideoEditor = () => {
                 Export SRT
               </button>
               {exportPhase === 'done' && video?.outputUrl ? (
-                <a
-                  href={video.outputUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
                   className="export-secondary-btn"
                   style={{ flex: 1, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--accent)', color: 'var(--bg-primary)', fontWeight: 600, border: 'none' }}
                 >
                   Download HD
-                </a>
+                </button>
               ) : (
                 <button
                   className="export-secondary-btn"

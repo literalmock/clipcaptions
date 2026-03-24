@@ -8,7 +8,7 @@
  * Preserves:
  *  - Pointer-based, rAF, binary-search-on-seek word sync
  *  - drag-to-reposition via pointer events propagated as onUpdateStyle
- *  - All template themes (classic / viral / mrbeast / aliAbdaal)
+ *  - All template themes (classic / viral / aliAbdaal)
  *  - Text effects (fade / slideUp / wordPop / highlightSweep)
  *
  * Animation improvements:

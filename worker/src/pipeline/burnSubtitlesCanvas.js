@@ -14,7 +14,6 @@
  *  - Poppins Bold (classic template)  → assets/fonts/Poppins-Bold.ttf
  *  - Anton Regular (viral template)   → assets/fonts/Anton-Regular.ttf
  *  - Inter Variable (aliAbdaal)       → assets/fonts/Inter-Variable.ttf
- *  - Impact (mrbeast) → system font on macOS/Linux, falls back to Arial
  *
  * Template descriptors are kept in EXACT sync with
  * app/src/renderer/templateDescriptors.js — both files must be updated
@@ -108,25 +107,6 @@ const TEMPLATE_DESCRIPTORS = {
     inactiveWord: { color: '#FFFFFF', background: null },
   },
 
-  mrbeast: {
-    id: 'mrbeast',
-    container: { positionY: 0.88, positionX: 0.5, maxWidthRatio: 0.88 },
-    text: {
-      // Impact is a system font available on macOS and most Linux distros
-      fontFamily: 'Impact',
-      fontWeight: '900',
-      fontSizeRatio: 0.070,
-      color: '#FFFFFF',
-      textTransform: 'uppercase',
-      lineHeight: 1.2,
-      stroke: { color: '#000000', widthRatio: 0.006 },
-      shadow: { color: 'rgba(0,0,0,0.7)', blur: 8, offsetX: 3, offsetY: 3 },
-    },
-    wordSpacingRatio: 0.018,
-    wordsPerLine: 1,
-    activeWord:   { color: '#00FF00', background: null },
-    inactiveWord: { color: '#FFFFFF', background: null },
-  },
 
   aliAbdaal: {
     id: 'aliAbdaal',
