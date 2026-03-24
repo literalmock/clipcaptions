@@ -46,10 +46,12 @@ if (typeof CanvasRenderingContext2D !== 'undefined' &&
 
 // ─── Google Fonts preload map ────────────────────────────────────────────────
 // weights lists ALL weights each family is used at (for canvas font spec matching).
+// ital=true means italic variants are also loaded.
 const GOOGLE_FONT_URLS = {
-  Inter:    { url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',   weights: [400, 600, 700] },
-  Poppins:  { url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@700&display=swap',          weights: [700] },
-  Anton:    { url: 'https://fonts.googleapis.com/css2?family=Anton&display=swap',                     weights: [400] },
+  Inter:      { url: 'https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
+  Poppins:    { url: 'https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
+  Montserrat: { url: 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
+  Anton:      { url: 'https://fonts.googleapis.com/css2?family=Anton&display=swap', weights: [400], ital: false },
 };
 
 /** Async: inject a Google Font <link> and wait for ALL required weights to be ready. */
@@ -70,11 +72,15 @@ async function loadGoogleFont(family) {
 
   if (document.fonts) {
     try {
-      // Wait for EVERY weight this family is used at — prevents fallback fonts
-      // during export when lighter weights (e.g. 600) haven't loaded yet.
-      await Promise.all(
-        entry.weights.map((w) => document.fonts.load(`${w} 16px "${family}"`).catch(() => {}))
-      );
+      // Wait for EVERY weight + italic variant this family is used at
+      const loads = [];
+      for (const w of entry.weights) {
+        loads.push(document.fonts.load(`${w} 16px "${family}"`).catch(() => {}));
+        if (entry.ital) {
+          loads.push(document.fonts.load(`italic ${w} 16px "${family}"`).catch(() => {}));
+        }
+      }
+      await Promise.all(loads);
     } catch {
       // Non-fatal — canvas will fall back to system sans-serif
     }
@@ -209,9 +215,15 @@ export class CanvasCaptionRenderer {
 
     // ── Font ─────────────────────────────────────────────────────────────────
     let fontSize = Math.round(H * t.text.fontSizeRatio);
-    const fontSpec = (weight) => `${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
+    const italicPrefix = t.text.fontStyle === 'italic' ? 'italic ' : '';
+    const fontSpec = (weight) => `${italicPrefix}${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
     ctx.font = fontSpec();
     ctx.textBaseline = 'middle';
+
+    // ── Letter Spacing (CSS property, modern browsers) ───────────────────────
+    if (ctx.letterSpacing !== undefined && t.text.letterSpacing) {
+      ctx.letterSpacing = `${t.text.letterSpacing}px`;
+    }
 
     // ── Word list ─────────────────────────────────────────────────────────────
     let wordObjs = Array.isArray(block.words) && block.words.length > 0
@@ -274,6 +286,29 @@ export class CanvasCaptionRenderer {
         ? this._splitByCount(measured, wpl)
         : this._wrapByWidth(measured, wordSpacing, maxW);
     }
+
+    // ── Post-wrap auto-shrink: shrink font if ANY line still exceeds maxW ─────────
+    // This catches long individual words or high letter-spacing that bypass wrapping.
+    if (!t.forceSingleLine && lines.length > 0) {
+      const longestW = Math.max(...lines.map((l) =>
+        l.reduce((a, w, i) => a + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
+      ));
+      if (longestW > maxW) {
+        const minFS = Math.round(H * (t.minFontSizeRatio ?? 0.018));
+        fontSize = Math.max(minFS, Math.floor(fontSize * (maxW / longestW)));
+        // Re-measure and re-wrap with the shrunk font
+        ctx.font = fontSpec(measureWeight);
+        const remeasured = wordObjs.map((w, i) => ({
+          text: w.word, width: ctx.measureText(w.word).width, idx: i,
+        }));
+        ctx.font = fontSpec();
+        const wpl2 = t.wordsPerLine || 0;
+        lines = wpl2 > 0
+          ? this._splitByCount(remeasured, wpl2)
+          : this._wrapByWidth(remeasured, wordSpacing, maxW);
+      }
+    }
+
 
     // ── Vertical layout ───────────────────────────────────────────────────────
     const lineHeight   = fontSize * (t.text.lineHeight ?? 1.35);
@@ -341,7 +376,21 @@ export class CanvasCaptionRenderer {
         0
       );
       const lineY = startY + (t.container.background ? boxPad.top : 0) + lineIdx * lineHeight + lineHeight / 2;
-      let lineX   = W * t.container.positionX - lineW / 2;
+
+      // ── Text alignment ─────────────────────────────────────────────────────
+      let lineX;
+      const align = t.text.textAlign || 'center';
+      if (align === 'left') {
+        lineX = t.container.background
+          ? captionBoxX + boxPad.left
+          : W * t.container.positionX - captionBoxW / 2;
+      } else if (align === 'right') {
+        lineX = t.container.background
+          ? captionBoxX + captionBoxW - boxPad.right - lineW
+          : W * t.container.positionX + captionBoxW / 2 - lineW;
+      } else {
+        lineX = W * t.container.positionX - lineW / 2;
+      }
 
       lineWords.forEach((word) => {
         const i         = word.idx;
@@ -452,11 +501,24 @@ export class CanvasCaptionRenderer {
         ctx.fillText(word.text, lineX, lineY);
 
         if (t.text.shadow) ctx.restore(); // pop shadow
+
+        // ── Underline ────────────────────────────────────────────────────────
+        if (t.text.textDecoration === 'underline') {
+          const ulY = lineY + fontSize * 0.38;
+          const ulH = Math.max(1, fontSize * 0.06);
+          ctx.fillStyle = wordColor;
+          ctx.fillRect(lineX, ulY, word.width, ulH);
+        }
+
         ctx.restore(); // pop opacity/font
 
         lineX += word.width + wordSpacing;
       });
     });
+
+    // ── Reset letter spacing ─────────────────────────────────────────────────
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+
 
     ctx.restore(); // block animation restore
 

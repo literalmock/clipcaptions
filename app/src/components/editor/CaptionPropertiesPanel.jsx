@@ -4,6 +4,14 @@ import { TEXT_EFFECTS, TEXT_EFFECT_KEYS } from '../../utils/textEffects';
 
 const FONTS = ['Poppins', 'Inter', 'Montserrat', 'Arial', 'Helvetica', 'Georgia', 'Verdana', 'Courier New'];
 
+const FONT_WEIGHTS = [
+  { label: 'Light',      value: '300' },
+  { label: 'Regular',    value: '400' },
+  { label: 'Semi Bold',  value: '600' },
+  { label: 'Bold',       value: '700' },
+  { label: 'Extra Bold', value: '800' },
+];
+
 const TABS = [
   { id: 'text', label: 'Text' },
   { id: 'templates', label: 'Templates' },
@@ -20,19 +28,69 @@ const Field = ({ label, children }) => (
 const inputCls =
   'w-full rounded-lg bg-surface-900 border border-surface-700 px-3 py-1.5 text-sm text-white focus:outline-none focus:border-primary-500 transition-colors';
 
+/* ── Inline number input with slider ── */
+const SliderWithInput = ({ label, value, onChange, min, max, step = 1, resetValue }) => (
+  <div className="space-y-1">
+    <div className="flex items-center justify-between">
+      <span className="text-xs text-surface-400">{label}</span>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="range"
+          min={min} max={max} step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="w-20 accent-primary-500"
+          style={{ height: 16 }}
+        />
+        <input
+          type="number"
+          min={min} max={max} step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="w-14 rounded-md bg-surface-900 border border-surface-700 px-1.5 py-1 text-xs text-white text-center focus:outline-none focus:border-primary-500"
+        />
+        {resetValue !== undefined && (
+          <button
+            onClick={() => onChange(resetValue)}
+            className="text-surface-500 hover:text-surface-300 transition-colors"
+            title="Reset"
+            style={{ fontSize: 12, lineHeight: 1 }}
+          >⟳</button>
+        )}
+      </div>
+    </div>
+  </div>
+);
+
+/* ── Toggle switch ── */
+const Toggle = ({ label, checked, onChange }) => (
+  <div className="flex items-center justify-between">
+    <span className="text-xs text-surface-400">{label}</span>
+    <button
+      onClick={() => onChange(!checked)}
+      className={`relative w-9 h-5 rounded-full transition-colors ${checked ? 'bg-primary-500' : 'bg-surface-700'}`}
+    >
+      <span
+        className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform"
+        style={{ transform: checked ? 'translateX(16px)' : 'translateX(0)' }}
+      />
+    </button>
+  </div>
+);
+
 /* ─────────────────────────────────────────────────────────
-   TEXT TAB
+   TEXT TAB — Kalakar-style controls
 ───────────────────────────────────────────────────────── */
 const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
   const st = subtitle.style || {};
   return (
-    <div className="space-y-4 px-4 py-3">
-      {/* Text content */}
+    <div className="space-y-3.5 px-4 py-3">
+      {/* Caption Text */}
       <Field label="Caption Text">
         <textarea
           value={subtitle.text}
           onChange={(e) => onUpdateSubtitle(subtitle.id, { text: e.target.value })}
-          rows={3}
+          rows={2}
           className={`${inputCls} resize-none`}
         />
       </Field>
@@ -41,9 +99,7 @@ const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Start (s)">
           <input
-            type="number"
-            step="0.1"
-            min="0"
+            type="number" step="0.1" min="0"
             value={subtitle.start}
             onChange={(e) => onUpdateSubtitle(subtitle.id, { start: Number(e.target.value) })}
             className={inputCls}
@@ -51,9 +107,7 @@ const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
         </Field>
         <Field label="End (s)">
           <input
-            type="number"
-            step="0.1"
-            min="0"
+            type="number" step="0.1" min="0"
             value={subtitle.end}
             onChange={(e) => onUpdateSubtitle(subtitle.id, { end: Number(e.target.value) })}
             className={inputCls}
@@ -63,87 +117,202 @@ const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
 
       <div className="h-px bg-surface-700" />
 
-      {/* Font family */}
-      <Field label="Font Family">
-        <select
-          value={st.fontFamily || 'Poppins'}
-          onChange={(e) => onUpdateStyle(subtitle.id, { fontFamily: e.target.value })}
-          className={inputCls}
-        >
-          {FONTS.map((f) => (
-            <option key={f} value={f}>{f}</option>
-          ))}
-        </select>
-      </Field>
-
-      {/* Font size */}
-      <Field label={`Font Size — ${st.fontSize || 48}px`}>
-        <input
-          type="range"
-          min="16"
-          max="120"
-          value={st.fontSize || 48}
-          onChange={(e) => onUpdateStyle(subtitle.id, { fontSize: Number(e.target.value) })}
-          className="w-full accent-primary-500"
-        />
-      </Field>
-
-      {/* Colors */}
+      {/* ── Font & Weight row ── */}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Text Color">
-          <input
-            type="color"
-            value={st.color || '#ffffff'}
-            onChange={(e) => onUpdateStyle(subtitle.id, { color: e.target.value })}
-            className="h-9 w-full rounded-lg bg-surface-900 border border-surface-700 p-1 cursor-pointer"
-          />
+        <Field label="Fonts">
+          <select
+            value={st.fontFamily || 'Poppins'}
+            onChange={(e) => onUpdateStyle(subtitle.id, { fontFamily: e.target.value })}
+            className={inputCls}
+          >
+            {FONTS.map((f) => (
+              <option key={f} value={f}>{f}</option>
+            ))}
+          </select>
         </Field>
-        <Field label="Stroke Color">
-          <input
-            type="color"
-            value={st.stroke || '#000000'}
-            onChange={(e) => onUpdateStyle(subtitle.id, { stroke: e.target.value })}
-            className="h-9 w-full rounded-lg bg-surface-900 border border-surface-700 p-1 cursor-pointer"
-          />
+        <Field label="Font Face">
+          <select
+            value={st.fontWeight || '700'}
+            onChange={(e) => onUpdateStyle(subtitle.id, { fontWeight: e.target.value })}
+            className={inputCls}
+          >
+            {FONT_WEIGHTS.map((fw) => (
+              <option key={fw.value} value={fw.value}>{fw.label}</option>
+            ))}
+          </select>
         </Field>
       </div>
 
-      {/* Position */}
-      <Field label="Position">
-        <select
-          value={st.position || 'bottom'}
-          onChange={(e) => onUpdateStyle(subtitle.id, { position: e.target.value })}
-          className={inputCls}
-        >
-          <option value="top">Top</option>
-          <option value="middle">Middle</option>
-          <option value="bottom">Bottom</option>
-          <option value="custom">Custom</option>
-        </select>
-      </Field>
+      {/* Font Size */}
+      <SliderWithInput
+        label="Font Size"
+        value={st.fontSize || 48}
+        onChange={(v) => onUpdateStyle(subtitle.id, { fontSize: v })}
+        min={16} max={120} step={1}
+        resetValue={48}
+      />
 
-      {st.position === 'custom' && (
-        <div className="space-y-3">
-          <Field label={`Horizontal — ${Math.round((st.xPct ?? 0.5) * 100)}%`}>
+      {/* Position — X / Y */}
+      <div>
+        <span className="text-xs text-surface-400 block mb-1.5">Position</span>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-surface-500 font-medium w-3">X</span>
             <input
-              type="range" min="0" max="100"
+              type="number" min="0" max="100"
               value={Math.round((st.xPct ?? 0.5) * 100)}
-              onChange={(e) => onUpdateStyle(subtitle.id, { xPct: Number(e.target.value) / 100 })}
-              className="w-full accent-primary-500"
+              onChange={(e) => onUpdateStyle(subtitle.id, { xPct: Number(e.target.value) / 100, position: 'custom' })}
+              className="flex-1 rounded-md bg-surface-900 border border-surface-700 px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-primary-500"
             />
-          </Field>
-          <Field label={`Vertical — ${Math.round((st.yPct ?? 0.9) * 100)}%`}>
+            <span className="text-[10px] text-surface-500">%</span>
+            <button
+              onClick={() => onUpdateStyle(subtitle.id, { xPct: 0.5, position: 'custom' })}
+              className="text-surface-500 hover:text-surface-300 text-xs"
+              title="Reset"
+            >⟳</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-surface-500 font-medium w-3">Y</span>
             <input
-              type="range" min="0" max="100"
+              type="number" min="0" max="100"
               value={Math.round((st.yPct ?? 0.9) * 100)}
-              onChange={(e) => onUpdateStyle(subtitle.id, { yPct: Number(e.target.value) / 100 })}
-              className="w-full accent-primary-500"
+              onChange={(e) => onUpdateStyle(subtitle.id, { yPct: Number(e.target.value) / 100, position: 'custom' })}
+              className="flex-1 rounded-md bg-surface-900 border border-surface-700 px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-primary-500"
             />
-          </Field>
+            <span className="text-[10px] text-surface-500">%</span>
+            <button
+              onClick={() => onUpdateStyle(subtitle.id, { yPct: 0.9, position: 'custom' })}
+              className="text-surface-500 hover:text-surface-300 text-xs"
+              title="Reset"
+            >⟳</button>
+          </div>
         </div>
-      )}
+      </div>
 
-      <p className="text-[10px] text-surface-600 leading-relaxed pt-1">
+      {/* Color */}
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-surface-400 shrink-0">Color</span>
+        <input
+          type="color"
+          value={st.color || '#ffffff'}
+          onChange={(e) => onUpdateStyle(subtitle.id, { color: e.target.value })}
+          className="h-7 w-7 rounded-md bg-surface-900 border border-surface-700 p-0.5 cursor-pointer shrink-0"
+        />
+        <span className="text-xs text-surface-500">#</span>
+        <input
+          type="text"
+          value={(st.color || '#ffffff').replace('#', '')}
+          onChange={(e) => {
+            const hex = e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+            if (hex.length === 6) onUpdateStyle(subtitle.id, { color: `#${hex}` });
+          }}
+          className="flex-1 rounded-md bg-surface-900 border border-surface-700 px-2 py-1 text-xs text-white focus:outline-none focus:border-primary-500"
+          maxLength={6}
+        />
+      </div>
+
+      <div className="h-px bg-surface-700" />
+
+      {/* Letter Spacing */}
+      <SliderWithInput
+        label="Letter Spacing"
+        value={st.letterSpacing ?? 0}
+        onChange={(v) => onUpdateStyle(subtitle.id, { letterSpacing: v })}
+        min={-5} max={10} step={0.5}
+        resetValue={0}
+      />
+
+      {/* Line Spacing */}
+      <SliderWithInput
+        label="Line Spacing"
+        value={st.lineSpacing ?? 1.35}
+        onChange={(v) => onUpdateStyle(subtitle.id, { lineSpacing: v })}
+        min={0.8} max={3.0} step={0.05}
+        resetValue={1.35}
+      />
+
+      <div className="h-px bg-surface-700" />
+
+      {/* Styles toggle row */}
+      <div>
+        <span className="text-xs text-surface-400 block mb-1.5">Styles</span>
+        <div className="flex gap-1.5">
+          {[
+            { icon: 'B', title: 'Bold', isActive: st.fontWeight === '700' || st.fontWeight === '800',
+              onClick: () => onUpdateStyle(subtitle.id, { fontWeight: (st.fontWeight === '700' || st.fontWeight === '800') ? '400' : '700' }) },
+            { icon: 'I', title: 'Italic', isActive: st.fontStyle === 'italic', style: { fontStyle: 'italic' },
+              onClick: () => onUpdateStyle(subtitle.id, { fontStyle: st.fontStyle === 'italic' ? 'normal' : 'italic' }) },
+            { icon: 'U', title: 'Underline', isActive: st.textDecoration === 'underline', style: { textDecoration: 'underline' },
+              onClick: () => onUpdateStyle(subtitle.id, { textDecoration: st.textDecoration === 'underline' ? 'none' : 'underline' }) },
+            { icon: 'TT', title: 'Uppercase', isActive: st.textTransform === 'uppercase',
+              onClick: () => onUpdateStyle(subtitle.id, { textTransform: st.textTransform === 'uppercase' ? 'none' : 'uppercase' }) },
+          ].map(({ icon, title, isActive, style, onClick }) => (
+            <button
+              key={title}
+              onClick={onClick}
+              title={title}
+              className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                isActive
+                  ? 'bg-primary-600/20 border-primary-500 text-primary-300'
+                  : 'bg-surface-800 border-surface-700 text-surface-400 hover:text-white hover:border-surface-500'
+              }`}
+              style={style}
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Text Alignment */}
+      <div>
+        <span className="text-xs text-surface-400 block mb-1.5">Text Alignment</span>
+        <div className="flex gap-1.5">
+          {[
+            { icon: '☰', value: 'left',   title: 'Left' },
+            { icon: '☰', value: 'center', title: 'Center' },
+            { icon: '☰', value: 'right',  title: 'Right' },
+          ].map(({ value, title }) => {
+            const isActive = (st.textAlign || 'center') === value;
+            return (
+              <button
+                key={value}
+                onClick={() => onUpdateStyle(subtitle.id, { textAlign: value })}
+                title={title}
+                className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-all flex items-center justify-center gap-1 ${
+                  isActive
+                    ? 'bg-primary-600/20 border-primary-500 text-primary-300'
+                    : 'bg-surface-800 border-surface-700 text-surface-400 hover:text-white hover:border-surface-500'
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  {value === 'left' && (<><line x1="2" y1="3" x2="14" y2="3"/><line x1="2" y1="7" x2="10" y2="7"/><line x1="2" y1="11" x2="12" y2="11"/></>)}
+                  {value === 'center' && (<><line x1="2" y1="3" x2="14" y2="3"/><line x1="4" y1="7" x2="12" y2="7"/><line x1="3" y1="11" x2="13" y2="11"/></>)}
+                  {value === 'right' && (<><line x1="2" y1="3" x2="14" y2="3"/><line x1="6" y1="7" x2="14" y2="7"/><line x1="4" y1="11" x2="14" y2="11"/></>)}
+                </svg>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="h-px bg-surface-700" />
+
+      {/* Toggles */}
+      <div className="space-y-3">
+        <Toggle
+          label="Drop Shadow"
+          checked={st.dropShadow !== false && st.dropShadow !== undefined ? st.dropShadow : true}
+          onChange={(v) => onUpdateStyle(subtitle.id, { dropShadow: v })}
+        />
+        <Toggle
+          label="Text Stroke"
+          checked={st.textStroke !== false && st.textStroke !== undefined ? st.textStroke : true}
+          onChange={(v) => onUpdateStyle(subtitle.id, { textStroke: v })}
+        />
+      </div>
+
+      <p className="text-[10px] text-surface-600 leading-relaxed pt-0.5">
         Drag captions in the preview to reposition.
       </p>
     </div>

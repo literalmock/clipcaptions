@@ -187,9 +187,25 @@ function applyStyleOverrides(template, st) {
       result.inactiveWord.color = st.color;
     }
   }
-  if (st.stroke) {
+  if (st.stroke && typeof st.stroke === 'string') {
     if (!result.text.stroke) result.text.stroke = { widthRatio: 0.003 };
     result.text.stroke.color = st.stroke;
+  }
+  // ── New style controls ─────────────────────────────────────────────────────
+  if (st.fontWeight)                    result.text.fontWeight = st.fontWeight;
+  if (st.fontStyle)                     result.text.fontStyle = st.fontStyle;
+  if (st.letterSpacing !== undefined)   result.text.letterSpacing = Number(st.letterSpacing);
+  if (st.lineSpacing !== undefined)     result.text.lineHeight = Number(st.lineSpacing);
+  if (st.textTransform)                 result.text.textTransform = st.textTransform;
+  if (st.textDecoration)                result.text.textDecoration = st.textDecoration;
+  if (st.textAlign)                     result.text.textAlign = st.textAlign;
+  if (st.dropShadow === false)          result.text.shadow = null;
+  if (st.dropShadow === true && !result.text.shadow) {
+    result.text.shadow = { color: 'rgba(0,0,0,0.85)', blur: 8, offsetX: 0, offsetY: 3 };
+  }
+  if (st.textStroke === false)          result.text.stroke = null;
+  if (st.textStroke === true && !result.text.stroke) {
+    result.text.stroke = { color: '#000000', widthRatio: 0.003 };
   }
   return result;
 }
@@ -298,6 +314,37 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
         }
       }
       if (current.length > 0) lines.push(current);
+    }
+  }
+
+  // ── Post-wrap auto-shrink: shrink font if any line still exceeds maxW ────────
+  // Catches long words or high letter-spacing that bypass word-wrap.
+  if (!t.forceSingleLine && lines.length > 0) {
+    const longestW = Math.max(...lines.map((l) =>
+      l.reduce((a, w, i) => a + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
+    ));
+    if (longestW > maxW) {
+      const minFS = Math.round(H * (t.minFontSizeRatio ?? 0.018));
+      fontSize = Math.max(minFS, Math.floor(fontSize * (maxW / longestW)));
+      ctx.font = fontSpec(measureWeight);
+      const remeasured = wordObjs.map((w, i) => ({
+        text: w.word, width: ctx.measureText(w.word).width, idx: i,
+      }));
+      ctx.font = fontSpec();
+      lines = [];
+      const wpl2 = t.wordsPerLine || 0;
+      if (wpl2 > 0) {
+        for (let i = 0; i < remeasured.length; i += wpl2) lines.push(remeasured.slice(i, i + wpl2));
+      } else {
+        let current2 = [], currentW2 = 0;
+        for (const word of remeasured) {
+          const addW = word.width + (current2.length > 0 ? wordSpacing : 0);
+          if (currentW2 + addW > maxW && current2.length > 0) {
+            lines.push(current2); current2 = [word]; currentW2 = word.width;
+          } else { current2.push(word); currentW2 += addW; }
+        }
+        if (current2.length > 0) lines.push(current2);
+      }
     }
   }
 

@@ -256,11 +256,32 @@ export const applyStyleOverrides = (template, st) => {
     result.container.padding.right = st.paddingHorizontal;
   }
 
-  if (st.stroke) {
+  if (st.stroke && typeof st.stroke === 'string') {
     if (!result.text.stroke) {
       result.text.stroke = { widthRatio: 0.003 };
     }
     result.text.stroke.color = st.stroke;
+  }
+
+  // ── New style controls ─────────────────────────────────────────────────────
+  if (st.fontWeight)                    result.text.fontWeight = st.fontWeight;
+  if (st.fontStyle)                     result.text.fontStyle = st.fontStyle;
+  if (st.letterSpacing !== undefined)   result.text.letterSpacing = Number(st.letterSpacing);
+  if (st.lineSpacing !== undefined)     result.text.lineHeight = Number(st.lineSpacing);
+  if (st.textTransform)                 result.text.textTransform = st.textTransform;
+  if (st.textDecoration)                result.text.textDecoration = st.textDecoration;
+  if (st.textAlign)                     result.text.textAlign = st.textAlign;
+
+  // Drop shadow toggle
+  if (st.dropShadow === false) result.text.shadow = null;
+  if (st.dropShadow === true && !result.text.shadow) {
+    result.text.shadow = { color: 'rgba(0,0,0,0.85)', blur: 8, offsetX: 0, offsetY: 3 };
+  }
+
+  // Text stroke toggle
+  if (st.textStroke === false) result.text.stroke = null;
+  if (st.textStroke === true && !result.text.stroke) {
+    result.text.stroke = { color: '#000000', widthRatio: 0.003 };
   }
 
   return result;

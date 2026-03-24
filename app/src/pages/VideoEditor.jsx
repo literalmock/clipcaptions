@@ -124,6 +124,16 @@ const VideoEditor = () => {
     [subtitles, selectedId]
   );
 
+  /* Auto-select the playing subtitle so the canvas and properties panel stay in sync.
+     When the user is actively typing in the properties panel we don’t want to hijack
+     their selection, but for timeline-driven navigation this ensures the canvas always
+     renders the right subtitle with up-to-date styles. */
+  useEffect(() => {
+    if (activeSubtitle && activeSubtitle.id !== selectedId) {
+      setSelectedId(activeSubtitle.id);
+    }
+  }, [activeSubtitle?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* Active word index (for caption list highlighting) */
   const activeWordIndex = useActiveWordIndex(activeSubtitle, videoRef);
 
@@ -332,14 +342,15 @@ const VideoEditor = () => {
   }, []);
 
   const updateSubtitleStyle = useCallback((uid, patch) => {
+    // ALL style changes (including position) are GLOBAL — apply to every subtitle.
     setSubtitles((prev) =>
       prev.map((s) => {
-        const merged = { ...s.style, ...patch };
+        const styleMerge = { ...s.style, ...patch };
         if (patch.position && patch.position !== 'custom') {
-          merged.yPct = positionToYPct(patch.position);
-          merged.xPct = 0.5;
+          styleMerge.yPct = positionToYPct(patch.position);
+          styleMerge.xPct = 0.5;
         }
-        return normalizeSubtitle({ ...s, style: merged });
+        return normalizeSubtitle({ ...s, style: styleMerge });
       })
     );
   }, []);
@@ -696,7 +707,7 @@ const VideoEditor = () => {
               <VideoCanvas
                 videoSrc={videoSrc}
                 videoRef={videoRef}
-                activeSubtitle={activeSubtitle}
+                activeSubtitle={selectedSubtitle ?? activeSubtitle}
                 onLoadedMetadata={handleLoadedMetadata}
                 onPause={() => setIsPlaying(false)}
                 onPlay={() => setIsPlaying(true)}
