@@ -35,7 +35,7 @@ const ensureR2Configured = () => {
   }
 };
 
-export const uploadVideoAssetToR2 = async ({ filePath, originalName, prefix = 'previews', mimeType = 'video/mp4' }) => {
+export const uploadVideoAssetToR2 = async ({ filePath, originalName, prefix = 'previews', mimeType = 'video/mp4', contentDisposition }) => {
   ensureR2Configured();
 
   const ext = path.extname(originalName || filePath || '') || '.mp4';
@@ -53,6 +53,7 @@ export const uploadVideoAssetToR2 = async ({ filePath, originalName, prefix = 'p
       Key: key,
       Body: fs.createReadStream(filePath),
       ContentType: mimeType,
+      ...(contentDisposition && { ContentDisposition: contentDisposition }),
     },
     partSize: 5 * 1024 * 1024, // 5 MB per chunk
     queueSize: 4, // 4 concurrent uploads

@@ -9,6 +9,11 @@ import path from 'path';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/auth.js';
 import videoRoutes from './routes/video.js';
+import inviteRoutes from './routes/invite.js';
+import waitlistRoutes from './routes/waitlist.js';
+import feedbackRoutes from './routes/feedback.js';
+import adminRoutes from './routes/admin.js';
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -70,6 +75,13 @@ const apiLimiter = rateLimit({
 app.get('/health', (_req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
 app.use('/auth', authLimiter, authRoutes);
 app.use('/video', apiLimiter, videoRoutes);
+
+// Beta Invite System Routes
+app.use('/api/invite', apiLimiter, inviteRoutes);
+app.use('/api/waitlist', apiLimiter, waitlistRoutes);
+app.use('/api/feedback', apiLimiter, feedbackRoutes);
+app.use('/api/admin', adminRoutes); // no rate limit for admin endpoints
+
 
 // ── Global Error Handler ───────────────────────────────
 app.use((err, _req, res, _next) => {

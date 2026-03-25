@@ -12,6 +12,7 @@ export const uploadProcessed = async (filePath) => {
     filePath,
     prefix: 'processed',
     mimeType: 'video/mp4',
+    contentDisposition: 'attachment; filename="QuickSubs-Export.mp4"',
   });
 
   console.log('✅ Upload complete (R2):', result.url);

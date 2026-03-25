@@ -1,9 +1,29 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
 
 const Layout = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [credits, setCredits] = useState(null);
+
+  useEffect(() => {
+    if (!user?.email) return;
+
+    const fetchCredits = async () => {
+      try {
+        const { data } = await api.get(`/api/invite/usage?email=${encodeURIComponent(user.email)}`);
+        setCredits({ usage: data.usage, limits: data.limits });
+      } catch (err) {
+        console.error('Failed to fetch credits:', err);
+      }
+    };
+
+    fetchCredits();
+    const interval = setInterval(fetchCredits, 10000);
+    return () => clearInterval(interval);
+  }, [user?.email]);
 
   const handleLogout = async () => {
     await logout();
@@ -29,7 +49,7 @@ const Layout = () => {
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto w-full">
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -48,20 +68,58 @@ const Layout = () => {
           ))}
         </nav>
 
+        {/* Credits Panel */}
+        {credits && (
+          <div className="mx-4 mb-4 p-4 rounded-xl bg-surface-800 border border-surface-700 shrink-0">
+            <p className="text-xs text-surface-400 font-medium uppercase tracking-wider mb-3">Daily Limits</p>
+            <div className="space-y-4">
+              <div>
+                <div className="flex justify-between text-xs mb-1.5 shadow-sm">
+                  <span className="text-surface-300">Uploads</span>
+                  <span className="text-white font-medium">
+                    {credits.limits.maxVideosPerDay - credits.usage.videosToday} left
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-surface-700 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary-500 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, (credits.usage.videosToday / credits.limits.maxVideosPerDay) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              
+              <div>
+                <div className="flex justify-between text-xs mb-1.5">
+                  <span className="text-surface-300">Exports</span>
+                  <span className="text-white font-medium">
+                    {credits.limits.maxExportsPerDay - credits.usage.exportsToday} left
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-surface-700 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary-400 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, (credits.usage.exportsToday / credits.limits.maxExportsPerDay) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* User — always visible at bottom */}
         <div className="p-4 border-t border-surface-700 shrink-0">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-sm font-bold shrink-0">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-sm font-bold shadow-lg shadow-primary-500/20 shrink-0">
               {user?.name?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{user?.name}</p>
-              <p className="text-xs text-surface-500 truncate">{user?.email}</p>
+              <p className="text-sm font-medium truncate text-surface-100">{user?.name}</p>
+              <p className="text-xs text-surface-400 truncate">{user?.email}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full text-sm text-surface-400 hover:text-accent transition-colors py-2 rounded-lg hover:bg-surface-700/50"
+            className="w-full text-sm text-surface-400 hover:text-white transition-colors py-2 rounded-lg hover:bg-surface-700/50"
           >
             Sign Out
           </button>

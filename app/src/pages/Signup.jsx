@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
 
 const Signup = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
@@ -16,6 +18,10 @@ const Signup = () => {
     setError('');
     setLoading(true);
     try {
+      // 1. Validate invite code first and provision BetaUser access
+      await api.post('/api/invite/validate', { code: inviteCode, email });
+
+      // 2. If invite is valid, create the actual user account
       await signup(name, email, password);
       navigate('/dashboard');
     } catch (err) {
@@ -32,7 +38,7 @@ const Signup = () => {
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">
             QuickSubs
           </h1>
-          <p className="text-surface-500 text-sm mt-2">Create your account</p>
+          <p className="text-surface-500 text-sm mt-2">Create your beta account</p>
         </div>
 
         <div className="bg-surface-800/60 rounded-2xl border border-surface-700 p-8">
@@ -80,12 +86,24 @@ const Signup = () => {
               />
             </div>
 
+            <div>
+              <label className="block text-sm font-medium text-surface-300 mb-2">Beta Invite Code</label>
+              <input
+                type="text"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                required
+                className="w-full px-4 py-3 bg-surface-900 border border-surface-600 rounded-xl text-white text-sm placeholder-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all font-mono uppercase"
+                placeholder="QS-XXXXXX"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-medium rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-medium rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
             >
-              {loading ? 'Creating account…' : 'Create Account'}
+              {loading ? 'Validating & Creating...' : 'Create Account'}
             </button>
           </form>
 

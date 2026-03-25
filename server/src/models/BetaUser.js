@@ -1,0 +1,68 @@
+import mongoose from 'mongoose';
+
+const betaUserSchema = new mongoose.Schema(
+  {
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      index: true,
+    },
+    inviteCode: {
+      type: String,
+    },
+    tier: {
+      type: String,
+      default: 'beta',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    usage: {
+      videosToday: { type: Number, default: 0 },
+      exportsToday: { type: Number, default: 0 },
+      totalVideos: { type: Number, default: 0 },
+      totalExports: { type: Number, default: 0 },
+      lastUsageReset: { type: Date, default: Date.now },
+    },
+    limits: {
+      maxVideosPerDay: { type: Number, default: 5 },
+      maxExportsPerDay: { type: Number, default: 10 },
+      maxVideoDurationSec: { type: Number, default: 180 }, // 3 min
+      maxFileSizeMB: { type: Number, default: 250 },
+      maxStoredProjects: { type: Number, default: 20 },
+    },
+    lastActiveAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Resets daily counters if it's a new calendar day
+betaUserSchema.methods.resetDailyUsageIfNeeded = function () {
+  const now = new Date();
+  const lastReset = this.usage.lastUsageReset || new Date(0);
+
+  // Check if dates are different (ignoring time)
+  if (
+    now.getFullYear() !== lastReset.getFullYear() ||
+    now.getMonth() !== lastReset.getMonth() ||
+    now.getDate() !== lastReset.getDate()
+  ) {
+    this.usage.videosToday = 0;
+    this.usage.exportsToday = 0;
+    this.usage.lastUsageReset = now;
+    return true; // indicates a reset occurred
+  }
+  return false;
+};
+
+const BetaUser = mongoose.model('BetaUser', betaUserSchema);
+
+export default BetaUser;

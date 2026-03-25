@@ -61,6 +61,21 @@ const uploadChunk = (url, formData, chunk, start, end, total, uniqueId) =>
     xhr.send(data);
   });
 
+const getVideoDuration = (file) =>
+  new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      URL.revokeObjectURL(video.src);
+      resolve(video.duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(video.src);
+      reject(new Error('Invalid video file'));
+    };
+    video.src = URL.createObjectURL(file);
+  });
+
 const UploadZone = ({ onUploadComplete }) => {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -122,6 +137,16 @@ const UploadZone = ({ onUploadComplete }) => {
     if (file.size > MAX_FILE_SIZE) {
       setError('File too large. Maximum size is 250 MB.');
       return;
+    }
+
+    try {
+      const duration = await getVideoDuration(file);
+      if (duration > 300) { // 5 minutes = 300 seconds
+        setError('Video is too long. Maximum duration is 5 minutes.');
+        return;
+      }
+    } catch (err) {
+      console.warn('Could not read video duration before upload:', err);
     }
 
     setActiveUpload({
@@ -237,7 +262,7 @@ const UploadZone = ({ onUploadComplete }) => {
     }
   }, [onUploadComplete]);
 
-  const onDrop = useCallback((acceptedFiles, fileRejections) => {
+  const onDrop = useCallback(async (acceptedFiles, fileRejections) => {
     if (fileRejections && fileRejections.length > 0) {
       const error = fileRejections[0].errors[0];
       if (error.code === 'file-too-large') {
@@ -252,6 +277,17 @@ const UploadZone = ({ onUploadComplete }) => {
 
     const file = acceptedFiles[0];
     if (!file) return;
+
+    try {
+      const duration = await getVideoDuration(file);
+      if (duration > 300) { // 5 minutes = 300 seconds
+        window.alert('Video is too long. Maximum duration is 5 minutes.');
+        setError('Video is too long. Maximum duration is 5 minutes.');
+        return;
+      }
+    } catch (err) {
+      console.warn('Could not read video duration on drop:', err);
+    }
 
     setError(null);
     setPendingFile(file);
@@ -328,7 +364,7 @@ const UploadZone = ({ onUploadComplete }) => {
                 {isDragActive ? 'Drop your video here' : 'Drag & drop a video file'}
               </p>
               <p className="text-xs text-surface-500 mt-1">
-                or click to browse • MP4, MOV, AVI, MKV, WebM • up to 250 MB
+                or click to browse • MP4, MOV, AVI, MKV, WebM • up to 5 min / 250 MB
               </p>
             </div>
           </div>

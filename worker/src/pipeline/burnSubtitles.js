@@ -39,7 +39,15 @@ export const burnSubtitles = (videoPath, srtPath) => {
   return new Promise((resolve, reject) => {
     ffmpeg(videoPath)
       .videoFilters(filter)
-      .outputOptions(['-c:v libx264', '-c:a copy', '-preset ultrafast', '-crf 23', '-threads 0', '-movflags +faststart'])
+      .outputOptions([
+        '-c:v libx264',
+        '-c:a copy',
+        '-preset fast',
+        '-crf 16',
+        '-pix_fmt yuv420p',
+        '-threads 0',
+        '-movflags +faststart',
+      ])
       .output(outputPath)
       .on('end', () => {
         console.log('🎬 Subtitles burned:', outputPath);

@@ -6,6 +6,7 @@ import path from 'path';
 import axios from 'axios';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { uploadOriginalToR2 } from '../config/r2.js';
+import { incrementVideoUsage } from '../middleware/betaLimits.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
@@ -99,6 +100,7 @@ export const registerVideo = async (req, res, next) => {
       provider,
     });
 
+    await incrementVideoUsage(req.user.email);
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -153,6 +155,7 @@ export const uploadLocalVideo = async (req, res, next) => {
       console.warn(`⚠️ uploadLocalVideo: Failed to delete local temp file: ${err.message}`);
     }
 
+    await incrementVideoUsage(req.user.email);
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);

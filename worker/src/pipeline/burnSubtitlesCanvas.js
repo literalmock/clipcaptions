@@ -673,7 +673,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
           '-c:v libx264',
           '-c:a copy',
           '-preset fast',
-          '-crf 18',
+          '-crf 16',
           '-pix_fmt yuv420p',
           '-movflags +faststart',
         ])

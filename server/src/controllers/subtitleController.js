@@ -1,6 +1,7 @@
 import Video from '../models/Video.js';
 import { videoQueue, redisConnection } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
+import { incrementExportUsage } from '../middleware/betaLimits.js';
 
 // ── Helpers ───────────────────────────────────────────
 
@@ -99,6 +100,7 @@ export const renderVideo = async (req, res, next) => {
       captionsJson: video.captionsJson || null,
     });
 
+    await incrementExportUsage(req.user.email);
     res.json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
