@@ -1,4 +1,4 @@
-## QuickSubs Worker (`kalakar-ai/worker`)
+## QuickSubs Worker (`clipcaptions/worker`)
 
 BullMQ worker that performs all heavyweight tasks:
 

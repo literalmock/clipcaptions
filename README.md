@@ -1,4 +1,4 @@
-# QuickSubs (`kalakar-ai/`)
+# QuickSubs (`clipcaptions/`)
 
 QuickSubs is a video captioning + editor pipeline:
 
@@ -12,7 +12,7 @@ This README gives **future LLMs / new devs** immediate context: what runs where,
 ## Architecture (services)
 
 ```text
-kalakar-ai/
+clipcaptions/
   landing/   Astro marketing site (optional in dev)
   app/       React + Vite dashboard + subtitle editor
   server/    Express API (auth, video CRUD, queues jobs)

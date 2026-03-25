@@ -9,7 +9,7 @@
  * fontSizeRatio is relative to video display HEIGHT for resolution independence.
  *
  * highlightMode:
- *   'progressive' — spoken + active = dark bold, unspoken = faded gray (Ali Abdaal / Kalakar)
+ *   'progressive' — spoken + active = dark bold, unspoken = faded gray (Ali Abdaal style)
  *   'activeOnly'  — only the currently active word changes color (Classic, Viral, etc.)
  */
 
@@ -149,7 +149,7 @@ export const TEMPLATE_DESCRIPTORS = {
     autoShrinkFont: true,
     minFontSizeRatio: 0.025,
 
-    // ── Progressive highlighting (Kalakar / Ali Abdaal style) ──────────────
+    // ── Progressive highlighting (Ali Abdaal style) ──────────────
     // Spoken + active = dark bold. Unspoken = faded gray.
     // NO colored highlight — purely dark-vs-faded distinction.
     highlightMode: 'progressive',

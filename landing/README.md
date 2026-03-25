@@ -1,4 +1,4 @@
-## QuickSubs Landing (`kalakar-ai/landing`)
+## QuickSubs Landing (`clipcaptions/landing`)
 
 Astro marketing site for QuickSubs.
 

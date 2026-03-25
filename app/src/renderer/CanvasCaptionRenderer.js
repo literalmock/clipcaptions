@@ -9,7 +9,7 @@
  * One renderer → identical output in preview and exported video.
  *
  * ── Highlight modes ───────────────────────────────────────────────────────────
- * 'progressive' (Ali Abdaal / Kalakar):
+ * 'progressive' (Ali Abdaal style):
  *   - spoken words (index ≤ active)  → dark bold black, opacity 1.0
  *   - unspoken words (index > active) → gray, lower opacity
  *   - Smooth crossfade when word transitions from unspoken → spoken

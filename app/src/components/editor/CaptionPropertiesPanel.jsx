@@ -79,7 +79,7 @@ const Toggle = ({ label, checked, onChange }) => (
 );
 
 /* ─────────────────────────────────────────────────────────
-   TEXT TAB — Kalakar-style controls
+   TEXT TAB — Premium text controls
 ───────────────────────────────────────────────────────── */
 const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
   const st = subtitle.style || {};

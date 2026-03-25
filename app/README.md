@@ -1,4 +1,4 @@
-## QuickSubs Dashboard (`kalakar-ai/app`)
+## QuickSubs Dashboard (`clipcaptions/app`)
 
 React + Vite dashboard that provides:
 

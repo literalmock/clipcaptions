@@ -1,4 +1,4 @@
-## QuickSubs API (`kalakar-ai/server`)
+## QuickSubs API (`clipcaptions/server`)
 
 Express API for:
 

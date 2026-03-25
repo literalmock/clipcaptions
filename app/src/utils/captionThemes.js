@@ -42,7 +42,7 @@ export const CAPTION_THEMES = {
   },
 
   /**
-   * Ali Abdaal style — as seen in his YouTube videos and kalakar.io:
+   * Ali Abdaal style — as seen in their YouTube videos:
    *
    * • White rounded-rectangle background box
    * • Dark/black bold text for words that have been spoken (past + current)
