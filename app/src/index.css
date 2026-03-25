@@ -34,50 +34,107 @@
 
 /* ─── CSS Custom Properties (editor design system) ───────────────────────── */
 :root {
-  /* Backgrounds */
-  --bg-primary:   #111318;
+  /* Kalakar Premium Dashboard Colors */
+  --bg-primary: #0f0f17;
+  --bg-sidebar: #151521;
+  --bg-card: #1a1a2e;
+  --bg-card-hover: #222240;
+  --bg-input: #12121e;
+  
+  --border-subtle: #2a2a45;
+  --border-hover: #3a3a5c;
+  
+  --text-primary: #e8e8ef;
+  --text-secondary: #8888a8;
+  --text-tertiary: #555570;
+  
+  --accent-primary: #6c5ce7;
+  --accent-hover: #7c6ef7;
+  --accent-glow: rgba(108, 92, 231, 0.15);
+  --accent-gradient: linear-gradient(135deg, #6c5ce7, #a855f7);
+  
+  --success: #00cec9;
+  --warning: #fdcb6e;
+  --error: #ff6b6b;
+  
+  /* Legacy editor fallbacks (reused in other places) */
   --bg-secondary: #171b23;
-  --bg-tertiary:  #1e2330;
-  --bg-elevated:  #252c3d;
-  --bg-surface:   #2d3650;
-
-  /* Text */
-  --text-primary:   #eaecf0;
-  --text-secondary: #9ba3b4;
-  --text-muted:     #5c6478;
-  --text-inverse:   #0f1117;
-
-  /* Accent — green */
-  --accent:        #4ade80;
-  --accent-hover:  #22c55e;
-  --accent-dim:    rgba(74, 222, 128, 0.12);
-  --accent-border: rgba(74, 222, 128, 0.35);
-
-  /* Borders */
-  --border:       rgba(255, 255, 255, 0.07);
+  --bg-tertiary: #1e2330;
+  --bg-elevated: #252c3d;
+  --bg-surface: #2d3650;
+  --text-muted: #5c6478;
+  --text-inverse: #0f1117;
+  --accent: #6c5ce7;
+  --accent-dim: rgba(108, 92, 231, 0.12);
+  --accent-border: rgba(108, 92, 231, 0.35);
+  --border: #2a2a45;
   --border-light: rgba(255, 255, 255, 0.04);
 
   /* Panel sizes */
-  --icon-bar-w:   52px;
-  --caption-w:    260px;
-  --props-w:      292px;
-  --timeline-h:   180px;   /* Timeline is only under captions now! */
-  --header-h:     48px;
+  --icon-bar-w: 52px;
+  --caption-w: 260px;
+  --props-w: 292px;
+  --timeline-h: 180px;
+  --header-h: 48px;
 
   /* Shadows */
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
   --shadow-md: 0 4px 14px rgba(0,0,0,0.5);
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.2);
+  --shadow-card-hover: 0 8px 32px rgba(0, 0, 0, 0.35);
 
   /* Radii */
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-lg: 12px;
-  --r-xl: 16px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
   --r-full: 9999px;
 
   /* Motion */
-  --ease-fast:   0.1s ease;
-  --ease-normal: 0.18s ease;
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.2s ease;
+  --ease-fast: 0.15s ease;
+  --ease-normal: 0.2s ease;
+}
+
+.light {
+  --bg-primary: #f4f6f8;
+  --bg-sidebar: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f9fafb;
+  --bg-input: #f0f2f5;
+  
+  --border-subtle: #e5e7eb;
+  --border-hover: #d1d5db;
+  
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  
+  /* Retain the vibrant purple but tweak contrast slightly */
+  --accent-primary: #5a4bcf;
+  --accent-hover: #4e41b3;
+  --accent-glow: rgba(90, 75, 207, 0.08);
+  --accent-gradient: linear-gradient(135deg, #5a4bcf, #9333ea);
+  
+  --success: #0d9488;
+  --warning: #d97706;
+  --error: #dc2626;
+
+  /* Legacy overrides for older views */
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f9fafb;
+  --bg-elevated: #ffffff;
+  --bg-surface: #f3f4f6;
+  --text-muted: #6b7280;
+  --text-inverse: #f3f4f6;
+  --border: #e5e7eb;
+  --border-light: rgba(0, 0, 0, 0.05);
+  
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md: 0 4px 6px rgba(0,0,0,0.05);
+  --shadow-card: 0 4px 15px rgba(0, 0, 0, 0.03);
+  --shadow-card-hover: 0 10px 25px rgba(0, 0, 0, 0.06);
 }
 
 /* ─── Base ───────────────────────────────────────────────────────────────── */

@@ -317,134 +317,184 @@ const UploadZone = ({ onUploadComplete }) => {
     <>
       <div
         {...getRootProps()}
-        className={`relative border-2 border-dashed rounded-2xl p-12 text-center cursor-pointer transition-all duration-300 ${
+        className={`relative border-2 border-dashed rounded-[16px] p-10 text-center cursor-pointer transition-[var(--transition-normal)] flex flex-col items-center justify-center overflow-hidden w-full ${
           isDragActive
-            ? 'border-primary-400 bg-primary-600/10 scale-[1.02]'
+            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] scale-[1.01] shadow-[0_0_30px_var(--accent-glow)]'
             : uploading
-              ? 'border-surface-600 bg-surface-800/50 cursor-wait'
-              : 'border-surface-600 hover:border-primary-500 hover:bg-surface-800/30'
+              ? 'border-[var(--border-subtle)] bg-[var(--bg-card)] cursor-wait'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-card-hover)] hover:shadow-[0_0_20px_var(--accent-glow)]'
         }`}
+        style={{ minHeight: '220px' }}
       >
         <input {...getInputProps()} />
 
+        {/* Subtle radial gradient background effect for premium feel */}
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(108, 92, 231, 0.04) 0%, transparent 70%)' }} />
+
         {uploading ? (
-          <div className="space-y-5">
-            <div className="w-16 h-16 mx-auto rounded-full bg-primary-600/20 flex items-center justify-center">
-              <div className="w-10 h-10 border-4 border-primary-500 border-t-transparent rounded-full animate-spin" />
+          <div className="space-y-6 relative z-10 w-full max-w-sm mx-auto">
+            <div className="w-14 h-14 mx-auto rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-[var(--shadow-md)]">
+              <div className="w-8 h-8 border-[3px] border-[var(--accent-primary)] border-t-transparent rounded-full animate-spin" />
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">
-                {phase === 'registering' ? 'Upload complete. Starting transcription...' : 'Uploading your video...'}
+            <div className="space-y-1.5">
+              <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                {phase === 'registering' ? 'Finalizing your video...' : 'Uploading video...'}
               </p>
               {activeUpload && (
-                <div className="space-y-1">
-                  <p className="text-sm text-surface-300 break-all">{activeUpload.name}</p>
-                  <p className="text-xs text-surface-500">
-                    {formatFileSize(activeUpload.size)} • {getLanguageLabel(activeUpload.language)}
-                  </p>
-                </div>
+                <p className="text-[13px] text-[var(--text-secondary)] font-mono truncate px-4">
+                  {activeUpload.name} • {formatFileSize(activeUpload.size)}
+                </p>
               )}
-              <p className="text-xs text-surface-500">{progress}% complete</p>
             </div>
-            <div className="w-64 mx-auto bg-surface-700 rounded-full h-2 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-primary-500 to-primary-400 rounded-full transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
+            
+            <div className="w-full relative">
+              <div className="w-full bg-[var(--bg-input)] rounded-full h-[6px] overflow-hidden shadow-inner">
+                <div
+                  className="h-full rounded-full transition-all duration-300 ease-out shadow-[0_0_10px_var(--accent-glow)]"
+                  style={{ width: `${progress}%`, background: 'var(--accent-gradient)' }}
+                />
+              </div>
+              <p className="text-[11px] font-bold text-[var(--accent-primary)] absolute -bottom-5 right-0 tracking-wider">
+                {progress}%
+              </p>
             </div>
-            <p className="text-xs text-surface-500">
-              Keep this page open while we finish the upload and queue transcription.
-            </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-full bg-surface-800 flex items-center justify-center text-3xl">
-              {isDragActive ? '📥' : '🎥'}
+          <div className="space-y-4 relative z-10">
+            <div className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center transition-colors ${isDragActive ? 'bg-[var(--accent-primary)] text-white shadow-lg shadow-[var(--accent-glow)]' : 'bg-[var(--bg-input)] text-[var(--text-tertiary)] border border-[var(--border-subtle)]'}`}>
+              {isDragActive ? (
+                <svg className="w-6 h-6 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              ) : (
+                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+              )}
             </div>
+            
             <div>
-              <p className="text-sm font-medium">
-                {isDragActive ? 'Drop your video here' : 'Drag & drop a video file'}
+              <p className="text-[15px] font-semibold text-[var(--text-primary)] mb-1">
+                {isDragActive ? 'Drop to start uploading' : 'Drop your video here or click to upload'}
               </p>
-              <p className="text-xs text-surface-500 mt-1">
-                or click to browse • MP4, MOV, AVI, MKV, WebM • up to 5 min / 250 MB
-              </p>
+              <div className="flex items-center justify-center gap-2 text-[12px] font-medium text-[var(--text-tertiary)] tracking-wide">
+                <span>Max: 5:00 minutes, 250MB</span>
+                <span className="w-1 h-1 bg-[var(--border-subtle)] rounded-full"></span>
+                <span>Supports: MP4, MOV, MKV, WebM</span>
+              </div>
             </div>
           </div>
         )}
 
         {error && (
-          <p className="mt-4 text-sm text-red-400">{error}</p>
+          <div className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--error)]/10 text-[var(--error)] text-[13px] font-medium border border-[var(--error)]/20 shadow-sm relative z-10">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            {error}
+          </div>
         )}
       </div>
 
       {showLanguagePopup && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-surface-600 bg-surface-900 shadow-2xl">
-            <div className="px-6 py-5 border-b border-surface-700">
-              <h3 className="text-lg font-semibold text-surface-100">Choose Settings</h3>
-              <p className="text-sm text-surface-400 mt-1">
-                We will generate captions for
-                <span className="text-surface-200 font-medium"> {pendingFile?.name}</span>
-                {' '}using AI.
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0f0f17]/80 backdrop-blur-[8px] p-4">
+          <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-[0_20px_50px_rgba(0,0,0,0.5)] overflow-hidden transform transition-all">
+            
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]/50">
+              <h3 className="text-xl font-bold text-[var(--text-primary)]">Ready to transcribe</h3>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-1.5 flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+                </svg>
+                <span className="font-mono text-[var(--text-primary)] bg-[var(--bg-input)] px-2 py-0.5 rounded border border-[var(--border-light)]">{pendingFile?.name}</span>
               </p>
             </div>
 
-            <div className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {LANGUAGE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => setLanguage(opt.value)}
-                    className={`rounded-xl border px-4 py-4 text-left transition-all duration-200 ${
-                      language === opt.value
-                        ? 'border-primary-500 bg-primary-600/20 text-primary-300'
-                        : 'border-surface-600 bg-surface-800/40 text-surface-300 hover:border-surface-500'
-                    } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                  >
-                    <span className="text-lg block mb-1">{opt.flag}</span>
-                    <span className="text-sm font-medium block">{opt.label}</span>
-                    <span className="text-xs text-surface-500">{opt.desc}</span>
-                  </button>
-                ))}
+            <div className="p-7 space-y-6">
+              
+              {/* Language Settings */}
+              <div>
+                <p className="text-[12px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-3">Target Language</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => setLanguage(opt.value)}
+                      className={`relative rounded-xl border p-4 text-left transition-[var(--transition-fast)] flex items-start gap-3 ${
+                        language === opt.value
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] ring-1 ring-[var(--accent-primary)] shadow-sm'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]'
+                      } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                    >
+                      <span className="text-2xl mt-0.5">{opt.flag}</span>
+                      <div>
+                        <span className={`text-[14px] font-bold block ${language === opt.value ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{opt.label}</span>
+                        <span className="text-[12px] text-[var(--text-tertiary)] mt-0.5 block">{opt.desc}</span>
+                      </div>
+                      
+                      {language === opt.value && (
+                        <div className="absolute top-4 right-4 text-[var(--accent-primary)]">
+                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {/* Provider selector — only shown when ≥2 providers are configured */}
+              {/* Provider selector */}
               {providers.length > 1 && (
-                <div className="mt-5">
-                  <p className="text-xs font-medium text-surface-400 uppercase tracking-wider mb-2">Transcription Engine</p>
-                  <div className="grid grid-cols-1 gap-2">
+                <div className="pt-2">
+                  <p className="text-[12px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-3">AI Engine</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {providers.map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         disabled={uploading}
                         onClick={() => setProvider(p.id)}
-                        className={`rounded-xl border px-4 py-3 text-left transition-all duration-200 flex items-center gap-3 ${
+                        className={`rounded-xl border px-4 py-3 text-left transition-[var(--transition-fast)] flex items-center gap-3 relative ${
                           provider === p.id
-                            ? 'border-primary-500 bg-primary-600/20 text-primary-300'
-                            : 'border-surface-600 bg-surface-800/40 text-surface-300 hover:border-surface-500'
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] ring-1 ring-[var(--accent-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-hover)]'
                         } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                       >
-                        <span className="text-xl">{p.emoji || '🤖'}</span>
-                        <span className="text-sm font-medium flex-1">{p.label || p.id}</span>
+                        <span className="text-xl shrink-0">{p.emoji || '🤖'}</span>
+                        <div className="flex-1 min-w-0 pr-6">
+                          <span className={`text-[14px] font-bold block truncate ${provider === p.id ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{p.label || p.id}</span>
+                        </div>
+                        
                         {p.id === 'hinglish' && (
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                            Recommended
+                          <span className="absolute top-0 right-3 -translate-y-1/2 text-[9px] font-bold px-2 py-0.5 rounded border border-[var(--accent-border)] bg-[var(--bg-card)] text-[var(--accent-primary)] uppercase tracking-wide">
+                            Optimized
                           </span>
+                        )}
+                        
+                        {provider === p.id && (
+                          <div className="absolute right-4 text-[var(--accent-primary)]">
+                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                             </svg>
+                          </div>
                         )}
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-              <div className="mt-6 flex items-center justify-end gap-2">
+              
+              {/* Footer Actions */}
+              <div className="mt-8 pt-6 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={closeLanguagePopup}
                   disabled={uploading}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-surface-800 hover:bg-surface-700 text-surface-300 transition-colors disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-[10px] text-[14px] font-medium bg-transparent border border-[var(--border-subtle)] hover:bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -452,9 +502,22 @@ const UploadZone = ({ onUploadComplete }) => {
                   type="button"
                   onClick={confirmLanguageAndUpload}
                   disabled={uploading || !pendingFile}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-primary-600 hover:bg-primary-500 text-white transition-colors disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-[10px] text-[14px] font-bold shadow-[0_4px_14px_var(--accent-glow)] text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 flex items-center gap-2"
+                  style={{ background: 'var(--accent-gradient)' }}
                 >
-                  {uploading ? 'Starting...' : 'Generate Captions'}
+                  {uploading ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Starting...
+                    </>
+                  ) : (
+                    <>
+                      Generate Captions
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

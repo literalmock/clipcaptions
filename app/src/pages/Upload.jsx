@@ -11,8 +11,8 @@ const Upload = () => {
   return (
     <div>
       <div className="mb-8">
-        <h2 className="text-2xl font-bold">Upload Video</h2>
-        <p className="text-surface-500 text-sm mt-1">
+        <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Upload Video</h2>
+        <p className="text-[var(--text-secondary)] text-sm mt-1">
           Upload a video and we&apos;ll auto-generate captions using AI.
         </p>
       </div>
@@ -25,10 +25,10 @@ const Upload = () => {
           { icon: '🧠', title: 'AI Transcription', desc: 'Whisper AI extracts speech and generates subtitles' },
           { icon: '🎬', title: 'Download', desc: 'Get your video with burned-in captions' },
         ].map((step, i) => (
-          <div key={i} className="bg-surface-800/40 rounded-xl border border-surface-700 p-6 text-center">
+          <div key={i} className="bg-[var(--bg-card)] rounded-[16px] border border-[var(--border-subtle)] p-6 text-center shadow-[var(--shadow-sm)]">
             <span className="text-3xl block mb-3">{step.icon}</span>
-            <h4 className="font-medium text-sm mb-1">{step.title}</h4>
-            <p className="text-xs text-surface-500">{step.desc}</p>
+            <h4 className="font-semibold text-[15px] text-[var(--text-primary)] mb-1">{step.title}</h4>
+            <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{step.desc}</p>
           </div>
         ))}
       </div>
