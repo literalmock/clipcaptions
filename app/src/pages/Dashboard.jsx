@@ -24,6 +24,16 @@ const Dashboard = () => {
     return () => clearInterval(interval);
   }, [fetchVideos]);
 
+  const handleDelete = async (videoId) => {
+    if (!window.confirm('Are you sure you want to delete this video definitively? This cannot be undone.')) return;
+    try {
+      await api.delete(`/video/${videoId}`);
+      setVideos((prev) => prev.filter((v) => v._id !== videoId));
+    } catch (err) {
+      alert('Failed to delete video: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
   return (
     <div>
       {/* Header */}
@@ -70,7 +80,7 @@ const Dashboard = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {videos.map((video) => (
-            <VideoCard key={video._id} video={video} />
+            <VideoCard key={video._id} video={video} onDelete={handleDelete} />
           ))}
         </div>
       )}

@@ -452,11 +452,33 @@ export const deleteVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
+    // Clean up local temp files if they still exist (legacy)
     if (video.originalUrl && fs.existsSync(video.originalUrl)) {
-      try { fs.unlinkSync(video.originalUrl); } catch { /* best-effort cleanup */ }
+      try { fs.unlinkSync(video.originalUrl); } catch { /* best-effort */ }
     }
 
-    res.json({ success: true, message: 'Video deleted' });
+    // Clean up all cloud assets physically residing in Cloudflare R2
+    const keysToPurge = [
+      video.originalPublicId,
+      video.outputPublicId,
+      video.audioPublicId,
+      video.previewPublicId,
+    ].filter(Boolean);
+
+    for (const key of keysToPurge) {
+      try {
+        const { deleteFromR2 } = await import('../config/r2.js');
+        await deleteFromR2(key);
+        console.log(`🗑️ Deleted asset from R2: ${key}`);
+      } catch (err) {
+        console.warn(`⚠️ Failed to delete R2 asset ${key}:`, err.message);
+      }
+    }
+
+    // Clean up cache
+    await redisConnection.del(`video:${video._id}:${req.user._id}`);
+
+    res.json({ success: true, message: 'Video deleted along with cloud assets' });
   } catch (err) {
     next(err);
   }
