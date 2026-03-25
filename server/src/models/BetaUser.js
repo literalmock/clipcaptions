@@ -33,6 +33,7 @@ const betaUserSchema = new mongoose.Schema(
       maxVideoDurationSec: { type: Number, default: 180 }, // 3 min
       maxFileSizeMB: { type: Number, default: 250 },
       maxStoredProjects: { type: Number, default: 20 },
+      maxStorageBytes: { type: Number, default: 2 * 1024 * 1024 * 1024 }, // 2GB
     },
     lastActiveAt: {
       type: Date,

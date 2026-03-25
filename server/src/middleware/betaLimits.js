@@ -121,3 +121,38 @@ export const incrementExportUsage = async (email) => {
     console.error('Failed to increment export usage:', err);
   }
 };
+
+/**
+ * Middleware: Check if the user has reached their maximum storage capacity (e.g. 2GB)
+ * Requires requireBetaAccess to run first
+ */
+export const checkStorageLimit = async (req, res, next) => {
+  try {
+    const mongoose = (await import('mongoose')).default;
+    const Video = mongoose.model('Video');
+    
+    // Natively aggregate the bytes of all stored videos
+    const storageQuery = await Video.aggregate([
+      { $match: { userId: req.user._id } },
+      { $group: { _id: null, total: { $sum: "$sizeBytes" } } }
+    ]);
+    const usedBytes = storageQuery[0]?.total || 0;
+    
+    // File size can arrive from multi-part size estimate or direct headers 
+    const fileBytes = parseInt(req.headers['content-length'] || req.headers['x-file-size'] || req.body.sizeBytes || req.query.sizeBytes || '0', 10);
+    const maxBytes = req.betaUser.limits.maxStorageBytes || (2 * 1024 * 1024 * 1024);
+
+    if (usedBytes + fileBytes > maxBytes) {
+      const gbs = Math.round(maxBytes / (1024 * 1024 * 1024)) || (maxBytes / (1024 * 1024)).toFixed(1).replace('.0', '');
+      return res.status(413).json({
+        success: false,
+        message: `Storage capacity exceeded. You have reached your ${gbs}GB limit. Delete old videos to free up space.`,
+      });
+    }
+
+    next();
+  } catch (err) {
+    console.error('checkStorageLimit error:', err);
+    res.status(500).json({ success: false, message: 'Error checking storage limits' });
+  }
+};

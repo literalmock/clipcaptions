@@ -16,7 +16,7 @@ import {
 import { saveSubtitles, renderVideo } from '../controllers/subtitleController.js';
 import multer from 'multer';
 import path from 'path';
-import { requireBetaAccess, checkVideoLimit, checkExportLimit } from '../middleware/betaLimits.js';
+import { requireBetaAccess, checkVideoLimit, checkExportLimit, checkStorageLimit } from '../middleware/betaLimits.js';
 
 const router = express.Router();
 
@@ -32,9 +32,9 @@ const upload = multer({ storage });
 // ── Transcription provider listing (public-ish — no sensitive data) ──
 router.get('/transcription/providers', protect, getTranscriptionProviders);
 
-router.get('/upload-signature', protect, requireBetaAccess, checkVideoLimit, getUploadSignature);
-router.post('/register', protect, requireBetaAccess, checkVideoLimit, registerVideo);
-router.post('/upload-local', protect, upload.single('file'), requireBetaAccess, checkVideoLimit, uploadLocalVideo);
+router.get('/upload-signature', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, getUploadSignature);
+router.post('/register', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, registerVideo);
+router.post('/upload-local', protect, upload.single('file'), requireBetaAccess, checkVideoLimit, checkStorageLimit, uploadLocalVideo);
 router.get('/list', protect, listVideos);
 router.get('/status/:id', protect, getVideoStatus);
 router.get('/source/:id', streamVideoSource); // Made public to allow cross-origin streaming without auth headers

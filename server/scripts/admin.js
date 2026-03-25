@@ -17,9 +17,8 @@ const command = process.argv[2];
 const args = process.argv.slice(3);
 
 const showHelp = () => {
-  console.log(`
-QuickSubs Admin CLI
--------------------
+  console.log('\n🔧 Clip Captions Admin CLI');
+  console.log(`-------------------
 Commands:
   stats                 - Show system statistics
   codes                 - List all invite codes
@@ -45,7 +44,7 @@ const run = async () => {
       const users = await BetaUser.countDocuments();
       const codes = await InviteCode.countDocuments({ isActive: true });
       const feedback = await Feedback.countDocuments();
-      console.log('📊 QuickSubs Stats');
+      console.log('📊 Clip Captions Stats');
       console.log('Waitlist (waiting):', waitlist);
       console.log('Beta Users:', users);
       console.log('Active Codes:', codes);

@@ -43,7 +43,7 @@ const Layout = () => {
         {/* Logo */}
         <div className="p-6 border-b border-surface-700 shrink-0">
           <h1 className="text-xl font-bold bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">
-            QuickSubs
+            Clip Captions
           </h1>
           <p className="text-xs text-surface-500 mt-1">Auto Captions</p>
         </div>
@@ -102,6 +102,23 @@ const Layout = () => {
                   />
                 </div>
               </div>
+
+              {credits.usage.storageUsedBytes !== undefined && credits.limits.maxStorageBytes > 0 && (
+                <div>
+                  <div className="flex justify-between text-xs mb-1.5">
+                    <span className="text-surface-300">Storage</span>
+                    <span className="text-white font-medium">
+                      {(credits.usage.storageUsedBytes / (1024 * 1024 * 1024)).toFixed(2)} / {(credits.limits.maxStorageBytes / (1024 * 1024 * 1024)).toFixed(1)} GB
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full bg-surface-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-purple-500 rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, (credits.usage.storageUsedBytes / credits.limits.maxStorageBytes) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

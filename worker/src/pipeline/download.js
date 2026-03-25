@@ -4,7 +4,7 @@ import path from 'path';
 import os from 'os';
 
 const ensureTmpDir = () => {
-  const tmpDir = path.join(os.tmpdir(), 'quicksubs');
+  const tmpDir = path.join(os.tmpdir(), 'clipcaptions');
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
   return tmpDir;
 };

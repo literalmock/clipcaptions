@@ -52,7 +52,7 @@ export const getTranscriptionProviders = (_req, res) => {
 export const getUploadSignature = (req, res, next) => {
   try {
     const timestamp = Math.round(Date.now() / 1000);
-    const folder = 'quicksubs/originals';
+    const folder = 'clipcaptions/originals';
     const signature = cloudinary.utils.api_sign_request(
       { timestamp, folder },
       process.env.CLOUDINARY_API_SECRET,
@@ -89,6 +89,7 @@ export const registerVideo = async (req, res, next) => {
       language,
       originalUrl: cloudinaryUrl,
       originalPublicId: cloudinaryPublicId,
+      sizeBytes: parseInt(req.body.sizeBytes || '0', 10),
       status: 'queued',
     });
 
@@ -135,6 +136,7 @@ export const uploadLocalVideo = async (req, res, next) => {
       language,
       originalUrl: r2Result.url,
       originalPublicId: r2Result.key, // Store R2 key for potential deletion later
+      sizeBytes: uploadedFile.size || 0,
       status: 'queued',
     });
 

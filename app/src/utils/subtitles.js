@@ -236,7 +236,7 @@ export const subtitlesToAss = (subtitles, vw = 1920, vh = 1080) => {
 
   const header = [
     '[Script Info]',
-    'Title: QuickSubs Subtitles',
+    'Title: Clip Captions Subtitles',
     'ScriptType: v4.00+',
     `PlayResX: ${vw}`,
     `PlayResY: ${vh}`,

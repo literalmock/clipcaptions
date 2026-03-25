@@ -36,7 +36,7 @@ const Signup = () => {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">
-            QuickSubs
+            Clip Captions
           </h1>
           <p className="text-surface-500 text-sm mt-2">Create your beta account</p>
         </div>

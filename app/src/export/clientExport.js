@@ -199,7 +199,7 @@ export async function clientSideExport({ videoElement, subtitles, onProgress }) 
  * @param {Blob}   blob
  * @param {string} [filename]
  */
-export function downloadBlob(blob, filename = 'quicksubs-export.webm') {
+export function downloadBlob(blob, filename = 'clipcaptions-export.webm') {
   const url = URL.createObjectURL(blob);
   const a   = document.createElement('a');
   a.href    = url;

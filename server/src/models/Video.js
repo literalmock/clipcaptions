@@ -60,6 +60,10 @@ const videoSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  sizeBytes: {
+    type: Number,
+    default: 0,
+  },
   captionsJson: {
     type: mongoose.Schema.Types.Mixed,
     default: null,

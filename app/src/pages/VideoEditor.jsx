@@ -443,8 +443,8 @@ const VideoEditor = () => {
         .sort((a, b) => a.start - b.start);
       const blob = await clientSideExport({ videoElement: v, subtitles: normalized, onProgress: setExportProgress });
       const filename = video?.title
-        ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-quicksubs.webm`
-        : `quicksubs-${Date.now()}.webm`;
+        ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-clipcaptions.webm`
+        : `clipcaptions-${Date.now()}.webm`;
       downloadBlob(blob, filename);
       setExportProgress(100);
     } catch (err) {
@@ -534,7 +534,7 @@ const VideoEditor = () => {
             Back
           </button>
           <div className="header-divider" />
-          <span className="header-logo">QuickSubs</span>
+          <span className="header-logo">Clip Captions</span>
           {video?.title && (
             <span className="header-project-name">{video.title}</span>
           )}

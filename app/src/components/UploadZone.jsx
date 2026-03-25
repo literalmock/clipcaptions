@@ -167,6 +167,7 @@ const UploadZone = ({ onUploadComplete }) => {
         formData.append('file', file);
         formData.append('title', file.name);
         formData.append('language', selectedLanguage);
+        formData.append('sizeBytes', file.size);
         if (selectedProvider) formData.append('provider', selectedProvider);
 
         const { data } = await api.post('/video/upload-local', formData, {
@@ -182,7 +183,7 @@ const UploadZone = ({ onUploadComplete }) => {
         return;
       }
 
-      const { data: sig } = await api.get('/video/upload-signature');
+      const { data: sig } = await api.get(`/video/upload-signature?sizeBytes=${file.size}`);
       const uploadUrl = `https://api.cloudinary.com/v1_1/${sig.cloudName}/video/upload`;
 
       const baseParams = new FormData();
@@ -245,6 +246,7 @@ const UploadZone = ({ onUploadComplete }) => {
       const { data } = await api.post('/video/register', {
         cloudinaryUrl: cloudData.secure_url,
         cloudinaryPublicId: cloudData.public_id,
+        sizeBytes: file.size,
         title: file.name,
         language: selectedLanguage,
         provider: selectedProvider || undefined,

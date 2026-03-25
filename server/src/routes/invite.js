@@ -2,6 +2,7 @@ import express from 'express';
 import InviteCode from '../models/InviteCode.js';
 import BetaUser from '../models/BetaUser.js';
 import Waitlist from '../models/Waitlist.js';
+import mongoose from 'mongoose';
 
 const router = express.Router();
 
@@ -54,6 +55,7 @@ router.post('/validate', async (req, res) => {
       maxVideoDurationSec: 180,
       maxFileSizeMB: 250,
       maxStoredProjects: 20,
+      maxStorageBytes: 2 * 1024 * 1024 * 1024, // 2GB
     };
 
     if (invite.tier === 'founder' || invite.tier === 'vip') {
@@ -63,6 +65,7 @@ router.post('/validate', async (req, res) => {
         maxVideoDurationSec: 600,
         maxFileSizeMB: 1024,
         maxStoredProjects: 100,
+        maxStorageBytes: 10 * 1024 * 1024 * 1024, // 10GB
       };
     }
 
@@ -98,7 +101,7 @@ router.post('/validate', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Welcome to the QuickSubs Beta!',
+      message: 'Welcome to the Clip Captions Beta!',
       tier: user.tier,
       limits: user.limits,
       user,
@@ -127,20 +130,29 @@ router.post('/check-access', async (req, res) => {
       return res.json({ hasAccess: false });
     }
 
-    // Reset daily limits if new calendar day
     let resetOccurred = false;
-    if (user.resetDailyUsageIfNeeded()) {
-      resetOccurred = true;
-    }
+    if (user.resetDailyUsageIfNeeded()) resetOccurred = true;
 
     user.lastActiveAt = new Date();
     await user.save();
+
+    // Lookup real Auth User to get the correct ObjectId for Video aggregation
+    const User = mongoose.model('User');
+    const authUser = await User.findOne({ email: cleanEmail });
+
+    // Compute active storage explicitly summing size of all user videos physically
+    const Video = mongoose.model('Video');
+    const storageQuery = await Video.aggregate([
+      { $match: { userId: authUser ? authUser._id : null } },
+      { $group: { _id: null, total: { $sum: "$sizeBytes" } } }
+    ]);
+    const storageUsedBytes = storageQuery[0]?.total || 0;
 
     res.json({
       hasAccess: true,
       tier: user.tier,
       limits: user.limits,
-      usage: user.usage,
+      usage: { ...user.usage.toObject(), storageUsedBytes },
       resetOccurred,
     });
   } catch (err) {
@@ -165,9 +177,21 @@ router.get('/usage', async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
+    // Lookup real Auth User to get the correct ObjectId for Video aggregation
+    const User = mongoose.model('User');
+    const authUser = await User.findOne({ email: email.toLowerCase().trim() });
+
+    // Compute active storage exactly matching user uploads
+    const Video = mongoose.model('Video');
+    const storageQuery = await Video.aggregate([
+      { $match: { userId: authUser ? authUser._id : null } },
+      { $group: { _id: null, total: { $sum: "$sizeBytes" } } }
+    ]);
+    const storageUsedBytes = storageQuery[0]?.total || 0;
+
     res.json({
       success: true,
-      usage: user.usage,
+      usage: { ...user.usage.toObject(), storageUsedBytes },
       limits: user.limits,
     });
   } catch (err) {

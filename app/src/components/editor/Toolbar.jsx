@@ -43,7 +43,7 @@ const Toolbar = ({
         Back
       </Link>
       <div className="w-px h-5 bg-surface-700" />
-      <span className="text-sm font-semibold text-surface-200 tracking-tight">QuickSubs Editor</span>
+      <span className="text-sm font-semibold text-surface-200 tracking-tight">Clip Captions Editor</span>
     </div>
 
     {/* Center – playback */}

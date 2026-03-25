@@ -54,7 +54,7 @@ const generateCodes = async () => {
     })));
 
     // Save to tracking text file
-    let fileContent = `QuickSubs Beta Tracking\nGenerated on: ${new Date().toISOString()}\n\n`;
+    let fileContent = `Clip Captions Beta Tracking\nGenerated on: ${new Date().toISOString()}\n\n`;
     created.forEach(c => {
       fileContent += `[ ] ${c.code.padEnd(10)} (${c.tier.padEnd(8)}) - Given to: \n`;
     });
