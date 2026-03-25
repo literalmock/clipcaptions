@@ -237,7 +237,19 @@ const UploadZone = ({ onUploadComplete }) => {
     }
   }, [onUploadComplete]);
 
-  const onDrop = useCallback((acceptedFiles) => {
+  const onDrop = useCallback((acceptedFiles, fileRejections) => {
+    if (fileRejections && fileRejections.length > 0) {
+      const error = fileRejections[0].errors[0];
+      if (error.code === 'file-too-large') {
+        window.alert('File too large. Maximum size is 250 MB.');
+        setError('File too large. Maximum size is 250 MB.');
+      } else {
+        window.alert(error.message);
+        setError(error.message);
+      }
+      return;
+    }
+
     const file = acceptedFiles[0];
     if (!file) return;
 
