@@ -176,7 +176,7 @@
 
       <p class="ea-hint">
         Already have an invite code?
-        <a href="https://app.clipcaptions.com/login">Sign in →</a>
+        <a href="https://clipcaptions.video/login">Sign in →</a>
       </p>
     </div>
   </div>
@@ -201,7 +201,7 @@
       btn.textContent = 'Joining…';
 
       try {
-        const res = await fetch('https://api.clipcaptions.com/api/waitlist', {
+        const res = await fetch('https://clipcaptions.video/api/waitlist', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, source: 'website' }),
