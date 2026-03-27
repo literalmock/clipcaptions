@@ -1,33 +1,154 @@
 ---
 ---
-<header class="fixed top-0 left-0 right-0 z-50 border-b border-white/5 bg-surface-950/80 backdrop-blur-xl">
-  <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+<header id="site-header" style="
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  padding: 0;
+  transition: all 240ms ease;
+">
+  <style>
+    #site-header {
+      background: transparent;
+      border-bottom: 1px solid transparent;
+    }
+    #site-header.scrolled {
+      background: rgba(9, 9, 15, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom-color: var(--border-subtle);
+    }
+    .nav-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .nav-logo-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--gradient-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+    .nav-logo-text {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: var(--gradient-primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      list-style: none;
+    }
+    .nav-links a {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      transition: all var(--transition-fast);
+    }
+    .nav-links a:hover {
+      color: var(--text-primary);
+      background: var(--surface);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .nav-login {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 8px 16px;
+      border-radius: var(--radius-full);
+      transition: color var(--transition-fast);
+    }
+    .nav-login:hover { color: var(--text-primary); }
+    .nav-cta {
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      text-decoration: none;
+      padding: 9px 20px;
+      border-radius: var(--radius-full);
+      background: var(--gradient-primary);
+      box-shadow: 0 3px 16px rgba(108, 92, 231, 0.38);
+      transition: all var(--transition-normal);
+      white-space: nowrap;
+    }
+    .nav-cta:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(108, 92, 231, 0.5);
+    }
+    .nav-mobile-toggle {
+      display: none;
+      background: none;
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 7px 10px;
+      cursor: pointer;
+      color: var(--text-secondary);
+    }
+    @media (max-width: 768px) {
+      .nav-links { display: none; }
+      .nav-mobile-toggle { display: flex; align-items: center; }
+      .nav-login { display: none; }
+    }
+  </style>
+
+  <div class="nav-inner">
     <!-- Logo -->
-    <a href="/" class="text-xl font-bold bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">
-      Clip Captions
+    <a href="/" class="nav-logo">
+      <div class="nav-logo-icon">✦</div>
+      <span class="nav-logo-text">Clip Captions</span>
     </a>
 
-    <!-- Nav -->
-    <nav class="hidden md:flex items-center gap-8">
-      <a href="#how-it-works" class="text-sm text-surface-400 hover:text-white transition-colors">How It Works</a>
-      <a href="#demo" class="text-sm text-surface-400 hover:text-white transition-colors">Demo</a>
-      <a href="#pricing" class="text-sm text-surface-400 hover:text-white transition-colors">Pricing</a>
+    <!-- Nav Links -->
+    <nav>
+      <ul class="nav-links">
+        <li><a href="#how-it-works">How It Works</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#why-us">Why Us</a></li>
+        <li><a href="#early-access">Beta</a></li>
+      </ul>
     </nav>
 
-    <!-- CTA -->
-    <div class="flex items-center gap-3">
-      <a
-        href="http://localhost:5173/login"
-        class="text-sm text-surface-400 hover:text-white transition-colors px-4 py-2"
-      >
-        Log in
-      </a>
-      <a
-        href="http://localhost:5173/signup"
-        class="text-sm font-medium bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white px-5 py-2.5 rounded-xl transition-all duration-200"
-      >
-        Get Started Free
-      </a>
+    <!-- Actions -->
+    <div class="nav-actions">
+      <a href="https://app.clipcaptions.com/login" class="nav-login">Log in</a>
+      <a href="#early-access" class="nav-cta">Get Early Access</a>
+      <button class="nav-mobile-toggle" aria-label="Menu">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
+          <rect width="16" height="2" rx="1" fill="currentColor"/>
+          <rect y="5" width="11" height="2" rx="1" fill="currentColor"/>
+          <rect y="10" width="16" height="2" rx="1" fill="currentColor"/>
+        </svg>
+      </button>
     </div>
   </div>
 </header>

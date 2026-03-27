@@ -1,95 +1,482 @@
 ---
 ---
-<section class="relative pt-32 pb-24 overflow-hidden">
-  <!-- Background glow -->
-  <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-primary-600/15 rounded-full blur-[120px] pointer-events-none"></div>
+<section class="hero-section">
+  <style>
+    .hero-section {
+      position: relative;
+      padding: 148px 0 100px;
+      overflow: hidden;
+    }
 
-  <div class="relative max-w-7xl mx-auto px-6 text-center">
+    /* Background layers */
+    .hero-bg-glow {
+      position: absolute;
+      top: -120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 900px;
+      height: 700px;
+      background: radial-gradient(circle at 50% 40%, rgba(108,92,231,0.22), transparent 55%);
+      pointer-events: none;
+    }
+    .hero-bg-glow-2 {
+      position: absolute;
+      top: 0;
+      right: -100px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle at 60% 30%, rgba(236,72,153,0.1), transparent 55%);
+      pointer-events: none;
+    }
+    .hero-bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse at center top, black 30%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+      text-align: center;
+    }
+
+    /* Badge */
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(108,92,231,0.35);
+      background: rgba(108,92,231,0.1);
+      font-size: 13px;
+      font-weight: 600;
+      color: #a78bfa;
+      margin-bottom: 28px;
+      letter-spacing: -0.01em;
+      animation: fadeUp 0.5s ease forwards;
+    }
+    .hero-badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #a78bfa;
+      animation: glow-pulse 2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    /* Headline */
+    .hero-headline {
+      font-size: clamp(42px, 7vw, 80px);
+      font-weight: 900;
+      line-height: 1.06;
+      letter-spacing: -0.04em;
+      color: var(--text-primary);
+      margin-bottom: 22px;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+    .hero-headline-accent {
+      background: var(--gradient-primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Sub */
+    .hero-sub {
+      font-size: clamp(16px, 2.2vw, 19px);
+      color: var(--text-secondary);
+      max-width: 600px;
+      margin: 0 auto 36px;
+      line-height: 1.65;
+      font-weight: 400;
+      animation: fadeUp 0.6s 0.18s ease both;
+    }
+
+    /* CTA row */
+    .hero-cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      animation: fadeUp 0.6s 0.25s ease both;
+    }
+
+    /* Social proof */
+    .hero-proof {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      animation: fadeUp 0.6s 0.32s ease both;
+    }
+    .hero-proof-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .hero-proof-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+    .hero-proof-icon {
+      font-size: 13px;
+      color: #22c55e;
+    }
+
+    /* Product preview frame */
+    .hero-preview {
+      margin-top: 64px;
+      position: relative;
+      max-width: 960px;
+      margin-left: auto;
+      margin-right: auto;
+      animation: fadeUp 0.7s 0.4s ease both;
+    }
+    .hero-preview-glow {
+      position: absolute;
+      bottom: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 70%;
+      height: 120px;
+      background: radial-gradient(ellipse at center, rgba(108,92,231,0.28), transparent 70%);
+      filter: blur(20px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .hero-preview-frame {
+      position: relative;
+      z-index: 1;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-default);
+      background: var(--bg-secondary);
+      box-shadow: 0 32px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(108,92,231,0.1), inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+    /* Chrome bar */
+    .preview-chrome {
+      padding: 13px 16px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .chrome-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chrome-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+    .chrome-dot-r { background: #ff5f57; }
+    .chrome-dot-y { background: #ffbd2e; }
+    .chrome-dot-g { background: #28ca41; }
+    .chrome-url {
+      flex: 1;
+      height: 26px;
+      background: var(--surface);
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 6px;
+      margin: 0 8px;
+    }
+    .chrome-url-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-secondary);
+      opacity: 0.6;
+    }
+    .chrome-url-text {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: 'Inter', monospace;
+    }
+
+    /* Dashboard UI inside frame */
+    .preview-dashboard {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: 380px;
+    }
+    @media (max-width: 640px) {
+      .preview-dashboard { grid-template-columns: 1fr; }
+      .preview-sidebar { display: none; }
+    }
+    .preview-sidebar {
+      background: var(--bg-tertiary);
+      border-right: 1px solid var(--border-subtle);
+      padding: 18px 16px;
+    }
+    .preview-sidebar-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+    .preview-video-card {
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 200ms ease;
+    }
+    .preview-video-card:hover { border-color: var(--border-default); }
+    .preview-video-thumb {
+      height: 64px;
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+    .preview-video-info {
+      padding: 8px 10px;
+    }
+    .preview-video-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+    .preview-video-status {
+      font-size: 10.5px;
+      color: var(--accent-secondary);
+    }
+    .preview-video-status.done { color: #22c55e; }
+
+    .preview-main {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .preview-video-player {
+      background: #000;
+      border-radius: 12px;
+      aspect-ratio: 16 / 8;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      border: 1px solid var(--border-subtle);
+    }
+    .preview-player-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #0f0f1a 0%, #1a1030 50%, #0d1220 100%);
+    }
+    .preview-player-title {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -55%);
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255,255,255,0.45);
+      text-align: center;
+      letter-spacing: -0.01em;
+    }
+    .preview-caption-overlay {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .preview-caption-word {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+      letter-spacing: -0.01em;
+    }
+    .preview-caption-word span.active {
+      background: var(--gradient-primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .preview-timeline {
+      height: 36px;
+      background: var(--surface);
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 8px;
+    }
+    .preview-timeline-bar {
+      flex: 1;
+      height: 4px;
+      background: var(--border-subtle);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .preview-timeline-fill {
+      width: 42%;
+      height: 100%;
+      background: var(--gradient-primary);
+      border-radius: 2px;
+    }
+    .preview-timeline-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: monospace;
+      white-space: nowrap;
+    }
+  </style>
+
+  <!-- Background -->
+  <div class="hero-bg-glow"></div>
+  <div class="hero-bg-glow-2"></div>
+  <div class="hero-bg-grid"></div>
+
+  <div class="hero-inner">
     <!-- Badge -->
-    <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary-500/30 bg-primary-500/10 text-primary-400 text-sm font-medium mb-8">
-      <span class="w-2 h-2 rounded-full bg-primary-400 animate-pulse"></span>
-      Powered by OpenAI Whisper
+    <div class="hero-badge">
+      <span class="hero-badge-dot"></span>
+      Private Beta · Built for Creators
     </div>
 
     <!-- Headline -->
-    <h1 class="text-5xl md:text-7xl font-extrabold leading-tight tracking-tight mb-6">
-      Auto-Generate
-      <span class="bg-gradient-to-r from-primary-400 via-primary-500 to-primary-600 bg-clip-text text-transparent">
-        Video Captions
-      </span>
-      <br />with AI
+    <h1 class="hero-headline">
+      Create <span class="hero-headline-accent">Viral Captions</span><br>
+      for Reels in Minutes
     </h1>
 
-    <!-- Subtitle -->
-    <p class="max-w-2xl mx-auto text-lg md:text-xl text-surface-400 leading-relaxed mb-10">
-      Upload your video and let our AI automatically transcribe, generate subtitles,
-      and burn them right into your video. No manual editing required.
+    <!-- Sub -->
+    <p class="hero-sub">
+      AI-powered captions with word-level sync, premium templates, and fast export —
+      built for Shorts, Reels, and TikToks.
     </p>
 
     <!-- CTAs -->
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-      <a
-        href="http://localhost:5173/signup"
-        class="px-8 py-4 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-semibold rounded-2xl text-lg transition-all duration-300 shadow-lg shadow-primary-600/25 hover:shadow-primary-500/40 hover:scale-105"
-      >
-        Start for Free →
+    <div class="hero-cta-row">
+      <a href="#early-access" class="btn-primary">
+        Get Early Access
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14M12 5l7 7-7 7"/>
+        </svg>
       </a>
-      <a
-        href="#demo"
-        class="px-8 py-4 border border-surface-600 hover:border-surface-500 text-surface-300 hover:text-white font-medium rounded-2xl text-lg transition-all duration-300 hover:bg-surface-800/50"
-      >
-        See Demo
+      <a href="#how-it-works" class="btn-secondary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Watch Demo
       </a>
     </div>
 
-    <!-- Stats -->
-    <div class="mt-20 grid grid-cols-3 gap-8 max-w-lg mx-auto">
-      <div>
-        <p class="text-3xl font-bold text-white">10K+</p>
-        <p class="text-sm text-surface-500">Videos Processed</p>
-      </div>
-      <div>
-        <p class="text-3xl font-bold text-white">50+</p>
-        <p class="text-sm text-surface-500">Languages</p>
-      </div>
-      <div>
-        <p class="text-3xl font-bold text-white">99%</p>
-        <p class="text-sm text-surface-500">Accuracy</p>
-      </div>
+    <!-- Proof pills -->
+    <div class="hero-proof">
+      <span class="hero-proof-item">
+        <span class="hero-proof-icon">✓</span>
+        Free during beta
+      </span>
+      <span class="hero-proof-dot"></span>
+      <span class="hero-proof-item">
+        <span class="hero-proof-icon">✓</span>
+        No watermark
+      </span>
+      <span class="hero-proof-dot"></span>
+      <span class="hero-proof-item">
+        <span class="hero-proof-icon">✓</span>
+        Hinglish support
+      </span>
     </div>
 
-    <!-- Hero visual -->
-    <div class="mt-16 relative mx-auto max-w-4xl">
-      <div class="absolute inset-0 bg-gradient-to-t from-surface-950 via-transparent to-transparent z-10 pointer-events-none"></div>
-      <div class="rounded-2xl border border-surface-700 bg-surface-900 overflow-hidden shadow-2xl shadow-primary-600/5">
-        <div class="flex items-center gap-2 px-4 py-3 border-b border-surface-700">
-          <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
-          <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-          <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
-          <span class="ml-3 text-xs text-surface-500">Clip Captions Dashboard</span>
+    <!-- Product preview -->
+    <div class="hero-preview">
+      <div class="hero-preview-glow"></div>
+      <div class="hero-preview-frame">
+        <!-- Chrome bar -->
+        <div class="preview-chrome">
+          <div class="chrome-dots">
+            <div class="chrome-dot chrome-dot-r"></div>
+            <div class="chrome-dot chrome-dot-y"></div>
+            <div class="chrome-dot chrome-dot-g"></div>
+          </div>
+          <div class="chrome-url">
+            <div class="chrome-url-dot"></div>
+            <span class="chrome-url-text">app.clipcaptions.com/editor</span>
+          </div>
         </div>
-        <div class="p-8">
-          <div class="flex items-center gap-6">
-            <div class="flex-1 border-2 border-dashed border-surface-600 rounded-xl p-8 text-center">
-              <span class="text-4xl mb-3 block">🎥</span>
-              <p class="text-sm text-surface-400">Drag & drop your video here</p>
-              <p class="text-xs text-surface-600 mt-1">MP4, MOV, AVI up to 200MB</p>
+
+        <!-- Dashboard -->
+        <div class="preview-dashboard">
+          <!-- Sidebar -->
+          <div class="preview-sidebar">
+            <div class="preview-sidebar-title">Your Videos</div>
+            <div class="preview-video-card">
+              <div class="preview-video-thumb">🎬</div>
+              <div class="preview-video-info">
+                <div class="preview-video-name">vlog-final.mp4</div>
+                <div class="preview-video-status done">✓ Captions ready</div>
+              </div>
             </div>
-            <div class="hidden md:flex flex-col gap-4 text-sm">
-              <div class="flex items-center gap-3">
-                <span class="w-8 h-8 rounded-lg bg-green-500/20 text-green-400 flex items-center justify-center text-sm">✓</span>
-                <span class="text-surface-300">Upload complete</span>
+            <div class="preview-video-card">
+              <div class="preview-video-thumb">📱</div>
+              <div class="preview-video-info">
+                <div class="preview-video-name">reel-draft.mov</div>
+                <div class="preview-video-status">⟳ Processing…</div>
               </div>
-              <div class="flex items-center gap-3">
-                <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center text-sm">
-                  <span class="animate-spin inline-block">⟳</span>
-                </span>
-                <span class="text-surface-300">AI transcribing…</span>
+            </div>
+          </div>
+
+          <!-- Main editor -->
+          <div class="preview-main">
+            <div class="preview-video-player">
+              <div class="preview-player-bg"></div>
+              <div class="preview-player-title">vlog-final.mp4</div>
+              <div class="preview-caption-overlay">
+                <div class="preview-caption-word">
+                  <span>Bhai yeh</span>
+                  <span class="active">product</span>
+                  <span>is fire! 🔥</span>
+                </div>
               </div>
-              <div class="flex items-center gap-3">
-                <span class="w-8 h-8 rounded-lg bg-surface-700 text-surface-500 flex items-center justify-center text-sm">3</span>
-                <span class="text-surface-500">Download captioned video</span>
+            </div>
+            <div class="preview-timeline">
+              <span class="preview-timeline-time">0:14</span>
+              <div class="preview-timeline-bar">
+                <div class="preview-timeline-fill"></div>
               </div>
+              <span class="preview-timeline-time">0:33</span>
             </div>
           </div>
         </div>

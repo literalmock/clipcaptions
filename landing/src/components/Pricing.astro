@@ -1,96 +1,164 @@
 ---
-const plans = [
+const differentiators = [
   {
-    name: 'Free',
-    price: '$0',
-    period: '/mo',
-    description: 'Try it out with limited usage',
-    features: ['5 videos per month', '10 min max length', 'Standard processing', 'Email support'],
-    cta: 'Get Started',
-    highlighted: false,
+    icon: '🇮🇳',
+    title: 'Built for Indian Creators',
+    desc: 'Native Hinglish transcription. Not an afterthought — it\'s our core use case.',
   },
   {
-    name: 'Pro',
-    price: '$19',
-    period: '/mo',
-    description: 'For creators and small teams',
-    features: ['50 videos per month', '60 min max length', 'Priority processing', 'Multiple export formats', 'Custom subtitle styles', 'Priority support'],
-    cta: 'Start Pro Trial',
-    highlighted: true,
+    icon: '🔁',
+    title: 'Real Editing, Not Just Auto-Subs',
+    desc: 'Every word is clickable and editable. Fix mistakes, adjust timing, regroup captions — all in one place.',
   },
   {
-    name: 'Enterprise',
-    price: '$79',
-    period: '/mo',
-    description: 'For agencies and large teams',
-    features: ['Unlimited videos', 'No length limits', 'Fastest processing', 'API access', 'Custom branding', 'SSO & team management', 'Dedicated support'],
-    cta: 'Contact Sales',
-    highlighted: false,
+    icon: '⚡',
+    title: 'Preview = Export',
+    desc: 'What you see in the caption editor is exactly what gets burned into your exported video. No surprises.',
+  },
+  {
+    icon: '🎬',
+    title: 'Optimized for Short-Form',
+    desc: 'Designed specifically for Reels, Shorts, and TikToks — not an afterthought for a long-form transcription tool.',
   },
 ];
 ---
 
-<section id="pricing" class="py-24 relative">
-  <div class="absolute right-0 top-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary-600/8 rounded-full blur-[150px] pointer-events-none"></div>
+<section id="why-us" style="padding: 80px 0 120px; position: relative;">
+  <style>
+    .why-container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    .why-inner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: center;
+    }
+    @media (max-width: 768px) {
+      .why-inner { grid-template-columns: 1fr; gap: 48px; }
+    }
+    .why-left-title {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.15;
+      color: var(--text-primary);
+      margin-bottom: 16px;
+    }
+    .why-left-sub {
+      font-size: 15.5px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      margin-bottom: 32px;
+    }
+    .why-stat-row {
+      display: flex;
+      gap: 32px;
+    }
+    .why-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .why-stat-num {
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      background: var(--gradient-primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .why-stat-label {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
 
-  <div class="relative max-w-7xl mx-auto px-6">
-    <div class="text-center mb-16">
-      <p class="text-primary-400 text-sm font-medium uppercase tracking-widest mb-3">Pricing</p>
-      <h2 class="text-4xl md:text-5xl font-bold">
-        Simple, transparent
-        <span class="bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">pricing</span>
-      </h2>
-      <p class="text-surface-400 text-lg mt-4 max-w-xl mx-auto">
-        Start for free, upgrade when you're ready. No hidden fees.
-      </p>
-    </div>
+    .why-items {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .why-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 20px 22px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      transition: all var(--transition-normal);
+      cursor: default;
+    }
+    .why-item:hover {
+      background: var(--surface-hover);
+      border-color: rgba(108,92,231,0.25);
+      transform: translateX(4px);
+    }
+    .why-item-icon {
+      font-size: 22px;
+      flex-shrink: 0;
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: var(--surface-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .why-item-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      letter-spacing: -0.01em;
+    }
+    .why-item-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+  </style>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-      {plans.map((plan) => (
-        <div
-          class={`relative rounded-2xl p-8 transition-all duration-300 hover:-translate-y-1 ${
-            plan.highlighted
-              ? 'bg-gradient-to-b from-primary-600/20 to-surface-900 border-2 border-primary-500/50 shadow-xl shadow-primary-600/10'
-              : 'bg-surface-900/80 border border-surface-700 hover:border-surface-600'
-          }`}
-        >
-          {plan.highlighted && (
-            <div class="absolute -top-4 left-1/2 -translate-x-1/2">
-              <span class="px-4 py-1.5 rounded-full bg-gradient-to-r from-primary-600 to-primary-500 text-white text-xs font-semibold">
-                Most Popular
-              </span>
-            </div>
-          )}
-
-          <h3 class="text-lg font-semibold mb-1">{plan.name}</h3>
-          <p class="text-surface-500 text-sm mb-6">{plan.description}</p>
-
-          <div class="mb-6">
-            <span class="text-4xl font-bold">{plan.price}</span>
-            <span class="text-surface-500">{plan.period}</span>
+  <div class="why-container">
+    <div class="why-inner">
+      <!-- Left: text -->
+      <div class="reveal">
+        <div class="section-label">Why Clip Captions</div>
+        <h2 class="why-left-title">
+          Not just another<br>
+          <span class="gradient-text">subtitle tool</span>
+        </h2>
+        <p class="why-left-sub">
+          Most caption tools export SRT files and call it done. We built a full
+          end-to-end workflow — from upload to styled, exported, ready-to-post video.
+        </p>
+        <div class="why-stat-row">
+          <div class="why-stat">
+            <span class="why-stat-num">5 min</span>
+            <span class="why-stat-label">Average time to export</span>
           </div>
-
-          <ul class="space-y-3 mb-8">
-            {plan.features.map((feature) => (
-              <li class="flex items-center gap-3 text-sm">
-                <span class={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${plan.highlighted ? 'bg-primary-500/20 text-primary-400' : 'bg-surface-700 text-surface-400'}`}>✓</span>
-                <span class="text-surface-300">{feature}</span>
-              </li>
-            ))}
-          </ul>
-
-          <a
-            href="http://localhost:5173/signup"
-            class={`block text-center py-3 rounded-xl font-medium text-sm transition-all duration-200 ${
-              plan.highlighted
-                ? 'bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white shadow-lg shadow-primary-600/25'
-                : 'border border-surface-600 hover:border-surface-500 text-surface-300 hover:text-white hover:bg-surface-800/50'
-            }`}
-          >
-            {plan.cta}
-          </a>
+          <div class="why-stat">
+            <span class="why-stat-num">95%+</span>
+            <span class="why-stat-label">Hinglish accuracy</span>
+          </div>
         </div>
-      ))}
+      </div>
+
+      <!-- Right: items -->
+      <div class="why-items stagger reveal">
+        {differentiators.map(d => (
+          <div class="why-item">
+            <div class="why-item-icon">{d.icon}</div>
+            <div>
+              <div class="why-item-title">{d.title}</div>
+              <div class="why-item-desc">{d.desc}</div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   </div>
 </section>

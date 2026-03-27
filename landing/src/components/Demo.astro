@@ -1,72 +1,151 @@
 ---
+const features = [
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/><path d="M11 13l9-9"/><path d="M15 3h6v6"/></svg>`,
+    color: '#a78bfa',
+    colorBg: 'rgba(167, 139, 250, 0.1)',
+    title: 'Word-Level Sync',
+    desc: 'Every caption lines up with the exact word being spoken — no drifting, no off-sync moments.',
+  },
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>`,
+    color: '#f472b6',
+    colorBg: 'rgba(244, 114, 182, 0.1)',
+    title: 'Viral Templates',
+    desc: 'Premium caption styles used by top creators — bold pop-ups, minimal overlays, gradient text and more.',
+  },
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>`,
+    color: '#34d399',
+    colorBg: 'rgba(52, 211, 153, 0.1)',
+    title: 'Hinglish Support',
+    desc: 'Built specifically for Indian creators. Best-in-class accuracy for Hindi, Hinglish, and mixed-code speech.',
+  },
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg>`,
+    color: '#60a5fa',
+    colorBg: 'rgba(96, 165, 250, 0.1)',
+    title: 'Real-Time Preview',
+    desc: 'Watch your captions live on a built-in video player as you make edits. What you see is what you export.',
+  },
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>`,
+    color: '#fb923c',
+    colorBg: 'rgba(251, 146, 60, 0.1)',
+    title: 'Fast Export',
+    desc: 'Export captioned videos quickly with captions burned in — ready to upload directly to Instagram or YouTube.',
+  },
+  {
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+    color: '#2dd4bf',
+    colorBg: 'rgba(45, 212, 191, 0.1)',
+    title: 'Full Caption Editing',
+    desc: 'Click any word to edit text, fix timings, or regroup captions. Full control without a complex timeline.',
+  },
+];
 ---
-<section id="demo" class="py-24 relative">
-  <div class="absolute left-0 top-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary-600/10 rounded-full blur-[150px] pointer-events-none"></div>
 
-  <div class="relative max-w-7xl mx-auto px-6">
-    <div class="text-center mb-16">
-      <p class="text-primary-400 text-sm font-medium uppercase tracking-widest mb-3">See It In Action</p>
-      <h2 class="text-4xl md:text-5xl font-bold">
-        Before & After
+<section id="features" style="padding: 80px 0 120px; position: relative;">
+  <style>
+    .feat-bg {
+      position: absolute;
+      right: 0;
+      top: 20%;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle at 80% 50%, rgba(236,72,153,0.07), transparent 55%);
+      pointer-events: none;
+    }
+    .feat-container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+    }
+    .feat-header {
+      text-align: center;
+      margin-bottom: 56px;
+    }
+    .feat-title {
+      font-size: clamp(30px, 4vw, 46px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+    .feat-sub {
+      font-size: 16px;
+      color: var(--text-secondary);
+      margin-top: 12px;
+    }
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .feat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .feat-grid { grid-template-columns: 1fr; }
+    }
+    .feat-card {
+      padding: 28px;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      transition: all var(--transition-normal);
+      cursor: default;
+    }
+    .feat-card:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-default);
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-md);
+    }
+    .feat-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+      flex-shrink: 0;
+    }
+    .feat-card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+    .feat-card-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+  </style>
+
+  <div class="feat-bg"></div>
+
+  <div class="feat-container">
+    <div class="feat-header reveal">
+      <div class="section-label">Features</div>
+      <h2 class="feat-title">
+        Everything you need to <span class="gradient-text">go viral</span>
       </h2>
-      <p class="text-surface-400 text-lg mt-4 max-w-xl mx-auto">
-        Watch how Clip Captions transforms your raw video into a professionally captioned masterpiece.
-      </p>
+      <p class="feat-sub">Packed with creator tools. None of the bloat.</p>
     </div>
 
-    <!-- Before/After comparison -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-      <!-- Before -->
-      <div class="bg-surface-900 border border-surface-700 rounded-2xl overflow-hidden">
-        <div class="px-4 py-3 border-b border-surface-700 flex items-center justify-between">
-          <span class="text-sm font-medium text-surface-400">Before</span>
-          <span class="px-3 py-1 rounded-full bg-surface-700 text-surface-400 text-xs">Original</span>
-        </div>
-        <div class="aspect-video bg-surface-800 flex items-center justify-center">
-          <div class="text-center">
-            <span class="text-5xl mb-3 block">🎥</span>
-            <p class="text-surface-500 text-sm">Raw video without captions</p>
-            <div class="mt-4 flex justify-center gap-1">
-              <div class="w-12 h-1 bg-surface-600 rounded-full"></div>
-              <div class="w-8 h-1 bg-surface-600 rounded-full"></div>
-              <div class="w-16 h-1 bg-surface-600 rounded-full"></div>
-            </div>
+    <div class="feat-grid stagger reveal">
+      {features.map(f => (
+        <div class="feat-card">
+          <div class="feat-icon" style={`background: ${f.colorBg};`}>
+            <span style={`color: ${f.color}; display: flex;`} set:html={f.icon}></span>
           </div>
-        </div>
-      </div>
-
-      <!-- After -->
-      <div class="bg-surface-900 border border-primary-500/30 rounded-2xl overflow-hidden shadow-lg shadow-primary-600/5">
-        <div class="px-4 py-3 border-b border-primary-500/30 flex items-center justify-between">
-          <span class="text-sm font-medium text-primary-400">After</span>
-          <span class="px-3 py-1 rounded-full bg-primary-500/20 text-primary-400 text-xs">AI Captioned</span>
-        </div>
-        <div class="aspect-video bg-surface-800 flex items-center justify-center relative">
-          <div class="text-center">
-            <span class="text-5xl mb-3 block">✨</span>
-            <p class="text-surface-300 text-sm">Video with burned-in captions</p>
-          </div>
-          <!-- Simulated subtitle -->
-          <div class="absolute bottom-6 left-1/2 -translate-x-1/2">
-            <div class="bg-black/70 px-6 py-2 rounded-lg backdrop-blur-sm">
-              <p class="text-white text-sm font-medium">"Transform your videos with AI captions"</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Features list -->
-    <div class="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto">
-      {[
-        { icon: '🌍', label: '50+ Languages' },
-        { icon: '⚡', label: 'Fast Processing' },
-        { icon: '🎯', label: '99% Accuracy' },
-        { icon: '📱', label: 'Any Platform' },
-      ].map((feature) => (
-        <div class="text-center p-4">
-          <span class="text-2xl block mb-2">{feature.icon}</span>
-          <p class="text-sm text-surface-300 font-medium">{feature.label}</p>
+          <h3 class="feat-card-title">{f.title}</h3>
+          <p class="feat-card-desc">{f.desc}</p>
         </div>
       ))}
     </div>

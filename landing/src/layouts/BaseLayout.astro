@@ -5,13 +5,13 @@ export interface Props {
 }
 
 const {
-  title = 'Clip Captions – Auto-Generate Video Captions with AI',
-  description = 'Upload your videos and let AI automatically generate and burn professional subtitles. Powered by OpenAI Whisper.',
+  title = 'Clip Captions – AI Captions for Reels, Shorts & TikToks',
+  description = 'Create viral captions for your Reels in minutes. AI-powered word-level sync, premium templates, and fast export built for creators.',
 } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -34,7 +34,32 @@ const {
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
-  <body class="bg-surface-950 text-white font-sans antialiased">
+  <body>
     <slot />
+
+    <script>
+      // Scroll reveal
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+      // Sticky nav scroll effect
+      const header = document.getElementById('site-header');
+      if (header) {
+        window.addEventListener('scroll', () => {
+          if (window.scrollY > 20) {
+            header.classList.add('scrolled');
+          } else {
+            header.classList.remove('scrolled');
+          }
+        }, { passive: true });
+      }
+    </script>
   </body>
 </html>

@@ -1,57 +1,187 @@
 ---
-const steps = [
-  {
-    icon: '⬆️',
-    title: 'Upload Your Video',
-    description: 'Drag and drop or select any video file. We support MP4, MOV, AVI, MKV, and WebM formats up to 200MB.',
-    color: 'from-blue-500 to-blue-600',
-    bgColor: 'bg-blue-500/10',
-  },
-  {
-    icon: '🧠',
-    title: 'AI Transcription',
-    description: 'Our AI powered by OpenAI Whisper analyzes the audio, transcribes speech, and generates precise subtitles with timestamps.',
-    color: 'from-purple-500 to-purple-600',
-    bgColor: 'bg-purple-500/10',
-  },
-  {
-    icon: '🎬',
-    title: 'Download Result',
-    description: 'Get your video with professional subtitles burned in. Ready for social media, YouTube, or any platform.',
-    color: 'from-green-500 to-green-600',
-    bgColor: 'bg-green-500/10',
-  },
-];
 ---
+<section id="how-it-works" style="padding: 120px 0; position: relative;">
+  <style>
+    .hiw-container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    .hiw-header {
+      text-align: center;
+      margin-bottom: 72px;
+    }
+    .hiw-title {
+      font-size: clamp(32px, 4.5vw, 48px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+    .hiw-sub {
+      font-size: 16px;
+      color: var(--text-secondary);
+      margin-top: 14px;
+      max-width: 480px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .hiw-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    @media (max-width: 768px) {
+      .hiw-grid { grid-template-columns: 1fr; }
+    }
+    .hiw-card {
+      position: relative;
+      padding: 36px 32px;
+      border-radius: var(--radius-xl);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      transition: all var(--transition-normal);
+      overflow: hidden;
+      cursor: default;
+    }
+    .hiw-card::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, transparent, transparent);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      transition: background var(--transition-normal);
+    }
+    .hiw-card:hover {
+      background: var(--surface-hover);
+      transform: translateY(-6px);
+      box-shadow: var(--shadow-md), var(--shadow-glow);
+      border-color: rgba(108,92,231,0.3);
+    }
 
-<section id="how-it-works" class="py-24 relative">
-  <div class="max-w-7xl mx-auto px-6">
+    .hiw-step-number {
+      position: absolute;
+      top: 22px;
+      right: 26px;
+      font-size: 52px;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--border-subtle);
+      letter-spacing: -0.05em;
+      user-select: none;
+      transition: color var(--transition-normal);
+    }
+    .hiw-card:hover .hiw-step-number {
+      color: rgba(108,92,231,0.15);
+    }
+
+    .hiw-icon-wrap {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+      font-size: 24px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 1;
+    }
+    .hiw-icon-wrap.purple {
+      background: rgba(108,92,231,0.15);
+      box-shadow: 0 0 0 1px rgba(108,92,231,0.2);
+    }
+    .hiw-icon-wrap.pink {
+      background: rgba(236,72,153,0.12);
+      box-shadow: 0 0 0 1px rgba(236,72,153,0.2);
+    }
+    .hiw-icon-wrap.teal {
+      background: rgba(20,184,166,0.12);
+      box-shadow: 0 0 0 1px rgba(20,184,166,0.2);
+    }
+
+    .hiw-card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+    .hiw-card-desc {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+    }
+
+    .hiw-connector {
+      display: none;
+    }
+    @media (min-width: 768px) {
+      .hiw-grid {
+        position: relative;
+      }
+    }
+  </style>
+
+  <div class="hiw-container">
     <!-- Header -->
-    <div class="text-center mb-16">
-      <p class="text-primary-400 text-sm font-medium uppercase tracking-widest mb-3">How It Works</p>
-      <h2 class="text-4xl md:text-5xl font-bold">
-        Three simple steps to
-        <span class="bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">captioned videos</span>
+    <div class="hiw-header reveal">
+      <div class="section-label">How It Works</div>
+      <h2 class="hiw-title">
+        From upload to viral —<br>
+        <span class="gradient-text">three simple steps</span>
       </h2>
+      <p class="hiw-sub">No complex editing. No timeline headaches. Just captions that actually look good.</p>
     </div>
 
-    <!-- Steps -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-      {steps.map((step, i) => (
-        <div class="relative group">
-          {/* Step number */}
-          <div class="absolute -top-4 -left-2 text-7xl font-black text-surface-800/50 select-none group-hover:text-surface-700/50 transition-colors">
-            {String(i + 1).padStart(2, '0')}
-          </div>
-          <div class="relative bg-surface-900/80 border border-surface-700 rounded-2xl p-8 hover:border-surface-600 transition-all duration-300 hover:-translate-y-1">
-            <div class={`w-14 h-14 rounded-2xl ${step.bgColor} flex items-center justify-center text-2xl mb-6`}>
-              {step.icon}
-            </div>
-            <h3 class="text-lg font-semibold mb-3">{step.title}</h3>
-            <p class="text-surface-400 text-sm leading-relaxed">{step.description}</p>
-          </div>
+    <!-- Cards -->
+    <div class="hiw-grid stagger reveal">
+      <!-- Step 1 -->
+      <div class="hiw-card">
+        <div class="hiw-step-number">01</div>
+        <div class="hiw-icon-wrap purple">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
         </div>
-      ))}
+        <h3 class="hiw-card-title">Upload Your Video</h3>
+        <p class="hiw-card-desc">Drag and drop your Reel, Short, or TikTok. MP4, MOV, MKV, WebM — up to 5 minutes and 250MB. We handle the rest.</p>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="hiw-card">
+        <div class="hiw-step-number">02</div>
+        <div class="hiw-icon-wrap pink">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a10 10 0 1 0 10 10"/>
+            <path d="M12 6v6l4 2"/>
+            <circle cx="18" cy="6" r="3" fill="#f472b6" stroke="none" opacity="0.4"/>
+          </svg>
+        </div>
+        <h3 class="hiw-card-title">AI Captions Instantly</h3>
+        <p class="hiw-card-desc">Our AI (powered by Sarvam + Groq) transcribes every word with precise timestamps — including Hinglish, Hindi, and English mixed audio.</p>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="hiw-card">
+        <div class="hiw-step-number">03</div>
+        <div class="hiw-icon-wrap teal">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+            <line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+        </div>
+        <h3 class="hiw-card-title">Style & Export</h3>
+        <p class="hiw-card-desc">Pick a premium caption template, tweak words in the real-time editor, and export the final video — no watermark during beta.</p>
+      </div>
     </div>
   </div>
 </section>
