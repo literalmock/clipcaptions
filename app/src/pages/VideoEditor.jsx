@@ -635,6 +635,7 @@ const VideoEditor = () => {
         <nav className="icon-sidebar">
           {[
             { id: 'captions', Icon: Captions, label: 'Captions' },
+            { id: 'design', Icon: Type, label: 'Style' },
           ].map(({ id: pid, Icon, label }) => (
             <button
               key={pid}
@@ -649,7 +650,7 @@ const VideoEditor = () => {
         </nav>
 
         {/* ── Left column (Captions + Timeline) ───────────────────────── */}
-        <div className={`editor-left${captionsCollapsed ? ' collapsed' : ''}${isVertical && !captionsCollapsed ? ' vertical-mode' : ''}`}>
+        <div className={`editor-left${captionsCollapsed ? ' collapsed' : ''}${isVertical && !captionsCollapsed ? ' vertical-mode' : ''} ${activePanel !== 'captions' ? 'mobile-hidden' : ''}`}>
           <CaptionListPanel
             subtitles={subtitles}
             selectedId={selectedId}
@@ -721,7 +722,7 @@ const VideoEditor = () => {
         </div>
 
         {/* ── Properties panel ─────────────────────────────────────────── */}
-        <div className="properties-panel">
+        <div className={`properties-panel ${activePanel !== 'design' ? 'mobile-hidden' : ''}`}>
           <CaptionPropertiesPanel
             subtitle={selectedSubtitle}
             onUpdateSubtitle={updateSubtitle}

@@ -65,13 +65,13 @@ const Dashboard = () => {
     <div className="flex flex-col h-full w-full relative">
       
       {/* Top Bar */}
-      <header className="h-[72px] flex items-center justify-between shrink-0 mb-6">
-        <div>
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0 mb-6">
+        <div className="flex items-center h-[32px] md:h-[72px]">
           <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Home</h2>
         </div>
 
         {/* Search Bar */}
-        <div className="relative w-full max-w-md hidden md:block group">
+        <div className="relative w-full md:max-w-md group">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <svg className="h-4 w-4 text-[var(--text-secondary)] group-focus-within:text-[var(--accent-primary)] transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -86,13 +86,13 @@ const Dashboard = () => {
             onChange={(e) => setSearch(e.target.value)}
           />
           <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-            <span className="text-[10px] font-mono text-[var(--text-tertiary)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 shadow-sm bg-[var(--bg-primary)]">
+            <span className="hidden md:inline-flex text-[10px] font-mono text-[var(--text-tertiary)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 shadow-sm bg-[var(--bg-primary)]">
               ⌘K
             </span>
           </div>
         </div>
         
-        {/* Empty block to maintain center justification for search bar */}
+        {/* Empty block to maintain center justification for search bar on desktop */}
         <div className="w-16 hidden md:block"></div>
       </header>
 

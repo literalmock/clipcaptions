@@ -96,8 +96,8 @@ const VideoCard = ({ video, onDelete }) => {
         <div className="flex-1" />
 
         {/* Footer Actions Row */}
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-light)] pt-4 mt-1">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-light)] pt-4 mt-1">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               to={`/editor/${video._id}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-transparent border border-[var(--border-subtle)] text-[var(--text-secondary)] text-[12px] font-semibold rounded-lg hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition-all"

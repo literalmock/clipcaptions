@@ -128,8 +128,7 @@ export const incrementExportUsage = async (email) => {
  */
 export const checkStorageLimit = async (req, res, next) => {
   try {
-    const mongoose = (await import('mongoose')).default;
-    const Video = mongoose.model('Video');
+    const Video = (await import('../models/Video.js')).default;
     
     // Natively aggregate the bytes of all stored videos
     const storageQuery = await Video.aggregate([

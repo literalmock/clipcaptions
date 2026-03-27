@@ -712,3 +712,65 @@ body {
     @apply antialiased;
   }
 }
+
+/* ─── Mobile Editor Layout ─────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .editor-header {
+    height: 60px;
+    padding: 0 10px;
+  }
+  .header-btn {
+    padding: 6px 8px;
+  }
+  .header-left .header-project-name {
+    display: none;
+  }
+  
+  .editor-body {
+    flex-direction: column;
+  }
+  
+  .editor-center {
+    flex: none;
+    height: 40vh;
+    min-height: 250px;
+    max-height: 400px;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+    order: -1; 
+  }
+  
+  .video-preview-area {
+    width: 100% !important;
+    padding: 0;
+  }
+
+  .icon-sidebar {
+    width: 100%;
+    flex-direction: row;
+    padding: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    height: auto;
+  }
+  
+  .sidebar-icon-btn {
+    flex: 1;
+    height: 48px;
+    flex-direction: row;
+    gap: 8px;
+    font-size: 13px;
+  }
+  
+  .editor-left, .properties-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1;
+    border-left: none !important;
+    border-right: none !important;
+  }
+  
+  .mobile-hidden {
+    display: none !important;
+  }
+}

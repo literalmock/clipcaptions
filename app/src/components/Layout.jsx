@@ -8,9 +8,9 @@ const Layout = () => {
   const navigate = useNavigate();
   const [credits, setCredits] = useState(null);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    // Initial theme setup
     if (theme === 'light') {
       document.documentElement.classList.add('light');
     } else {
@@ -51,6 +51,8 @@ const Layout = () => {
     navigate('/login');
   };
 
+  const closeMobileMenu = () => setIsMobileMenuOpen(false);
+
   const links = [
     { to: '/dashboard', label: 'Home', icon: (
       <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -71,12 +73,43 @@ const Layout = () => {
   ];
 
   return (
-    <div className="h-screen flex bg-[var(--bg-primary)] text-[var(--text-primary)] font-sans overflow-hidden transition-colors duration-300">
-      {/* Sidebar */}
-      <aside className="w-[260px] h-screen bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] flex flex-col shrink-0 transition-colors duration-300 z-20">
+    <div className="h-[100dvh] flex flex-col md:flex-row bg-[var(--bg-primary)] text-[var(--text-primary)] font-sans overflow-hidden transition-colors duration-300">
+      
+      {/* Mobile Top Bar */}
+      <div className="md:hidden h-[60px] flex items-center justify-between px-4 bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)] shrink-0 z-30">
+        <h1 className="text-lg font-bold flex items-center gap-2">
+          <span className="text-[var(--text-primary)] tracking-tight">Clip Captions</span>
+          <span className="text-[var(--accent-primary)]">⚡</span>
+        </h1>
+        <button 
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          className="p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          {isMobileMenuOpen ? (
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {/* Mobile Overlay Backdrop */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-300"
+          onClick={closeMobileMenu}
+        />
+      )}
+
+      {/* Sidebar (Desktop static, Mobile off-canvas) */}
+      <aside className={`fixed md:relative inset-y-0 left-0 w-[260px] h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] flex flex-col shrink-0 transition-transform duration-300 ease-in-out z-50 md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         
-        {/* Logo */}
-        <div className="h-[72px] px-6 flex flex-col justify-center shrink-0 border-b border-[var(--border-light)] relative z-20 bg-[var(--bg-sidebar)]">
+        {/* Logo (Desktop only) */}
+        <div className="hidden md:flex h-[72px] px-6 flex-col justify-center shrink-0 border-b border-[var(--border-light)] relative z-20 bg-[var(--bg-sidebar)]">
           <h1 className="text-xl font-bold flex items-center gap-2">
             <span className="text-[var(--text-primary)] tracking-tight">Clip Captions</span>
             <span className="text-[var(--accent-primary)]">⚡</span>
@@ -86,12 +119,18 @@ const Layout = () => {
           </p>
         </div>
 
+        {/* Mobile menu header padding */}
+        <div className="md:hidden h-[60px] flex items-center px-6 border-b border-[var(--border-light)] shrink-0">
+          <span className="text-[12px] font-bold text-[var(--text-tertiary)] uppercase tracking-widest">Navigation</span>
+        </div>
+
         {/* Navigation */}
         <nav className="flex-1 px-3 py-6 space-y-1 overflow-y-auto w-full custom-scrollbar relative z-10">
           {links.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
+              onClick={closeMobileMenu}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-0 h-11 rounded-lg text-[14px] font-medium transition-[var(--transition-fast)] border-l-[3px] ${
                   isActive
@@ -216,7 +255,7 @@ const Layout = () => {
 
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto overflow-x-hidden relative h-full">
-        <div className="max-w-7xl mx-auto px-8 py-8 h-full">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8 h-full">
           <Outlet />
         </div>
       </main>
