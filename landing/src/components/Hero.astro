@@ -1,4 +1,6 @@
 ---
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://clipcaptions.video';
+const displayUrl = appUrl.replace(/^https?:\/\//, '');
 ---
 <section class="hero-section">
   <style>
@@ -433,7 +435,7 @@
           </div>
           <div class="chrome-url">
             <div class="chrome-url-dot"></div>
-            <span class="chrome-url-text">clipcaptions.video/editor</span>
+            <span class="chrome-url-text">{displayUrl}/editor</span>
           </div>
         </div>
 

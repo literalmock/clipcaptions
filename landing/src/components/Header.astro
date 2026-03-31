@@ -1,4 +1,5 @@
 ---
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://clipcaptions.video';
 ---
 <header id="site-header" style="
   position: fixed;
@@ -140,7 +141,7 @@
 
     <!-- Actions -->
     <div class="nav-actions">
-      <a href="https://clipcaptions.video/login" class="nav-login">Log in</a>
+      <a href={`${appUrl}/login`} class="nav-login">Log in</a>
       <a href="#early-access" class="nav-cta">Get Early Access</a>
       <button class="nav-mobile-toggle" aria-label="Menu">
         <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
