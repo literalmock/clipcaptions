@@ -59,6 +59,7 @@ betaUserSchema.methods.resetDailyUsageIfNeeded = function () {
     this.usage.videosToday = 0;
     this.usage.exportsToday = 0;
     this.usage.lastUsageReset = now;
+    this.markModified('usage');
     return true; // indicates a reset occurred
   }
   return false;

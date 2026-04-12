@@ -177,6 +177,11 @@ router.get('/usage', async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
+    // Attempt to reset counters if the day changed since last action
+    if (user.resetDailyUsageIfNeeded()) {
+      await user.save();
+    }
+
     // Lookup real Auth User to get the correct ObjectId for Video aggregation
     const User = mongoose.model('User');
     const authUser = await User.findOne({ email: email.toLowerCase().trim() });
