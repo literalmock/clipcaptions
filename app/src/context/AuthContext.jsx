@@ -25,10 +25,12 @@ export const AuthProvider = ({ children }) => {
    * Sign in with Google using BetterAuth.
    * OAuth will redirect the page to Google, and then back.
    */
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = async (isSignUp = false) => {
     const result = await authClient.signIn.social({ 
       provider: 'google',
-      callbackURL: '/dashboard'
+      callbackURL: window.location.origin + '/dashboard',
+      errorCallbackURL: window.location.origin + (isSignUp ? '/signup?error=signup_failed' : '/signup?error=account_not_found'),
+      ...(isSignUp ? { requestSignUp: true } : {})
     });
     if (result.error) throw new Error(result.error.message || 'Google Login failed');
     return result;

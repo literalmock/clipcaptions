@@ -12,6 +12,14 @@ const Dashboard = () => {
   const [deletingId, setDeletingId] = useState(null);
   const searchInputRef = useRef(null);
 
+  const [accessChecked, setAccessChecked] = useState(false);
+  const [hasAccess, setHasAccess] = useState(false);
+  const [usage, setUsage] = useState(null);
+  const [limits, setLimits] = useState(null);
+  const [inviteCode, setInviteCode] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [inviteLoading, setInviteLoading] = useState(false);
+
   const fetchVideos = useCallback(async () => {
     try {
       const { data } = await api.get('/video/list');
@@ -24,10 +32,35 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
-    fetchVideos();
+    if (!user?.email) return;
+    const checkAccess = async () => {
+      try {
+        const { data } = await api.post('/api/invite/check-access', { email: user.email });
+        if (data.hasAccess) {
+          setHasAccess(true);
+          setUsage(data.usage);
+          setLimits(data.limits);
+          fetchVideos(); // Only fetch videos if they have access
+        } else {
+          setHasAccess(false);
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('Failed to check access', err);
+        setLoading(false);
+      } finally {
+        setAccessChecked(true);
+      }
+    };
+    checkAccess();
+  }, [user?.email, fetchVideos]);
+
+  // Periodic fetch if has access
+  useEffect(() => {
+    if (!hasAccess) return;
     const interval = setInterval(fetchVideos, 10000);
     return () => clearInterval(interval);
-  }, [fetchVideos]);
+  }, [hasAccess, fetchVideos]);
 
   // Command+K shortcut for search
   useEffect(() => {
@@ -54,6 +87,29 @@ const Dashboard = () => {
     } catch (err) {
       alert('Failed to delete video: ' + (err.response?.data?.message || err.message));
       setDeletingId(null);
+    }
+  };
+
+  const handleInviteSubmit = async (e) => {
+    e.preventDefault();
+    if (!inviteCode.trim()) {
+      setInviteError('Please enter a code');
+      return;
+    }
+    setInviteLoading(true);
+    setInviteError('');
+    try {
+      const { data } = await api.post('/api/invite/validate', { code: inviteCode, email: user.email });
+      if (data.success) {
+        setHasAccess(true);
+        setUsage(data.user?.usage || { videosToday: 0, exportsToday: 0 });
+        setLimits(data.limits);
+        fetchVideos();
+      }
+    } catch (err) {
+      setInviteError(err.response?.data?.message || err.message || 'Validation failed');
+    } finally {
+      setInviteLoading(false);
     }
   };
 
@@ -84,6 +140,7 @@ const Dashboard = () => {
             placeholder="Search videos..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            disabled={!hasAccess}
           />
           <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
             <span className="hidden md:inline-flex text-[10px] font-mono text-[var(--text-tertiary)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 shadow-sm bg-[var(--bg-primary)]">
@@ -97,11 +154,18 @@ const Dashboard = () => {
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 space-y-10 pb-12">
+      <div className={`flex-1 space-y-10 pb-12 transition-opacity duration-300 ${!hasAccess ? 'opacity-20 pointer-events-none select-none blur-sm' : ''}`}>
         {/* Upload Dropzone */}
         <section>
           <UploadZone onUploadComplete={(video) => {
             setVideos((prev) => [video, ...prev]);
+            // Re-fetch usage stats after upload
+            api.get(`/api/invite/usage?email=${user?.email}`).then(({ data }) => {
+              if (data.success) {
+                setUsage(data.usage);
+                setLimits(data.limits);
+              }
+            }).catch(console.error);
           }} />
         </section>
 
@@ -152,6 +216,53 @@ const Dashboard = () => {
         </section>
       </div>
 
+      {/* Beta Access Required Overlay */}
+      {accessChecked && !hasAccess && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center -m-8 p-8" style={{ minHeight: 'calc(100vh - 64px)' }}>
+          <div className="bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-2xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(0,0,0,0.8)] relative overflow-hidden animate-in fade-in zoom-in-95 duration-300">
+            <div className="absolute top-0 left-0 w-full h-1 bg-[var(--accent-primary)]"></div>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center mb-5 text-[var(--accent-primary)] bg-[var(--accent-glow)] border border-[var(--border-subtle)]">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+              </svg>
+            </div>
+            <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-2">Beta Access Required</h2>
+            <p className="text-[var(--text-secondary)] text-[14px] leading-relaxed mb-6">
+              Clip Captions is currently in private beta. Please enter your invite code to activate your account and start generating captions.
+            </p>
+            <form onSubmit={handleInviteSubmit} className="space-y-4">
+              <div>
+                <input
+                  type="text"
+                  placeholder="QS-XXXXXX"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] rounded-xl px-4 py-3.5 text-[var(--text-primary)] outline-none font-mono uppercase tracking-widest transition-colors focus:ring-4 focus:ring-[var(--accent-glow)]"
+                />
+                {inviteError && (
+                  <p className="text-[var(--error)] text-[12px] font-medium mt-2 flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    {inviteError}
+                  </p>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={inviteLoading}
+                className="w-full font-bold rounded-xl py-3.5 shadow-[0_4px_14px_var(--accent-glow)] text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 flex items-center justify-center gap-2 cursor-pointer"
+                style={{ background: 'var(--accent-gradient)' }}
+              >
+                {inviteLoading ? (
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                ) : (
+                  'Unlock Access'
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Custom Delete Confirmation Modal */}
       {deletingId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -168,13 +279,13 @@ const Dashboard = () => {
             <div className="flex gap-3 justify-end">
               <button 
                 onClick={() => setDeletingId(null)}
-                className="px-4 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)] rounded-xl transition-colors"
+                className="px-4 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)] rounded-xl transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button 
                 onClick={executeDelete}
-                className="px-4 py-2.5 text-[13px] font-semibold text-white bg-[var(--error)] hover:bg-[#b91c1c] rounded-xl shadow-sm transition-colors"
+                className="px-4 py-2.5 text-[13px] font-semibold text-white bg-[var(--error)] hover:bg-[#b91c1c] rounded-xl shadow-sm transition-colors cursor-pointer"
               >
                 Delete Permanently
               </button>

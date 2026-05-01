@@ -103,6 +103,224 @@ const Easing = {
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 function lerp(a, b, t)    { return a + (b - a) * t; }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 1 — DATA MODEL
+// Caption blocks may now carry an optional `manualBreaks` field:
+//   manualBreaks: number[]  — word indices where a new line must start
+// Fully backward-compatible: absence of manualBreaks === automatic layout.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 2 — LINE GROUPING ENGINE
+// computeLines() is the single source of truth for turning a flat word array
+// into display lines. Priority order:
+//   1. manualBreaks (explicit user overrides)
+//   2. maxWordsPerLine  (template wordsPerLine > 0)
+//   3. width-first wrapping with punctuation / no-break rules
+//
+// @param {Array<{text:string, width:number, idx:number}>} measured
+//   Pre-measured word objects (text already transformed, widths in px).
+// @param {number[]} manualBreaks  — word indices that must start a new line
+// @param {{ wordSpacing:number, maxW:number, wordsPerLine:number,
+//            forceSingleLine:boolean }} config
+// @returns {Array<Array<{text,width,idx}>>}  lines
+// ─────────────────────────────────────────────────────────────────────────────
+const _NO_BREAK_WORDS = new Set([
+  'a','an','the','this','that','these','those',
+  'my','your','his','her','its','our','their',
+  'to','for','in','on','at','by','of','with','from','into','onto','upon',
+  'and','but','or','nor','so','yet',
+  'am','is','are','was','were','be','been','being',
+  'have','has','had','do','does','did',
+  'will','would','shall','should','can','could','may','might','must',
+  // Hindi/Hinglish
+  'ka','ki','ke','ko','se','me','ne','pe','hai','hain','tha','thi',
+  'ye','wo','jo','kya','aur','ya','par','lekin','magar','toh','bhi','hi',
+]);
+const _PUNCT_BREAK = /[.!?।॥]+$/;
+
+export function computeLines(measured, manualBreaks = [], config = {}) {
+  const { wordSpacing = 0, maxW = Infinity, wordsPerLine = 0, forceSingleLine = false } = config;
+  const breaks = new Set(manualBreaks);
+
+  // Stage 1 override: single-line template
+  if (forceSingleLine) return [measured];
+
+  // Stage 2a: fixed count (wordsPerLine > 0) with manual breaks respected
+  if (wordsPerLine > 0) {
+    const lines = [];
+    let current = [];
+    for (const word of measured) {
+      if ((breaks.has(word.idx) && current.length > 0) ||
+          (current.length >= wordsPerLine)) {
+        lines.push(current);
+        current = [];
+      }
+      current.push(word);
+    }
+    if (current.length) lines.push(current);
+    return lines;
+  }
+
+  // Stage 2b: width-first with manual breaks + linguistic rules
+  const lines = [];
+  let current = [];
+  let currentW = 0;
+
+  const flush = () => { if (current.length) { lines.push(current); current = []; currentW = 0; } };
+
+  for (let i = 0; i < measured.length; i++) {
+    const word = measured[i];
+    const prevWord = measured[i - 1];
+    const addW = word.width + (current.length > 0 ? wordSpacing : 0);
+
+    // Manual break takes absolute priority
+    if (breaks.has(word.idx) && current.length > 0) { flush(); }
+
+    // Width overflow → try to wrap, but respect no-break-after rule
+    else if (currentW + addW > maxW && current.length > 0) {
+      const prevText = prevWord?.text?.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '') ?? '';
+      const isNoBreak = _NO_BREAK_WORDS.has(prevText);
+      if (!isNoBreak) flush();
+      // if no-break: keep going (overflow is lesser evil than broken grammar)
+    }
+
+    current.push(word);
+    currentW += addW;
+
+    // Force break after sentence-ending punctuation
+    if (_PUNCT_BREAK.test(word.text) && i < measured.length - 1) { flush(); }
+  }
+  flush();
+
+  // Avoid lonely single-word last line — merge up if possible
+  if (lines.length >= 2) {
+    const last = lines[lines.length - 1];
+    const prev = lines[lines.length - 2];
+    if (last.length === 1 && !breaks.has(last[0].idx)) {
+      const mergedW = prev.reduce((a, w, i) => a + w.width + (i < prev.length - 1 ? wordSpacing : 0), 0)
+                    + wordSpacing + last[0].width;
+      if (mergedW <= maxW * 1.15) { // allow slight overflow to avoid orphan
+        lines[lines.length - 2] = [...prev, ...last];
+        lines.pop();
+      }
+    }
+  }
+
+  return lines;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 4 — MANUAL LINE CONTROL (pure functions, no mutations)
+// These operate on caption block objects and return NEW objects.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Insert a line break before word at `wordIndex`. */
+export function moveWordToNextLine(block, wordIndex) {
+  if (wordIndex <= 0) return block;
+  const breaks = new Set(block.manualBreaks ?? []);
+  breaks.add(wordIndex);
+  return { ...block, manualBreaks: [...breaks].sort((a, b) => a - b) };
+}
+
+/** Remove the line break before word at `wordIndex`. */
+export function moveWordToPrevLine(block, wordIndex) {
+  if (wordIndex <= 0) return block;
+  const breaks = new Set(block.manualBreaks ?? []);
+  breaks.delete(wordIndex);
+  return { ...block, manualBreaks: [...breaks].sort((a, b) => a - b) };
+}
+
+/**
+ * Split a caption block into two at `wordIndex`.
+ * Returns [blockA, blockB].
+ */
+export function splitCaption(block) {
+  // splitCaption(block, wordIndex)
+  return function(wordIndex) {
+    const words = block.words ?? [];
+    if (wordIndex <= 0 || wordIndex >= words.length) return [block];
+    const wordsA = words.slice(0, wordIndex);
+    const wordsB = words.slice(wordIndex);
+    const blockA = {
+      ...block,
+      end: wordsA[wordsA.length - 1].end,
+      text: wordsA.map(w => w.word).join(' '),
+      words: wordsA,
+      manualBreaks: (block.manualBreaks ?? []).filter(b => b < wordIndex),
+    };
+    const blockB = {
+      ...block,
+      id: `${block.id ?? block.start}_split`,
+      start: wordsB[0].start,
+      text: wordsB.map(w => w.word).join(' '),
+      words: wordsB,
+      manualBreaks: (block.manualBreaks ?? [])
+        .filter(b => b >= wordIndex)
+        .map(b => b - wordIndex),
+    };
+    return [blockA, blockB];
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 5 — RENDER HOOK SYSTEM
+// These hooks are called per-word during drawing. They receive a `wordState`
+// snapshot and the canvas ctx. Stage 5 defines the interface only.
+// Effects are added in Stages 6–7.
+//
+// wordState shape:
+//   { x, y, width, height, fontSize, isActive, progress, easedProgress }
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Stage 6 — SPOTLIGHT EFFECT
+ * Draws a radial glow BEHIND the active word.
+ * Called before fillText so glow stays below text.
+ */
+function applySpotlight(ctx, wordState, config = {}) {
+  if (!wordState.isActive) return;
+  const { color = 'rgba(255,255,255,0.18)', enabled = true } = config;
+  if (!enabled) return;
+
+  const { x, y, width, fontSize, easedProgress } = wordState;
+  const cx = x + width / 2;
+  const cy = y;
+  const radius = (width * 0.8 + easedProgress * 20) * easedProgress; // fade-in with progress
+  if (radius <= 0) return;
+
+  ctx.save();
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = grad;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
+/**
+ * Stage 7 — EMPHASIZE EFFECT (POP)
+ * Applies a scale-pop + color-shift transform to the active word.
+ * Must be called with ctx.save() already active; uses ctx.translate+scale.
+ * Returns { scaleApplied: boolean } so the caller can reset transform.
+ */
+function applyEmphasis(ctx, wordState, config = {}) {
+  if (!wordState.isActive) return { scaleApplied: false };
+  const { scaleAmplitude = 0.18, enabled = true } = config;
+  if (!enabled) return { scaleApplied: false };
+
+  const { x, y, width, fontSize, progress, easedProgress } = wordState;
+  // sin-based pop: peaks at progress=0.5, returns to 1 at progress=1
+  const scale = 1 + scaleAmplitude * Math.sin(easedProgress * Math.PI);
+  const cx = x + width / 2;
+  const cy = y;
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.translate(-cx, -cy);
+  return { scaleApplied: true };
+}
+
 // ─── Color helpers ───────────────────────────────────────────────────────────
 
 function parseColor(color) {
@@ -276,19 +494,19 @@ export class CanvasCaptionRenderer {
     // Restore default font
     ctx.font = fontSpec();
 
-    // ── Line wrapping ─────────────────────────────────────────────────────────
-    let lines;
-    if (t.forceSingleLine) {
-      lines = [measured];
-    } else {
-      const wpl = t.wordsPerLine || 0;
-      lines = wpl > 0
-        ? this._splitByCount(measured, wpl)
-        : this._wrapByWidth(measured, wordSpacing, maxW);
-    }
+    // ── STAGE 3: Line wrapping via computeLines ───────────────────────────────
+    // manualBreaks from block data model (Stage 1) are forwarded here.
+    // wordFlow config from template (Stage 10) is forwarded here.
+    const wordFlow = t.wordFlow ?? {};
+    const manualBreaks = Array.isArray(block.manualBreaks) ? block.manualBreaks : [];
+    let lines = computeLines(measured, manualBreaks, {
+      wordSpacing,
+      maxW,
+      wordsPerLine: wordFlow.maxWordsPerLine ?? t.wordsPerLine ?? 0,
+      forceSingleLine: t.forceSingleLine ?? false,
+    });
 
     // ── Post-wrap auto-shrink: shrink font if ANY line still exceeds maxW ─────────
-    // This catches long individual words or high letter-spacing that bypass wrapping.
     if (!t.forceSingleLine && lines.length > 0) {
       const longestW = Math.max(...lines.map((l) =>
         l.reduce((a, w, i) => a + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
@@ -296,16 +514,16 @@ export class CanvasCaptionRenderer {
       if (longestW > maxW) {
         const minFS = Math.round(H * (t.minFontSizeRatio ?? 0.018));
         fontSize = Math.max(minFS, Math.floor(fontSize * (maxW / longestW)));
-        // Re-measure and re-wrap with the shrunk font
         ctx.font = fontSpec(measureWeight);
         const remeasured = wordObjs.map((w, i) => ({
           text: w.word, width: ctx.measureText(w.word).width, idx: i,
         }));
         ctx.font = fontSpec();
-        const wpl2 = t.wordsPerLine || 0;
-        lines = wpl2 > 0
-          ? this._splitByCount(remeasured, wpl2)
-          : this._wrapByWidth(remeasured, wordSpacing, maxW);
+        lines = computeLines(remeasured, manualBreaks, {
+          wordSpacing, maxW,
+          wordsPerLine: wordFlow.maxWordsPerLine ?? t.wordsPerLine ?? 0,
+          forceSingleLine: t.forceSingleLine ?? false,
+        });
       }
     }
 
@@ -471,12 +689,61 @@ export class CanvasCaptionRenderer {
           wordOpacity = 1.0;
         }
 
+        // ── STAGE 5: Build wordState for render hooks ─────────────────────
+        // Also read per-word effect set from right-click context menu
+        const wordEffectTag = wordObjs[i]?.effect; // 'emphasize' | 'spotlight' | null
+
+        // Per-word effect overrides color and adds glow
+        const emphColor = t.emphasizeColor || '#a3ff12';
+        const spotColor = t.spotlightColor || '#fbbf24';
+
+        if (wordEffectTag === 'emphasize') {
+          wordColor  = emphColor;
+          wordWeight = '800';
+        } else if (wordEffectTag === 'spotlight') {
+          wordColor  = spotColor;
+          wordWeight = '800';
+        }
+
+        const wordState = {
+          x: lineX, y: lineY, width: word.width, height: fontSize, fontSize,
+          isActive: isActive || Boolean(wordEffectTag),
+          progress: wordProgress,
+          easedProgress: wordEffectTag ? 1 : easedWord,
+        };
+
+        // ── Per-word glow (always on for marked words) ────────────────────────────
+        if (wordEffectTag === 'spotlight') {
+          // Parse spotColor hex to rgba for the glow
+          const s = spotColor;
+          const sr = parseInt(s.slice(1,3)||'fb',16), sg = parseInt(s.slice(3,5)||'bf',16), sb = parseInt(s.slice(5,7)||'24',16);
+          applySpotlight(ctx, { ...wordState, isActive: true, easedProgress: 1 }, {
+            enabled: true,
+            color: `rgba(${sr},${sg},${sb},0.25)`,
+          });
+        } else if (wordEffectTag === 'emphasize') {
+          const e = emphColor;
+          const er = parseInt(e.slice(1,3)||'a3',16), eg = parseInt(e.slice(3,5)||'ff',16), eb = parseInt(e.slice(5,7)||'12',16);
+          applySpotlight(ctx, { ...wordState, isActive: true, easedProgress: 1 }, {
+            enabled: true,
+            color: `rgba(${er},${eg},${eb},0.20)`,
+          });
+        }
+
+        // ── STAGE 6: Template-level Spotlight (drawn BEFORE text, behind it) ─
+        const spotlightCfg = t.effects?.spotlight ?? t.spotlight;
+        if (spotlightCfg?.enabled && !wordEffectTag) applySpotlight(ctx, wordState, spotlightCfg);
+
         // ── Apply font + opacity (outer save wraps everything) ───────────────
         ctx.font = fontSpec(wordWeight);
         ctx.save();
         if (wordOpacity < 1.0) {
           ctx.globalAlpha = (ctx.globalAlpha ?? 1) * wordOpacity;
         }
+
+        // ── STAGE 7: Emphasize / Pop (scale transform, pre-draw) ──────────
+        const emphasisCfg = t.effects?.emphasize ?? t.emphasize;
+        if (emphasisCfg?.enabled) applyEmphasis(ctx, wordState, emphasisCfg);
 
         // ── Shadow (inner save, only when shadow exists) ──────────────────
         if (t.text.shadow) {
@@ -541,32 +808,14 @@ export class CanvasCaptionRenderer {
     }));
   }
 
+  // STAGE 3 NOTE: _wrapByWidth and _splitByCount are now superseded by
+  // the module-level computeLines() function. Kept for any external callers.
   _wrapByWidth(measured, wordSpacing, maxW) {
-    const lines = [];
-    let current = [];
-    let currentW = 0;
-
-    for (const word of measured) {
-      const addW = word.width + (current.length > 0 ? wordSpacing : 0);
-      if (currentW + addW > maxW && current.length > 0) {
-        lines.push(current);
-        current  = [word];
-        currentW = word.width;
-      } else {
-        current.push(word);
-        currentW += addW;
-      }
-    }
-    if (current.length > 0) lines.push(current);
-    return lines;
+    return computeLines(measured, [], { wordSpacing, maxW, wordsPerLine: 0 });
   }
 
   _splitByCount(measured, n) {
-    const lines = [];
-    for (let i = 0; i < measured.length; i += n) {
-      lines.push(measured.slice(i, i + n));
-    }
-    return lines;
+    return computeLines(measured, [], { wordSpacing: 0, maxW: Infinity, wordsPerLine: n });
   }
 }
 

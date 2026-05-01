@@ -254,7 +254,7 @@ const UploadZone = ({ onUploadComplete }) => {
 
       onUploadComplete?.(data.video);
     } catch (err) {
-      setError(err.message || 'Upload failed');
+      setError(err.response?.data?.message || err.message || 'Upload failed');
     } finally {
       setUploading(false);
       setPhase('');

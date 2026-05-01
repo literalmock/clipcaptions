@@ -319,11 +319,12 @@ const TextTab = ({ subtitle, onUpdateSubtitle, onUpdateStyle }) => {
   );
 };
 
+
 /* ─────────────────────────────────────────────────────────
    TEMPLATES TAB
    Shows caption themes incluing Ali Abdaal
 ───────────────────────────────────────────────────────── */
-const TemplatesTab = ({ subtitle, onUpdateStyle }) => {
+const TemplatesTab = ({ subtitle, onUpdateStyle, onRemoveEmphasis }) => {
   const st = subtitle.style || {};
   const activeTheme = st.theme || 'classic';
 
@@ -443,6 +444,72 @@ const TemplatesTab = ({ subtitle, onUpdateStyle }) => {
           </p>
         </div>
       )}
+
+      {/* ═══ EMPHASIS SECTION (Kalakar-style) ═══════════════════════════════ */}
+      {(() => {
+        const emphColor = st.emphasizeColor || '#a3ff12';
+        const spotColor = st.spotlightColor || '#fbbf24';
+        return (
+          <div className="rounded-xl overflow-hidden border border-surface-700">
+            <div className="px-3 py-2.5 bg-surface-800 border-b border-surface-700">
+              <span className="text-xs font-semibold text-white">Emphasis</span>
+              <p className="text-[10px] text-surface-500 mt-0.5">Colors used when words are marked via right-click</p>
+            </div>
+            <div className="bg-surface-800/50 px-3 py-3 space-y-3">
+              {/* Emphasize */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-2">
+                    <span style={{ width:8, height:8, borderRadius:'50%', background: emphColor, boxShadow:`0 0 6px ${emphColor}`, display:'inline-block', flexShrink:0 }} />
+                    <span className="text-xs text-surface-300 font-medium">Emphasize</span>
+                  </div>
+                  <button onClick={() => onUpdateStyle(subtitle.id, { emphasizeColor: '#a3ff12' })} className="text-surface-500 hover:text-surface-300 text-xs">⟳</button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="color" value={emphColor}
+                    onChange={(e) => onUpdateStyle(subtitle.id, { emphasizeColor: e.target.value })}
+                    className="h-7 w-7 rounded-md border border-surface-600 p-0.5 cursor-pointer bg-surface-900 flex-shrink-0" />
+                  <span className="text-surface-500 text-xs">#</span>
+                  <input type="text" value={emphColor.replace('#','').toUpperCase()} maxLength={6}
+                    onChange={(e) => { const h=e.target.value.replace(/[^0-9a-fA-F]/g,'').slice(0,6); if(h.length===6) onUpdateStyle(subtitle.id,{emphasizeColor:`#${h}`}); }}
+                    className="flex-1 rounded-md bg-surface-900 border border-surface-700 px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-primary-500" />
+                  <span className="text-surface-500 text-xs font-mono">A</span>
+                </div>
+              </div>
+              {/* Spotlight */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-2">
+                    <span style={{ width:8, height:8, borderRadius:'50%', background: spotColor, boxShadow:`0 0 6px ${spotColor}`, display:'inline-block', flexShrink:0 }} />
+                    <span className="text-xs text-surface-300 font-medium">Spotlight</span>
+                  </div>
+                  <button onClick={() => onUpdateStyle(subtitle.id, { spotlightColor: '#fbbf24' })} className="text-surface-500 hover:text-surface-300 text-xs">⟳</button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="color" value={spotColor}
+                    onChange={(e) => onUpdateStyle(subtitle.id, { spotlightColor: e.target.value })}
+                    className="h-7 w-7 rounded-md border border-surface-600 p-0.5 cursor-pointer bg-surface-900 flex-shrink-0" />
+                  <span className="text-surface-500 text-xs">#</span>
+                  <input type="text" value={spotColor.replace('#','').toUpperCase()} maxLength={6}
+                    onChange={(e) => { const h=e.target.value.replace(/[^0-9a-fA-F]/g,'').slice(0,6); if(h.length===6) onUpdateStyle(subtitle.id,{spotlightColor:`#${h}`}); }}
+                    className="flex-1 rounded-md bg-surface-900 border border-surface-700 px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-primary-500" />
+                  <span className="text-surface-500 text-xs font-mono">A</span>
+                </div>
+              </div>
+            </div>
+            <div className="px-3 pb-3 bg-surface-800/50">
+              <button
+                onClick={() => typeof onRemoveEmphasis === 'function' && onRemoveEmphasis()}
+                style={{ width:'100%', padding:'8px', borderRadius:8, background:'rgba(239,68,68,0.10)', border:'1px solid rgba(239,68,68,0.25)', color:'#f87171', fontSize:12, fontWeight:600, cursor:'pointer', transition:'background 0.15s' }}
+                onMouseEnter={e => { e.currentTarget.style.background='rgba(239,68,68,0.22)'; }}
+                onMouseLeave={e => { e.currentTarget.style.background='rgba(239,68,68,0.10)'; }}
+              >
+                Remove Style
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
@@ -517,6 +584,7 @@ const CaptionPropertiesPanel = ({
   subtitle,
   onUpdateSubtitle,
   onUpdateStyle,
+  onRemoveEmphasis,
   activeTab,
   onTabChange,
 }) => {
@@ -571,6 +639,7 @@ const CaptionPropertiesPanel = ({
           <TemplatesTab
             subtitle={subtitle}
             onUpdateStyle={onUpdateStyle}
+            onRemoveEmphasis={onRemoveEmphasis}
           />
         )}
         {activeTab === 'transitions' && (

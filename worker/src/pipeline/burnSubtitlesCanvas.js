@@ -210,6 +210,93 @@ function applyStyleOverrides(template, st) {
   return result;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 8 SYNC — computeLines + effect hooks (mirrors CanvasCaptionRenderer.js)
+// ─────────────────────────────────────────────────────────────────────────────
+const _NO_BREAK_WORDS = new Set([
+  'a','an','the','this','that','these','those',
+  'my','your','his','her','its','our','their',
+  'to','for','in','on','at','by','of','with','from','into','onto','upon',
+  'and','but','or','nor','so','yet',
+  'am','is','are','was','were','be','been','being',
+  'have','has','had','do','does','did',
+  'will','would','shall','should','can','could','may','might','must',
+  'ka','ki','ke','ko','se','me','ne','pe','hai','hain','tha','thi',
+  'ye','wo','jo','kya','aur','ya','par','lekin','magar','toh','bhi','hi',
+]);
+const _PUNCT_BREAK = /[.!?।॥]+$/;
+
+function computeLines(measured, manualBreaks = [], config = {}) {
+  const { wordSpacing = 0, maxW = Infinity, wordsPerLine = 0, forceSingleLine = false } = config;
+  const breaks = new Set(manualBreaks);
+  if (forceSingleLine) return [measured];
+  if (wordsPerLine > 0) {
+    const lines = []; let current = [];
+    for (const word of measured) {
+      if ((breaks.has(word.idx) && current.length > 0) || current.length >= wordsPerLine) {
+        lines.push(current); current = [];
+      }
+      current.push(word);
+    }
+    if (current.length) lines.push(current);
+    return lines;
+  }
+  const lines = []; let current = []; let currentW = 0;
+  const flush = () => { if (current.length) { lines.push(current); current = []; currentW = 0; } };
+  for (let i = 0; i < measured.length; i++) {
+    const word = measured[i];
+    const prevWord = measured[i - 1];
+    const addW = word.width + (current.length > 0 ? wordSpacing : 0);
+    if (breaks.has(word.idx) && current.length > 0) { flush(); }
+    else if (currentW + addW > maxW && current.length > 0) {
+      const prevText = prevWord?.text?.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '') ?? '';
+      if (!_NO_BREAK_WORDS.has(prevText)) flush();
+    }
+    current.push(word); currentW += addW;
+    if (_PUNCT_BREAK.test(word.text) && i < measured.length - 1) flush();
+  }
+  flush();
+  if (lines.length >= 2) {
+    const last = lines[lines.length - 1];
+    const prev = lines[lines.length - 2];
+    if (last.length === 1 && !breaks.has(last[0].idx)) {
+      const mergedW = prev.reduce((a, w, i) => a + w.width + (i < prev.length - 1 ? wordSpacing : 0), 0) + wordSpacing + last[0].width;
+      if (mergedW <= maxW * 1.15) { lines[lines.length - 2] = [...prev, ...last]; lines.pop(); }
+    }
+  }
+  return lines;
+}
+
+// Stage 6 sync: spotlight glow (drawn before text)
+function applySpotlight(ctx, wordState, config = {}) {
+  if (!wordState.isActive) return;
+  const { color = 'rgba(255,255,255,0.18)', enabled = true } = config;
+  if (!enabled) return;
+  const { x, y, width, easedProgress } = wordState;
+  const cx = x + width / 2, cy = y;
+  const radius = (width * 0.8 + easedProgress * 20) * easedProgress;
+  if (radius <= 0) return;
+  ctx.save();
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = grad;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
+// Stage 7 sync: emphasize / pop scale
+function applyEmphasis(ctx, wordState, config = {}) {
+  if (!wordState.isActive) return;
+  const { scaleAmplitude = 0.18, enabled = true } = config;
+  if (!enabled) return;
+  const { x, y, width, easedProgress } = wordState;
+  const scale = 1 + scaleAmplitude * Math.sin(easedProgress * Math.PI);
+  const cx = x + width / 2, cy = y;
+  ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy);
+}
+
 // ─── roundRect polyfill for node-canvas (same polyfill as the browser renderer) ─
 function roundRectPath(ctx, x, y, w, h, r) {
   if (typeof r === 'number') r = [r, r, r, r];
@@ -233,7 +320,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
  * Logic is deliberately kept in lockstep with CanvasCaptionRenderer.renderFrame()
  * in app/src/renderer/CanvasCaptionRenderer.js.
  */
-function renderCaptionFrame(canvas, template, words, activeWordIdx) {
+function renderCaptionFrame(canvas, template, words, activeWordIdx, sub = null) {
   const W   = canvas.width;
   const H   = canvas.height;
   const ctx = canvas.getContext('2d');
@@ -292,33 +379,16 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
 
   ctx.font = fontSpec(); // restore default
 
-  // Line wrapping — bypass for single-line templates
-  let lines = [];
-  if (t.forceSingleLine) {
-    lines = [measured];
-  } else {
-    const wpl = t.wordsPerLine || 0;
-    if (wpl > 0) {
-      for (let i = 0; i < measured.length; i += wpl) lines.push(measured.slice(i, i + wpl));
-    } else {
-      let current = [], currentW = 0;
-      for (const word of measured) {
-        const addW = word.width + (current.length > 0 ? wordSpacing : 0);
-        if (currentW + addW > maxW && current.length > 0) {
-          lines.push(current);
-          current  = [word];
-          currentW = word.width;
-        } else {
-          current.push(word);
-          currentW += addW;
-        }
-      }
-      if (current.length > 0) lines.push(current);
-    }
-  }
+  // STAGE 8: Line wrapping via shared computeLines (mirrors frontend Stage 3)
+  const wordFlow   = t.wordFlow ?? {};
+  const manualBreaks = Array.isArray(sub?.manualBreaks) ? sub.manualBreaks : [];
+  let lines = computeLines(measured, manualBreaks, {
+    wordSpacing, maxW,
+    wordsPerLine: wordFlow.maxWordsPerLine ?? t.wordsPerLine ?? 0,
+    forceSingleLine: t.forceSingleLine ?? false,
+  });
 
-  // ── Post-wrap auto-shrink: shrink font if any line still exceeds maxW ────────
-  // Catches long words or high letter-spacing that bypass word-wrap.
+  // Post-wrap auto-shrink (same as frontend)
   if (!t.forceSingleLine && lines.length > 0) {
     const longestW = Math.max(...lines.map((l) =>
       l.reduce((a, w, i) => a + w.width + (i < l.length - 1 ? wordSpacing : 0), 0)
@@ -327,24 +397,13 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
       const minFS = Math.round(H * (t.minFontSizeRatio ?? 0.018));
       fontSize = Math.max(minFS, Math.floor(fontSize * (maxW / longestW)));
       ctx.font = fontSpec(measureWeight);
-      const remeasured = wordObjs.map((w, i) => ({
-        text: w.word, width: ctx.measureText(w.word).width, idx: i,
-      }));
+      const remeasured = wordObjs.map((w, i) => ({ text: w.word, width: ctx.measureText(w.word).width, idx: i }));
       ctx.font = fontSpec();
-      lines = [];
-      const wpl2 = t.wordsPerLine || 0;
-      if (wpl2 > 0) {
-        for (let i = 0; i < remeasured.length; i += wpl2) lines.push(remeasured.slice(i, i + wpl2));
-      } else {
-        let current2 = [], currentW2 = 0;
-        for (const word of remeasured) {
-          const addW = word.width + (current2.length > 0 ? wordSpacing : 0);
-          if (currentW2 + addW > maxW && current2.length > 0) {
-            lines.push(current2); current2 = [word]; currentW2 = word.width;
-          } else { current2.push(word); currentW2 += addW; }
-        }
-        if (current2.length > 0) lines.push(current2);
-      }
+      lines = computeLines(remeasured, manualBreaks, {
+        wordSpacing, maxW,
+        wordsPerLine: wordFlow.maxWordsPerLine ?? t.wordsPerLine ?? 0,
+        forceSingleLine: t.forceSingleLine ?? false,
+      });
     }
   }
 
@@ -453,9 +512,20 @@ function renderCaptionFrame(canvas, template, words, activeWordIdx) {
 
       ctx.font = fontSpec(wordWeight);
 
+      // STAGE 8: wordState + effect hooks (mirrors frontend Stage 5-7)
+      const wordState = {
+        x: lineX, y: lineY, width: word.width, height: fontSize, fontSize,
+        isActive, progress: 1, easedProgress: 1, // backend: no animation, use settled state
+      };
+      const spotlightCfg = t.effects?.spotlight ?? t.spotlight;
+      if (spotlightCfg?.enabled) applySpotlight(ctx, wordState, spotlightCfg);
+
       // Apply opacity
       ctx.save();
       if (wordOpacity < 1.0) ctx.globalAlpha = wordOpacity;
+
+      const emphasisCfg = t.effects?.emphasize ?? t.emphasize;
+      if (emphasisCfg?.enabled) applyEmphasis(ctx, wordState, emphasisCfg);
 
       // Stroke
       if (t.text.stroke) {
@@ -601,7 +671,7 @@ export async function burnSubtitlesCanvas(videoPath, subtitles, videoDimensions)
         const duration = seg.end - seg.start;
         if (duration < 0.01) { cursorTime = seg.end; continue; }
 
-        renderCaptionFrame(canvas, template, words, seg.activeWordIdx);
+        renderCaptionFrame(canvas, template, words, seg.activeWordIdx, sub);
         const buf  = await getPngBuffer(canvas);
         const hash = buf.length; // cheap change-detection fingerprint
 

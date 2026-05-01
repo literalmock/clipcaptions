@@ -284,5 +284,23 @@ export const applyStyleOverrides = (template, st) => {
     result.text.stroke = { color: '#000000', widthRatio: 0.003 };
   }
 
+  // ── Effects (Stage 6/7: Spotlight + Emphasize) ────────────────────────────
+  // Forward effect config from the subtitle style into result.effects so the
+  // renderer hooks (applySpotlight / applyEmphasis) can pick them up.
+  result.effects = { ...(result.effects || {}) };
+  if (st.spotlight !== undefined) {
+    result.effects.spotlight = typeof st.spotlight === 'object'
+      ? st.spotlight
+      : { enabled: Boolean(st.spotlight), color: 'rgba(255,255,180,0.28)' };
+  }
+  if (st.emphasize !== undefined) {
+    result.effects.emphasize = typeof st.emphasize === 'object'
+      ? st.emphasize
+      : { enabled: Boolean(st.emphasize), scaleAmplitude: 0.18 };
+  }
+
+  if (st.emphasizeColor) result.emphasizeColor = st.emphasizeColor;
+  if (st.spotlightColor) result.spotlightColor = st.spotlightColor;
+
   return result;
 };

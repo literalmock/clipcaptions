@@ -326,13 +326,22 @@ const VideoEditor = () => {
 
   /* ── Subtitle mutation ───────────────────────────────────────────────── */
   const updateSubtitle = useCallback((uid, patch) => {
+    // Handle split action from CaptionListPanel context menu
+    if (patch._replaceSplit) {
+      setSubtitles((prev) => {
+        const idx = prev.findIndex((s) => s.id === uid);
+        if (idx < 0) return prev;
+        const next = [...prev];
+        next.splice(idx, 1, ...patch._replaceSplit.map((b, i) => normalizeSubtitle({ ...b, id: b.id || `${uid}_${i}_${Date.now()}` })));
+        return next.sort((a, b) => a.start - b.start);
+      });
+      return;
+    }
     setSubtitles((prev) =>
       prev.map((s) => {
         if (s.id !== uid) return s;
         const merged = { ...s, ...patch,
           text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
-        // When text is being explicitly edited, clear cached word timestamps
-        // so CanvasSubtitleOverlay regenerates them from the new text.
         if (patch.text !== undefined) merged.words = undefined;
         else if (s.words && !patch.words) merged.words = s.words;
         if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
@@ -374,6 +383,214 @@ const VideoEditor = () => {
       return next;
     });
   }, [selectedId]);
+
+  /**
+   * Previous Line: move words[0..wordIdx] (inclusive) FROM subId INTO the previous block.
+   * The current block keeps words[wordIdx+1..]. Both blocks have their start/end resynced.
+   */
+  const handleMergeToPrev = useCallback((subId, wordIdx) => {
+    setSubtitles((prev) => {
+      const sorted = [...prev].sort((a, b) => a.start - b.start);
+      const curIdx = sorted.findIndex((s) => s.id === subId);
+      if (curIdx <= 0) return prev; // no previous block
+      const cur  = sorted[curIdx];
+      const pSub = sorted[curIdx - 1];
+      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
+
+      const toMove    = cur.words.slice(0, wordIdx + 1); // words going to prev block
+      const remaining = cur.words.slice(wordIdx + 1);     // words staying in cur block
+
+      // Build updated previous block
+      const prevWords   = [...(pSub.words || []), ...toMove];
+      const newPrev = normalizeSubtitle({
+        ...pSub,
+        words: prevWords,
+        end:   toMove[toMove.length - 1].end,
+        text:  prevWords.map(w => w.word).join(' '),
+      });
+
+      // If nothing remains in current block → delete it
+      if (remaining.length === 0) {
+        const next = sorted.map((s) => s.id === pSub.id ? newPrev : s)
+                           .filter((s) => s.id !== subId);
+        if (selectedId === subId) setSelectedId(pSub.id);
+        return next;
+      }
+
+      // Update current block — starts at first remaining word
+      const newCur = normalizeSubtitle({
+        ...cur,
+        words: remaining,
+        start: remaining[0].start,
+        text:  remaining.map(w => w.word).join(' '),
+      });
+
+      return sorted
+        .map((s) => s.id === pSub.id ? newPrev : s.id === subId ? newCur : s)
+        .sort((a, b) => a.start - b.start);
+    });
+  }, [selectedId]);
+
+  /**
+   * Next Line: move words[wordIdx..end] FROM subId INTO the next block.
+   * The current block keeps words[0..wordIdx-1]. Both blocks have their start/end resynced.
+   */
+  const handleMergeToNext = useCallback((subId, wordIdx) => {
+    setSubtitles((prev) => {
+      const sorted = [...prev].sort((a, b) => a.start - b.start);
+      const curIdx = sorted.findIndex((s) => s.id === subId);
+      if (curIdx < 0 || curIdx >= sorted.length - 1) return prev; // no next block
+      const cur  = sorted[curIdx];
+      const nSub = sorted[curIdx + 1];
+      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
+
+      const toMove    = cur.words.slice(wordIdx);    // words going to next block
+      const remaining = cur.words.slice(0, wordIdx); // words staying in cur block
+
+      // Build updated next block — prepend moved words
+      const nextWords = [...toMove, ...(nSub.words || [])]
+      const newNext = normalizeSubtitle({
+        ...nSub,
+        words: nextWords,
+        start: toMove[0].start,
+        text:  nextWords.map(w => w.word).join(' '),
+      });
+
+      // If nothing remains in current block → delete it
+      if (remaining.length === 0) {
+        const next = sorted.map((s) => s.id === nSub.id ? newNext : s)
+                           .filter((s) => s.id !== subId);
+        if (selectedId === subId) setSelectedId(nSub.id);
+        return next;
+      }
+
+      // Update current block — ends at last remaining word
+      const newCur = normalizeSubtitle({
+        ...cur,
+        words: remaining,
+        end:   remaining[remaining.length - 1].end,
+        text:  remaining.map(w => w.word).join(' '),
+      });
+
+      return sorted
+        .map((s) => s.id === subId ? newCur : s.id === nSub.id ? newNext : s)
+        .sort((a, b) => a.start - b.start);
+    });
+  }, [selectedId]);
+
+  /* ── Caption tool snapshots (for undo when untoggling) ── */
+  const toolSnapshots = useRef({});
+
+  const handleToggleRemovePunctuation = useCallback((enabled) => {
+    if (enabled) {
+      setSubtitles((prev) => {
+        toolSnapshots.current.punctuation = prev; // save snapshot
+        const clean = (str) => str.replace(/[.,!?;:'\u2019\u2018\u201C\u201D\u2026]/g, '').replace(/\s+/g, ' ').trim();
+        return prev.map((s) => normalizeSubtitle({
+          ...s,
+          text: clean(s.text),
+          words: s.words?.map((w) => ({ ...w, word: clean(w.word) })),
+        }));
+      });
+    } else {
+      if (toolSnapshots.current.punctuation) {
+        setSubtitles(toolSnapshots.current.punctuation);
+        toolSnapshots.current.punctuation = null;
+      }
+    }
+  }, []);
+
+  const handleToggleRemoveEmphasis = useCallback((enabled) => {
+    if (enabled) {
+      setSubtitles((prev) => {
+        toolSnapshots.current.emphasis = prev;
+        return prev.map((s) => normalizeSubtitle({ ...s, words: s.words?.map((w) => ({ ...w, effect: null })) }));
+      });
+    } else {
+      if (toolSnapshots.current.emphasis) {
+        setSubtitles(toolSnapshots.current.emphasis);
+        toolSnapshots.current.emphasis = null;
+      }
+    }
+  }, []);
+
+  const handleToggleRemoveGaps = useCallback((enabled) => {
+    if (enabled) {
+      setSubtitles((prev) => {
+        toolSnapshots.current.gaps = prev;
+        const sorted = [...prev].sort((a, b) => a.start - b.start);
+        return sorted.map((s, i) => {
+          if (i === 0) return s;
+          const p = sorted[i - 1];
+          return s.start > p.end + 0.02 ? normalizeSubtitle({ ...s, start: p.end }) : s;
+        });
+      });
+    } else {
+      if (toolSnapshots.current.gaps) {
+        setSubtitles(toolSnapshots.current.gaps);
+        toolSnapshots.current.gaps = null;
+      }
+    }
+  }, []);
+
+  /**
+   * Re-chunk all captions using word timestamps.
+   * maxWords  = words per line
+   * linesPerBlock = lines per caption block
+   * maxChars  = max chars per block (0 = no limit)
+   */
+  const handleRechunk = useCallback(({ maxWords, maxChars, linesPerBlock }) => {
+    setSubtitles((prev) => {
+      // Gather all timestamped words in order
+      const allWords = [...prev]
+        .sort((a, b) => a.start - b.start)
+        .flatMap((s) => s.words || [])
+        .filter((w) => w && typeof w.start === 'number');
+
+      if (allWords.length === 0) return prev; // no word-level timestamps — don't rechunk
+
+      const wordsPerBlock = Math.max(1, maxWords) * Math.max(1, linesPerBlock);
+
+      const blocks = [];
+      let current = [];
+      let currentChars = 0;
+
+      for (const w of allWords) {
+        const wLen = (w.word || '').length;
+        const newChars = currentChars + (current.length ? 1 : 0) + wLen;
+        const hitWords = current.length >= wordsPerBlock;
+        const hitChars = maxChars > 0 && newChars > maxChars && current.length > 0;
+
+        if (hitWords || hitChars) {
+          blocks.push(current);
+          current = [w];
+          currentChars = wLen;
+        } else {
+          current.push(w);
+          currentChars = newChars;
+        }
+      }
+      if (current.length > 0) blocks.push(current);
+
+      // Compute manualBreaks for multi-line display (break every maxWords words)
+      const baseStyle = prev[0]?.style || {};
+      return blocks.map((words, i) => {
+        const breaks = [];
+        if (linesPerBlock > 1) {
+          for (let j = maxWords; j < words.length; j += maxWords) breaks.push(j);
+        }
+        return normalizeSubtitle({
+          id: `chunk_${Date.now()}_${i}`,
+          start: words[0].start,
+          end: words[words.length - 1].end,
+          text: words.map((w) => w.word).join(' '),
+          words,
+          style: { ...baseStyle },
+          manualBreaks: breaks,
+        });
+      });
+    });
+  }, []);
 
   const handleLoadedMetadata = useCallback((nativeW, nativeH) => {
     const v = videoRef.current;
@@ -666,7 +883,15 @@ const VideoEditor = () => {
             onRetranscribe={handleRetranscribe}
             retranscribing={retranscribing}
             onEditClick={() => setPropertiesTab('text')}
+            onUpdateSubtitle={updateSubtitle}
+            onMergeToPrev={handleMergeToPrev}
+            onMergeToNext={handleMergeToNext}
+            onRemoveEmphasis={handleToggleRemoveEmphasis}
+            onRemovePunctuation={handleToggleRemovePunctuation}
+            onRemoveGaps={handleToggleRemoveGaps}
+            onRechunk={handleRechunk}
           />
+
           {!captionsCollapsed && (
             <Timeline
               subtitles={subtitles}
@@ -727,6 +952,7 @@ const VideoEditor = () => {
             subtitle={selectedSubtitle}
             onUpdateSubtitle={updateSubtitle}
             onUpdateStyle={updateSubtitleStyle}
+            onRemoveEmphasis={handleToggleRemoveEmphasis}
             activeTab={propertiesTab}
             onTabChange={setPropertiesTab}
           />

@@ -189,6 +189,19 @@ const Signup = () => {
     return () => window.removeEventListener('mousemove', handler);
   }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const errorParam = params.get('error');
+    if (errorParam) {
+      if (errorParam === 'account_not_found' || errorParam.includes('sign_up')) {
+        setGlobalError('Account not found. Please create one first!');
+      } else {
+        setGlobalError(errorParam.replace(/_/g, ' '));
+      }
+      window.history.replaceState({}, '', '/signup');
+    }
+  }, []);
+
   const validate = () => {
     const errs = {};
     if (!name.trim()) errs.name = 'Name is required';
@@ -222,7 +235,7 @@ const Signup = () => {
     setGlobalError('');
     setGoogleLoading(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(true);
       navigate('/dashboard');
     } catch (err) {
       setGlobalError(err.message || 'Google signup failed');
