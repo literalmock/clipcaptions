@@ -6,14 +6,14 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
+import { toNodeHandler } from 'better-auth/node';
 import { connectDB } from './config/db.js';
-import authRoutes from './routes/auth.js';
+import { auth } from './lib/auth.js';
 import videoRoutes from './routes/video.js';
 import inviteRoutes from './routes/invite.js';
 import waitlistRoutes from './routes/waitlist.js';
 import feedbackRoutes from './routes/feedback.js';
 import adminRoutes from './routes/admin.js';
-
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -21,7 +21,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 
 // ── Security headers ───────────────────────────────────
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" },
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false,
   contentSecurityPolicy: isDev ? false : undefined,
   hsts: isDev ? false : undefined,
@@ -43,7 +43,15 @@ app.use(cors({
   credentials: true,
 }));
 
-// ── Body parsing ───────────────────────────────────────
+// BetterAuth request handler
+
+
+// BetterAuth request handler
+app.all('/api/auth/*', (req, res, next) => {
+  return toNodeHandler(auth)(req, res, next);
+});
+
+// ── Body parsing (after BetterAuth) ───────────────────
 app.use(express.json({ limit: '5mb' }));
 app.use(cookieParser());
 
@@ -55,14 +63,6 @@ app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads'), {
 }));
 
 // ── Rate limiting ──────────────────────────────────────
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 min
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many requests, please try again later' },
-});
-
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 min
   max: 60,
@@ -73,15 +73,13 @@ const apiLimiter = rateLimit({
 
 // ── Routes ─────────────────────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
-app.use('/auth', authLimiter, authRoutes);
-app.use('/video', apiLimiter, videoRoutes);
 
-// Beta Invite System Routes
+// Video, Beta Invite, Waitlist, Feedback, Admin routes
+app.use('/video', apiLimiter, videoRoutes);
 app.use('/api/invite', apiLimiter, inviteRoutes);
 app.use('/api/waitlist', apiLimiter, waitlistRoutes);
 app.use('/api/feedback', apiLimiter, feedbackRoutes);
-app.use('/api/admin', adminRoutes); // no rate limit for admin endpoints
-
+app.use('/api/admin', adminRoutes);
 
 // ── Global Error Handler ───────────────────────────────
 app.use((err, _req, res, _next) => {

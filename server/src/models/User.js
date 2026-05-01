@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
 
+/**
+ * Mongoose User — kept as a lightweight compatibility shim so that existing
+ * code referencing req.user._id / req.user.email continues to work.
+ * Password hashing is now handled entirely by BetterAuth; this model no longer
+ * needs (or stores) a real credential.
+ */
 const userSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -16,24 +21,11 @@ const userSchema = new mongoose.Schema({
     trim: true,
     match: [/^\S+@\S+\.\S+$/, 'Please use a valid email address'],
   },
+  // No longer required — BetterAuth stores & manages the credential.
   password: {
     type: String,
-    required: [true, 'Password is required'],
-    minlength: 6,
-    select: false, // never return password by default
+    select: false,
   },
 }, { timestamps: true });
-
-// Hash password before saving
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  this.password = await bcrypt.hash(this.password, 12);
-  next();
-});
-
-// Compare candidate password
-userSchema.methods.comparePassword = async function (candidatePassword) {
-  return bcrypt.compare(candidatePassword, this.password);
-};
 
 export default mongoose.model('User', userSchema);

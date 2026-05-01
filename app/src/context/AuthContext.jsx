@@ -1,49 +1,58 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import api from '../api/axios';
+import { createContext, useContext } from 'react';
+import { authClient } from '../lib/auth-client';
 
 const AuthContext = createContext(null);
 
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // BetterAuth's built-in session hook — reactive, auto-updates on sign-in/out
+  const { data: session, isPending: loading, refetch: fetchUser } = authClient.useSession();
 
-  // Check auth on mount
-  useEffect(() => {
-    fetchUser();
-  }, []);
+  const user = session?.user ?? null;
 
-  const fetchUser = async () => {
-    try {
-      const { data } = await api.get('/auth/me');
-      setUser(data.user);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  /**
+   * Sign in with email + password using BetterAuth.
+   * Returns { data, error } — throws if there's an error so callers can catch.
+   */
   const login = async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
-    setUser(data.user);
-    return data;
+    const result = await authClient.signIn.email({ email, password });
+    if (result.error) throw new Error(result.error.message || 'Login failed');
+    return result;
   };
 
+  /**
+   * Sign in with Google using BetterAuth.
+   * OAuth will redirect the page to Google, and then back.
+   */
+  const loginWithGoogle = async () => {
+    const result = await authClient.signIn.social({ 
+      provider: 'google',
+      callbackURL: '/dashboard'
+    });
+    if (result.error) throw new Error(result.error.message || 'Google Login failed');
+    return result;
+  };
+
+  /**
+   * Create a new account.
+   * name, email, password — matches the old AuthContext.signup signature.
+   */
   const signup = async (name, email, password) => {
-    const { data } = await api.post('/auth/signup', { name, email, password });
-    setUser(data.user);
-    return data;
+    const result = await authClient.signUp.email({ name, email, password });
+    if (result.error) throw new Error(result.error.message || 'Signup failed');
+    return result;
   };
 
+  /**
+   * Sign out and invalidate the session cookie.
+   */
   const logout = async () => {
-    await api.post('/auth/logout');
-    setUser(null);
+    await authClient.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, fetchUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, signup, logout, fetchUser }}>
       {children}
     </AuthContext.Provider>
   );
