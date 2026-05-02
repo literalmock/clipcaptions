@@ -18,6 +18,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     const result = await authClient.signIn.email({ email, password });
     if (result.error) throw new Error(result.error.message || 'Login failed');
+    await fetchUser();
     return result;
   };
 
@@ -43,6 +44,7 @@ export const AuthProvider = ({ children }) => {
   const signup = async (name, email, password) => {
     const result = await authClient.signUp.email({ name, email, password });
     if (result.error) throw new Error(result.error.message || 'Signup failed');
+    await fetchUser();
     return result;
   };
 

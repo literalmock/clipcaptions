@@ -2,7 +2,7 @@
 
 Express API for:
 
-- Auth (JWT in cookies)
+- Auth (BetterAuth sessions and cookies)
 - Video CRUD + status polling
 - Upload flows (Cloudinary direct upload + local upload that offloads to R2)
 - Queueing background jobs to BullMQ (transcription + render)
