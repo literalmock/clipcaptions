@@ -174,10 +174,16 @@ const Signup = () => {
   const [globalError, setGlobalError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { signup, loginWithGoogle } = useAuth();
+  const { signup, loginWithGoogle, user } = useAuth();
   const navigate = useNavigate();
   const containerRef = useRef(null);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (user) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -223,10 +229,9 @@ const Signup = () => {
     try {
       await api.post('/api/invite/validate', { code: inviteCode, email });
       await signup(name, email, password);
-      navigate('/dashboard');
+      // Navigation is handled by the useEffect watching 'user'
     } catch (err) {
       setGlobalError(err.response?.data?.message || err.message || 'Signup failed');
-    } finally {
       setLoading(false);
     }
   };
@@ -236,10 +241,9 @@ const Signup = () => {
     setGoogleLoading(true);
     try {
       await loginWithGoogle(true);
-      navigate('/dashboard');
+      // Navigation is handled by the useEffect watching 'user'
     } catch (err) {
       setGlobalError(err.message || 'Google signup failed');
-    } finally {
       setGoogleLoading(false);
     }
   };

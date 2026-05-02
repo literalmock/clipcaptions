@@ -134,10 +134,16 @@ const Login = () => {
   const [globalError, setGlobalError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, user } = useAuth();
   const navigate = useNavigate();
   const containerRef = useRef(null);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (user) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -166,10 +172,9 @@ const Login = () => {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/dashboard');
+      // Navigation is handled by the useEffect watching 'user'
     } catch (err) {
       setGlobalError(err.message || 'Login failed');
-    } finally {
       setLoading(false);
     }
   };
@@ -179,10 +184,9 @@ const Login = () => {
     setGoogleLoading(true);
     try {
       await loginWithGoogle();
-      navigate('/dashboard');
+      // Navigation is handled by the useEffect watching 'user'
     } catch (err) {
       setGlobalError(err.message || 'Google Login failed');
-    } finally {
       setGoogleLoading(false);
     }
   };
