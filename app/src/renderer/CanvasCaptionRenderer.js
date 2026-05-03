@@ -827,16 +827,6 @@ export class CanvasCaptionRenderer {
   }
 
   /**
-   * _renderSplashFrame — "Clipcaptions Glow Effect" splash layout.
-   *
-   * Active word  → HUGE, neon green (#A3FF3F), layered glow, centered at positionY.
-   * Other words  → small, white, shadow, arranged above / below the big word.
-   *
-   * Both preview and export use this identical path via the same canvas renderer.
-   */
-  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, wordProgress, easedWord) {
-    const t = this.template;
-
   /**
    * _renderSplashFrame — Cinematic "Hero Word" caption system.
    *
