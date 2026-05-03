@@ -62,10 +62,9 @@ app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads'), {
   },
 }));
 
-// ── Rate limiting ──────────────────────────────────────
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 min
-  max: 60,
+  max: isDev ? 1000 : 300, // Significantly increased to prevent 429 during polling
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests, please try again later' },
