@@ -50,7 +50,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' &&
 const GOOGLE_FONT_URLS = {
   Inter:      { url: 'https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
   Poppins:    { url: 'https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
-  Montserrat: { url: 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,400;1,600;1,700;1,800&display=swap', weights: [300, 400, 600, 700, 800], ital: true },
+  Montserrat: { url: 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,600;0,700;0,800;0,900;1,300;1,400;1,600;1,700;1,800;1,900&display=swap', weights: [300, 400, 600, 700, 800, 900], ital: true },
   Anton:      { url: 'https://fonts.googleapis.com/css2?family=Anton&display=swap', weights: [400], ital: false },
 };
 
@@ -766,6 +766,21 @@ export class CanvasCaptionRenderer {
         // ── Fill ──────────────────────────────────────────────────────────────
         ctx.fillStyle = wordColor;
         ctx.fillText(word.text, lineX, lineY);
+
+        // ── Glow Caption: layered inner-core neon glow pass ────────────────────
+        // Draw a second, tighter glow on top for a bright neon core effect.
+        // This is the glowCaption template's signature look.
+        if (t.id === 'glowCaption') {
+          ctx.save();
+          const glowColor = isActive ? 'rgba(163,255,63,1.0)' : 'rgba(255,255,255,0.5)';
+          ctx.shadowColor   = glowColor;
+          ctx.shadowBlur    = isActive ? 14 : 6;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.fillStyle     = glowColor;
+          ctx.fillText(word.text, lineX, lineY);
+          ctx.restore();
+        }
 
         if (t.text.shadow) ctx.restore(); // pop shadow
 

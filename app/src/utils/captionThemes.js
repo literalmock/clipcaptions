@@ -74,7 +74,25 @@ export const CAPTION_THEMES = {
     backgroundRadius: 12,
     letterSpacing: '0.3px',
   },
+
+  glowCaption: {
+    label: 'Clipcaptions Glow',
+    fontFamily: '"Montserrat", sans-serif',
+    fontSize: 68,
+    fontWeight: '900',
+    color: '#A3FF3F',          // Active word — neon green
+    activeColor: '#A3FF3F',
+    secondaryColor: '#FFFFFF', // Inactive words — white
+    stroke: 'transparent',
+    strokeWidth: 0,
+    textTransform: 'uppercase',
+    wordSplit: false,
+    wordsPerLine: 3,
+    background: null,
+    letterSpacing: '2px',
+  },
 };
+
 
 export const THEME_KEYS = Object.keys(CAPTION_THEMES);
 

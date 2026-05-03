@@ -183,6 +183,66 @@ export const TEMPLATE_DESCRIPTORS = {
       wordTransitionDuration: 0.08,
     },
   },
+
+  glowCaption: {
+    id: 'glowCaption',
+    name: 'Clipcaptions Glow Effect',
+
+    container: {
+      positionY: 0.82,
+      positionX: 0.5,
+      maxWidthRatio: 0.90,
+    },
+
+    text: {
+      fontFamily: 'Montserrat',
+      fontWeight: '900',
+      fontSizeRatio: 0.068,
+      color: '#FFFFFF',
+      textTransform: 'uppercase',
+      letterSpacing: 2,
+      lineHeight: 1.3,
+      textAlign: 'center',
+      stroke: null,
+      // Outer neon green glow — rendered as a wide-blur shadow
+      shadow: {
+        color: 'rgba(163, 255, 63, 0.85)',
+        blur: 30,
+        offsetX: 0,
+        offsetY: 0,
+      },
+    },
+
+    wordSpacingRatio: 0.018,
+    wordsPerLine: 3,
+    highlightMode: 'activeOnly',
+
+    // Active word: neon green + scale pop
+    activeWord: {
+      color: '#A3FF3F',
+      background: null,
+      scale: 1.06,
+    },
+
+    // Inactive words: bright white — still legible against any background
+    inactiveWord: {
+      color: '#FFFFFF',
+      background: null,
+    },
+
+    animation: {
+      blockEntryDuration: 0.20,
+      wordTransitionDuration: 0.12,
+    },
+
+    // Radial spotlight glow pulses behind the active word
+    effects: {
+      spotlight: {
+        enabled: true,
+        color: 'rgba(163, 255, 63, 0.22)',
+      },
+    },
+  },
 };
 
 /** Map from the old captionThemes.js key → new descriptor id (they are identical here). */

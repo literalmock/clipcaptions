@@ -353,9 +353,10 @@ const TemplatesTab = ({ subtitle, onUpdateStyle, onRemoveEmphasis }) => {
                   color: theme.color,
                   stroke: theme.stroke,
                   fontFamily:
-                    key === 'classic' ? 'Poppins'
-                    : key === 'viral'  ? 'Anton'
+                    key === 'classic'     ? 'Poppins'
+                    : key === 'viral'     ? 'Anton'
                     : key === 'aliAbdaal' ? 'Inter'
+                    : key === 'glowCaption' ? 'Montserrat'
                     : 'Impact',
                 });
               }}
@@ -400,6 +401,23 @@ const TemplatesTab = ({ subtitle, onUpdateStyle, onRemoveEmphasis }) => {
                       fox
                     </span>
                   </div>
+                ) : key === 'glowCaption' ? (
+                  // Glow Caption preview: neon green active word, white inactive, dark BG
+                  <div style={{
+                    background: 'rgba(0,0,0,0.85)',
+                    borderRadius: '8px',
+                    padding: '6px 10px',
+                    display: 'inline-block',
+                    textTransform: 'uppercase',
+                    letterSpacing: '1px',
+                  }}>
+                    <span style={{ fontFamily: '"Montserrat", sans-serif', fontSize: '10px', fontWeight: '900', color: '#FFFFFF', textShadow: '0 0 6px rgba(255,255,255,0.5)', lineHeight: 1 }}>
+                      NCR KI{' '}
+                    </span>
+                    <span style={{ fontFamily: '"Montserrat", sans-serif', fontSize: '10px', fontWeight: '900', color: '#A3FF3F', textShadow: '0 0 8px rgba(163,255,63,0.9), 0 0 16px rgba(163,255,63,0.5)', lineHeight: 1 }}>
+                      TARAF
+                    </span>
+                  </div>
                 ) : (
                   <span
                     style={{
@@ -421,7 +439,7 @@ const TemplatesTab = ({ subtitle, onUpdateStyle, onRemoveEmphasis }) => {
 
               <span className="text-[10px] font-medium text-surface-300">{theme.label}</span>
 
-              {isAliAbdaal && (
+              {(isAliAbdaal || key === 'glowCaption') && (
                 <span className="absolute top-1.5 right-1.5 text-[8px] bg-primary-600 text-white px-1.5 py-0.5 rounded-full font-semibold tracking-wide uppercase">
                   New
                 </span>
@@ -441,6 +459,16 @@ const TemplatesTab = ({ subtitle, onUpdateStyle, onRemoveEmphasis }) => {
             <span className="text-primary-400 font-semibold">Ali Abdaal style</span> — white rounded box.
             Words <strong className="text-white">fill in dark</strong> left-to-right as they are spoken.
             Words not yet spoken stay <span style={{ color: '#9ca3af' }}>faded gray</span>.
+          </p>
+        </div>
+      )}
+
+      {activeTheme === 'glowCaption' && (
+        <div className="mt-1 rounded-lg border p-3" style={{ background: 'rgba(0,0,0,0.6)', borderColor: 'rgba(163,255,63,0.3)' }}>
+          <p className="text-[10px] leading-relaxed" style={{ color: '#a3d98f' }}>
+            <span style={{ color: '#A3FF3F', fontWeight: 700 }}>Clipcaptions Glow Effect</span> — neon green active word with layered outer halo + inner core glow.
+            Inactive words stay <strong style={{ color: '#FFFFFF' }}>white</strong>.
+            Works on any video background — both preview and export are pixel-identical.
           </p>
         </div>
       )}
