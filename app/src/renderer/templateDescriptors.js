@@ -188,59 +188,42 @@ export const TEMPLATE_DESCRIPTORS = {
     id: 'glowCaption',
     name: 'Clipcaptions Glow Effect',
 
+    // 'splashWord' mode: active word is rendered HUGE in neon green;
+    // all other words are rendered small in white above/below it.
+    highlightMode: 'splashWord',
+
     container: {
-      positionY: 0.82,
+      positionY: 0.60,   // vertical anchor for the big hero word
       positionX: 0.5,
-      maxWidthRatio: 0.90,
+      maxWidthRatio: 0.92,
     },
 
     text: {
       fontFamily: 'Montserrat',
       fontWeight: '900',
-      fontSizeRatio: 0.068,
+      // Context (small) word size
+      fontSizeRatio: 0.042,
       color: '#FFFFFF',
       textTransform: 'uppercase',
-      letterSpacing: 2,
+      letterSpacing: 1,
       lineHeight: 1.3,
       textAlign: 'center',
       stroke: null,
-      // Outer neon green glow — rendered as a wide-blur shadow
-      shadow: {
-        color: 'rgba(163, 255, 63, 0.85)',
-        blur: 30,
-        offsetX: 0,
-        offsetY: 0,
-      },
+      shadow: null,
     },
 
-    wordSpacingRatio: 0.018,
-    wordsPerLine: 3,
-    highlightMode: 'activeOnly',
+    // Hero (active) word font size — relative to video height
+    splashBigFontRatio: 0.140,
 
-    // Active word: neon green + scale pop
-    activeWord: {
-      color: '#A3FF3F',
-      background: null,
-      scale: 1.06,
-    },
+    wordSpacingRatio: 0.012,
+    wordsPerLine: 0,
 
-    // Inactive words: bright white — still legible against any background
-    inactiveWord: {
-      color: '#FFFFFF',
-      background: null,
-    },
+    activeWord:   { color: '#A3FF3F', background: null },
+    inactiveWord: { color: '#FFFFFF', background: null },
 
     animation: {
-      blockEntryDuration: 0.20,
-      wordTransitionDuration: 0.12,
-    },
-
-    // Radial spotlight glow pulses behind the active word
-    effects: {
-      spotlight: {
-        enabled: true,
-        color: 'rgba(163, 255, 63, 0.22)',
-      },
+      blockEntryDuration: 0.18,
+      wordTransitionDuration: 0.10,
     },
   },
 };

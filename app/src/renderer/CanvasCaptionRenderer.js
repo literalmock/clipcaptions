@@ -431,6 +431,14 @@ export class CanvasCaptionRenderer {
     const wordProgress = clamp(wordAge / Math.max(wordDur, 0.001), 0, 1);
     const easedWord    = Easing.easeOutCubic(wordProgress);
 
+    // ── Splash mode: completely different layout engine ───────────────────────
+    if (highlightMode === 'splashWord') {
+      return this._renderSplashFrame(
+        ctx, block, activeWordIndex, { width: W, height: H },
+        easedBlock, wordProgress, easedWord
+      );
+    }
+
     // ── Font ─────────────────────────────────────────────────────────────────
     let fontSize = Math.round(H * t.text.fontSizeRatio);
     const italicPrefix = t.text.fontStyle === 'italic' ? 'italic ' : '';
@@ -767,21 +775,6 @@ export class CanvasCaptionRenderer {
         ctx.fillStyle = wordColor;
         ctx.fillText(word.text, lineX, lineY);
 
-        // ── Glow Caption: layered inner-core neon glow pass ────────────────────
-        // Draw a second, tighter glow on top for a bright neon core effect.
-        // This is the glowCaption template's signature look.
-        if (t.id === 'glowCaption') {
-          ctx.save();
-          const glowColor = isActive ? 'rgba(163,255,63,1.0)' : 'rgba(255,255,255,0.5)';
-          ctx.shadowColor   = glowColor;
-          ctx.shadowBlur    = isActive ? 14 : 6;
-          ctx.shadowOffsetX = 0;
-          ctx.shadowOffsetY = 0;
-          ctx.fillStyle     = glowColor;
-          ctx.fillText(word.text, lineX, lineY);
-          ctx.restore();
-        }
-
         if (t.text.shadow) ctx.restore(); // pop shadow
 
         // ── Underline ────────────────────────────────────────────────────────
@@ -831,6 +824,146 @@ export class CanvasCaptionRenderer {
 
   _splitByCount(measured, n) {
     return computeLines(measured, [], { wordSpacing: 0, maxW: Infinity, wordsPerLine: n });
+  }
+
+  /**
+   * _renderSplashFrame — "Clipcaptions Glow Effect" splash layout.
+   *
+   * Active word  → HUGE, neon green (#A3FF3F), layered glow, centered at positionY.
+   * Other words  → small, white, shadow, arranged above / below the big word.
+   *
+   * Both preview and export use this identical path via the same canvas renderer.
+   */
+  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, wordProgress, easedWord) {
+    const t = this.template;
+
+    // Build & uppercase word list
+    let wordObjs = Array.isArray(block.words) && block.words.length > 0
+      ? block.words
+      : this._fallbackWords(block);
+    wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
+
+    // Clamp active index so it's always valid
+    const safeIdx    = Math.max(0, Math.min(activeWordIndex >= 0 ? activeWordIndex : 0, wordObjs.length - 1));
+    const heroWord   = wordObjs[safeIdx];
+    const beforeWords = wordObjs.slice(0, safeIdx);
+    const afterWords  = wordObjs.slice(safeIdx + 1);
+
+    const centerX = W * t.container.positionX;
+    const centerY = H * t.container.positionY;
+    const maxW    = W * (t.container.maxWidthRatio ?? 0.92);
+    const fontFam = `"${t.text.fontFamily}", sans-serif`;
+
+    // ── Hero (big) word sizing ────────────────────────────────────────────────
+    let bigFS = Math.round(H * (t.splashBigFontRatio ?? 0.140));
+    ctx.font = `900 ${bigFS}px ${fontFam}`;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+    let heroW = ctx.measureText(heroWord.word).width;
+    // Scale down if word is too wide
+    if (heroW > maxW) {
+      bigFS = Math.floor(bigFS * (maxW / heroW));
+      ctx.font = `900 ${bigFS}px ${fontFam}`;
+      heroW = ctx.measureText(heroWord.word).width;
+    }
+
+    // ── Context (small) word sizing ───────────────────────────────────────────
+    const smallFS   = Math.round(H * (t.text.fontSizeRatio ?? 0.042));
+    const smallLineH = smallFS * 1.3;
+    const wordSp    = W * (t.wordSpacingRatio ?? 0.012);
+
+    ctx.font = `700 ${smallFS}px ${fontFam}`;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
+
+    const measureWords = (words) => words.map((w) => ({
+      text: w.word,
+      width: ctx.measureText(w.word).width,
+      idx: words.indexOf(w),
+    }));
+
+    const beforeLines = computeLines(measureWords(beforeWords), [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 });
+    const afterLines  = computeLines(measureWords(afterWords),  [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 });
+
+    ctx.save();
+    ctx.globalAlpha  = easedBlock;
+    ctx.textBaseline = 'middle';
+
+    const vGap    = Math.round(H * 0.013);
+    const bigTop  = centerY - bigFS / 2;
+    const bigBot  = centerY + bigFS / 2;
+
+    // ── Draw BEFORE words (above hero, bottom-up so closest line is nearest) ──
+    if (beforeLines.length > 0) {
+      ctx.font = `700 ${smallFS}px ${fontFam}`;
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
+
+      for (let li = beforeLines.length - 1; li >= 0; li--) {
+        const line  = beforeLines[li];
+        const dist  = beforeLines.length - 1 - li; // 0 = closest to hero
+        const lineY = bigTop - vGap - smallFS / 2 - dist * smallLineH;
+        const lineW = line.reduce((a, w, i) => a + w.width + (i < line.length - 1 ? wordSp : 0), 0);
+        let dx = centerX - lineW / 2;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur  = 8;
+        ctx.fillStyle   = '#FFFFFF';
+        line.forEach((word, i) => {
+          ctx.fillText(word.text, dx, lineY);
+          dx += word.width + (i < line.length - 1 ? wordSp : 0);
+        });
+        ctx.restore();
+      }
+    }
+
+    // ── Draw HERO word (centered) ─────────────────────────────────────────────
+    ctx.font = `900 ${bigFS}px ${fontFam}`;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+    const heroX = centerX - heroW / 2;
+
+    // Outer halo
+    ctx.save();
+    ctx.shadowColor = 'rgba(163,255,63,0.85)';
+    ctx.shadowBlur  = 40;
+    ctx.fillStyle   = '#A3FF3F';
+    ctx.fillText(heroWord.word, heroX, centerY);
+    ctx.restore();
+
+    // Inner bright core (second pass)
+    ctx.save();
+    ctx.shadowColor = 'rgba(163,255,63,1.0)';
+    ctx.shadowBlur  = 14;
+    ctx.fillStyle   = '#A3FF3F';
+    ctx.fillText(heroWord.word, heroX, centerY);
+    ctx.restore();
+
+    // ── Draw AFTER words (below hero) ─────────────────────────────────────────
+    if (afterLines.length > 0) {
+      ctx.font = `700 ${smallFS}px ${fontFam}`;
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
+
+      for (let li = 0; li < afterLines.length; li++) {
+        const line  = afterLines[li];
+        const lineY = bigBot + vGap + smallFS / 2 + li * smallLineH;
+        const lineW = line.reduce((a, w, i) => a + w.width + (i < line.length - 1 ? wordSp : 0), 0);
+        let dx = centerX - lineW / 2;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur  = 8;
+        ctx.fillStyle   = '#FFFFFF';
+        line.forEach((word, i) => {
+          ctx.fillText(word.text, dx, lineY);
+          dx += word.width + (i < line.length - 1 ? wordSp : 0);
+        });
+        ctx.restore();
+      }
+    }
+
+    // Reset letter spacing
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+    ctx.restore();
+
+    return { x: heroX, y: bigTop, w: heroW, h: bigFS };
   }
 }
 
