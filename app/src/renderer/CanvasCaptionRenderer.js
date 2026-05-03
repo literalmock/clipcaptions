@@ -434,8 +434,7 @@ export class CanvasCaptionRenderer {
     // ── Splash mode: completely different layout engine ───────────────────────
     if (highlightMode === 'splashWord') {
       return this._renderSplashFrame(
-        ctx, block, activeWordIndex, { width: W, height: H },
-        easedBlock, wordProgress, easedWord
+        ctx, block, activeWordIndex, { width: W, height: H }, easedBlock
       );
     }
 
@@ -826,61 +825,78 @@ export class CanvasCaptionRenderer {
     return computeLines(measured, [], { wordSpacing: 0, maxW: Infinity, wordsPerLine: n });
   }
 
-  /**
-   * _renderSplashFrame — Word Reveal System (Clipcaptions Glow Effect)
+/**
+   * _renderSplashFrame — Stateful Word Reveal System (Clipcaptions Glow Effect)
    *
-   * Rules:
-   *  1. ONLY spoken words rendered — future words never appear.
-   *  2. Emphasis ONLY from word.effect === 'emphasize' (user right-click).
-   *     Active word is NOT auto-emphasized. Non-emphasized = small white only.
-   *  3. Layout top→bottom:
-   *       [ last 2 lines of previously spoken words — small white, dimmed ]
-   *       [ current word: BIG neon green if emphasized, small white if not ]
-   *  4. New word fades in; emphasized word also scale-pops via easeOutBack.
-   *     Glow pulses bright on word change then settles to base values.
+   * KEY FIX vs previous version: each word gets a stable entry-timestamp stored
+   * in `this._splashCache`. Animations are driven by (now - entryTime), which only
+   * ever increases → no flicker, no style reset, no restart on every frame.
+   *
+   * Rules
+   * ─────
+   * 1. visibleWords grows monotonically — words are never removed within a block.
+   * 2. Emphasis = word.effect === 'emphasize' (user right-click). Active word is
+   *    NOT auto-emphasized.  Non-emphasized words are ALWAYS small white.
+   * 3. Layout: previous lines (≤2) above anchor; current word AT anchor.
+   * 4. Fade-in animation (0→1 opacity, 250ms) runs ONCE per word, driven by its
+   *    own entry timestamp — not by global wordProgress which resets every word.
+   * 5. Emphasized current word: scale-pop (0.78→1, easeOutBack, 220ms) + glow pulse.
    */
-  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, wordProgress, easedWord) {
-    const t = this.template;
+  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock) {
+    const t       = this.template;
+    const blockId = block.id ?? block.start;
+    const now_ms  = (typeof performance !== 'undefined' ? performance : Date).now();
 
-    // 1. Build & uppercase word list
+    // ── Per-block cache: tracks when each word was first revealed ────────────
+    if (!this._splashCache || this._splashCache.blockId !== blockId) {
+      this._splashCache = { blockId, wordEntryTimes: new Map() };
+    }
+    const cache = this._splashCache;
+
+    // ── 1. Build & uppercase word list ────────────────────────────────────────
     let wordObjs = Array.isArray(block.words) && block.words.length > 0
       ? block.words : this._fallbackWords(block);
     wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
 
-    const safeIdx = Math.max(0, Math.min(
-      activeWordIndex >= 0 ? activeWordIndex : 0, wordObjs.length - 1
-    ));
+    // ── 2. Monotonically reveal words (never go backward) ────────────────────
+    // If activeWordIndex < 0, no word is being spoken yet — don't reveal anything.
+    if (activeWordIndex >= 0) {
+      const safeIdx = Math.min(activeWordIndex, wordObjs.length - 1);
+      for (let i = 0; i <= safeIdx; i++) {
+        if (!cache.wordEntryTimes.has(i)) cache.wordEntryTimes.set(i, now_ms);
+      }
+    }
+    if (cache.wordEntryTimes.size === 0) return null;  // nothing to draw yet
 
-    // 2. ONLY show spoken words — future words are never rendered
-    const visibleWords = wordObjs.slice(0, safeIdx + 1);
-    const currentWord  = visibleWords[visibleWords.length - 1];
-    const prevWords    = visibleWords.slice(0, -1);
+    // ── 3. Build revealed list (always in insertion order) ───────────────────
+    const revealedIdxs = [];
+    for (let i = 0; i < wordObjs.length; i++) {
+      if (cache.wordEntryTimes.has(i)) revealedIdxs.push(i);
+    }
+    const curIdx      = revealedIdxs[revealedIdxs.length - 1];
+    const currentWord = wordObjs[curIdx];
+    const prevIdxs    = revealedIdxs.slice(0, -1);
 
-    // 3. Emphasis comes ONLY from user-tagged effect — NOT from being active
+    // Emphasis is ONLY from user-tagged effect — never automatic
     const isEmphasized = currentWord?.effect === 'emphasize';
 
-    // 4. Layout constants
-    const anchorX  = W * t.container.positionX;
-    const anchorY  = H * t.container.positionY;
-    const maxW     = W * (t.container.maxWidthRatio ?? 0.92);
-    const fontFam  = `"${t.text.fontFamily}", sans-serif`;
-    const smallFS  = Math.round(H * (t.text.fontSizeRatio ?? 0.042));
-    const smallLH  = smallFS * 1.32;
-    const wordSp   = W * (t.wordSpacingRatio ?? 0.012);
-    const vGap     = Math.round(H * 0.014);
-    const MAX_PREV = 2;
+    // ── 4. Per-word animation state (driven by entry timestamp, not wordProgress)
+    const FADE_DUR  = 0.25;  // s
+    const SCALE_DUR = 0.22;  // s
+    const curAge    = (now_ms - cache.wordEntryTimes.get(curIdx)) / 1000;
+    const fadeAlpha = Easing.easeOutCubic(clamp(curAge / FADE_DUR, 0, 1));
 
-    // 5. Measure previous words → lines (keep last MAX_PREV lines)
-    ctx.font = `700 ${smallFS}px ${fontFam}`;
-    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
-    const measuredPrev = prevWords.map((w, i) => ({
-      text: w.word, width: ctx.measureText(w.word).width, idx: i,
-    }));
-    const prevLines = computeLines(
-      measuredPrev, [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 }
-    ).slice(-MAX_PREV);
+    // ── 5. Layout constants ───────────────────────────────────────────────────
+    const anchorX = W * t.container.positionX;
+    const anchorY = H * t.container.positionY;
+    const maxW    = W * (t.container.maxWidthRatio ?? 0.92);
+    const fontFam = `"${t.text.fontFamily}", sans-serif`;
+    const smallFS = Math.round(H * (t.text.fontSizeRatio ?? 0.042));
+    const smallLH = smallFS * 1.32;
+    const wordSp  = W * (t.wordSpacingRatio ?? 0.012);
+    const vGap    = Math.round(H * 0.014);
 
-    // 6. Hero font — only needed when current word IS emphasized
+    // ── 6. Hero font (only when current word is emphasized) ──────────────────
     let bigFS = Math.round(H * (t.splashBigFontRatio ?? 0.140));
     let heroW = 0;
     if (isEmphasized) {
@@ -892,32 +908,42 @@ export class CanvasCaptionRenderer {
         ctx.font = `900 ${bigFS}px ${fontFam}`;
         heroW = ctx.measureText(currentWord.word).width;
       }
+      // Scale-pop: driven by curAge (stable), not by global wordProgress
+      const scaleT = Easing.easeOutBack(clamp(curAge / SCALE_DUR, 0, 1));
+      const scale  = lerp(0.78, 1.0, scaleT);
+      bigFS = Math.round(bigFS * scale);
+      heroW = heroW * scale;
     }
 
-    // 7. Scale-pop animation (emphasized word only: 78% → 100%, easeOutBack)
-    const heroScale = isEmphasized
-      ? lerp(0.78, 1.0, Easing.easeOutBack(clamp(wordProgress, 0, 1)))
-      : 1.0;
-    const drawBigFS = Math.round(bigFS * heroScale);
-    const drawHeroW = heroW * heroScale;
+    // Glow pulse: bright at entry, settles to base — driven by curAge
+    const glowSettle = clamp(curAge / FADE_DUR, 0, 1);
+    const glowMult   = 1.0 + (1 - glowSettle) * 1.4;
+    const outerBlur  = Math.round(40 * glowMult);
+    const innerBlur  = Math.round(14 * glowMult);
 
-    // 8. Glow pulse: bursts 2.4× on word change, settles to base over ~0.1s
-    const glowMult  = 1.0 + (1 - easedWord) * 1.4;
-    const outerBlur = Math.round(40 * glowMult);
-    const innerBlur = Math.round(14 * glowMult);
+    // ── 7. Measure previous words → compute wrapped lines (keep last 2) ──────
+    ctx.font = `700 ${smallFS}px ${fontFam}`;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
+    const measuredPrev = prevIdxs.map((i, li) => ({
+      text: wordObjs[i].word,
+      width: ctx.measureText(wordObjs[i].word).width,
+      idx: li,
+    }));
+    const prevLines = computeLines(
+      measuredPrev, [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 }
+    ).slice(-2);
 
-    // 9. Draw
+    // ── 8. Draw ───────────────────────────────────────────────────────────────
     ctx.save();
     ctx.globalAlpha  = easedBlock;
     ctx.textBaseline = 'middle';
 
-    // Vertical half-height of the current word slot (positions prev lines above it)
-    const curHalfH = isEmphasized ? drawBigFS / 2 : smallFS / 2;
+    const curHalfH = isEmphasized ? bigFS / 2 : smallFS / 2;
 
-    // Helper: render one line of small white words centred at lineY
+    // Helper — draw one wrapped line of small white text centred at lineY
     const drawSmallLine = (line, lineY, alpha) => {
-      const lineW = line.reduce((a, w, i) => a + w.width + (i < line.length - 1 ? wordSp : 0), 0);
-      let dx = anchorX - lineW / 2;
+      const lw = line.reduce((a, w, i) => a + w.width + (i < line.length - 1 ? wordSp : 0), 0);
+      let dx = anchorX - lw / 2;
       ctx.save();
       ctx.globalAlpha   = (ctx.globalAlpha ?? 1) * alpha;
       ctx.shadowColor   = 'rgba(0,0,0,0.90)';
@@ -931,50 +957,48 @@ export class CanvasCaptionRenderer {
       ctx.restore();
     };
 
-    // Previous words: stack bottom-up, most-recent line is closest to current word
+    // Previous lines — always fully stable (no per-frame recalculation of style)
     if (prevLines.length > 0) {
       ctx.font = `700 ${smallFS}px ${fontFam}`;
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
       for (let li = prevLines.length - 1; li >= 0; li--) {
-        const dist  = prevLines.length - 1 - li;   // 0 = adjacent to current
+        const dist  = prevLines.length - 1 - li;
         const lineY = anchorY - curHalfH - vGap - smallFS / 2 - dist * smallLH;
-        const alpha = li === prevLines.length - 1 ? 0.88 : 0.52;
-        drawSmallLine(prevLines[li], lineY, alpha);
+        drawSmallLine(prevLines[li], lineY, li === prevLines.length - 1 ? 0.88 : 0.52);
       }
     }
 
-    // Fade-in for any newly revealed word (applies to both emphasized and normal)
-    const fadeAlpha = Math.max(lerp(0.0, 1.0, easedWord), 0.15);
-
+    // Current word — fades in (alpha driven by its own stable entry timestamp)
+    const safeAlpha = Math.max(fadeAlpha, 0.08);
     if (isEmphasized) {
-      // BIG neon green — layered glow (outer halo + inner bright core)
-      ctx.font = `900 ${drawBigFS}px ${fontFam}`;
+      ctx.font = `900 ${bigFS}px ${fontFam}`;
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
-      const heroX = anchorX - drawHeroW / 2;
+      const heroX = anchorX - heroW / 2;
       ctx.save();
-      ctx.globalAlpha = (ctx.globalAlpha ?? 1) * fadeAlpha;
-      // Pass 1: outer soft halo
+      ctx.globalAlpha = (ctx.globalAlpha ?? 1) * safeAlpha;
+      // Pass 1 — outer soft halo
       ctx.save();
-      ctx.shadowColor = 'rgba(163,255,63,0.85)'; ctx.shadowBlur = outerBlur;
+      ctx.shadowColor = 'rgba(163,255,63,0.85)';
+      ctx.shadowBlur  = outerBlur;
       ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-      ctx.fillStyle = '#A3FF3F';
+      ctx.fillStyle   = '#A3FF3F';
       ctx.fillText(currentWord.word, heroX, anchorY);
       ctx.restore();
-      // Pass 2: inner bright core
+      // Pass 2 — inner bright core
       ctx.save();
-      ctx.shadowColor = 'rgba(163,255,63,1.0)'; ctx.shadowBlur = innerBlur;
+      ctx.shadowColor = 'rgba(163,255,63,1.0)';
+      ctx.shadowBlur  = innerBlur;
       ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-      ctx.fillStyle = '#A3FF3F';
+      ctx.fillStyle   = '#A3FF3F';
       ctx.fillText(currentWord.word, heroX, anchorY);
       ctx.restore();
       ctx.restore();
     } else {
-      // Small white — same visual as previous words, just fading in
       ctx.font = `700 ${smallFS}px ${fontFam}`;
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
       const curW = ctx.measureText(currentWord.word).width;
       ctx.save();
-      ctx.globalAlpha   = (ctx.globalAlpha ?? 1) * fadeAlpha;
+      ctx.globalAlpha   = (ctx.globalAlpha ?? 1) * safeAlpha;
       ctx.shadowColor   = 'rgba(0,0,0,0.90)';
       ctx.shadowBlur    = 10;
       ctx.shadowOffsetY = 2;
@@ -987,10 +1011,10 @@ export class CanvasCaptionRenderer {
     ctx.restore();
 
     return {
-      x: anchorX - (isEmphasized ? drawHeroW : 0) / 2,
+      x: anchorX - (isEmphasized ? heroW : 0) / 2,
       y: anchorY - curHalfH,
-      w: isEmphasized ? drawHeroW : maxW,
-      h: isEmphasized ? drawBigFS : smallFS,
+      w: isEmphasized ? heroW : maxW,
+      h: isEmphasized ? bigFS : smallFS,
     };
   }
 }
