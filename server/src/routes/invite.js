@@ -134,7 +134,13 @@ router.post('/check-access', async (req, res) => {
     if (user.resetDailyUsageIfNeeded()) resetOccurred = true;
 
     user.lastActiveAt = new Date();
-    await user.save();
+    
+    // Use updateOne to avoid MongoDB VersionError on concurrent requests
+    // from Layout (usage) and Dashboard (check-access) mounting simultaneously
+    await BetaUser.updateOne(
+      { _id: user._id },
+      { $set: { usage: user.usage, lastActiveAt: user.lastActiveAt } }
+    );
 
     // Lookup real Auth User to get the correct ObjectId for Video aggregation
     const User = mongoose.model('User');
@@ -179,7 +185,10 @@ router.get('/usage', async (req, res) => {
 
     // Attempt to reset counters if the day changed since last action
     if (user.resetDailyUsageIfNeeded()) {
-      await user.save();
+      await BetaUser.updateOne(
+        { _id: user._id },
+        { $set: { usage: user.usage } }
+      );
     }
 
     // Lookup real Auth User to get the correct ObjectId for Video aggregation
