@@ -827,111 +827,103 @@ export class CanvasCaptionRenderer {
   }
 
   /**
-  /**
-   * _renderSplashFrame — Cinematic "Hero Word" caption system.
+   * _renderSplashFrame — Word Reveal System (Clipcaptions Glow Effect)
    *
-   * Per-frame layout:
-   *   [ Previous words — last 2 lines, small white, dimmed, above center ]
-   *   [ ACTIVE WORD   — 3× scale, neon green #A3FF3F, layered glow      ]
-   *   [ Next words    — first 2 lines, small white, below center         ]
-   *
-   * Transitions:
-   *   - Hero word scales from ~80% → 100% via easeOutBack on word change
-   *   - Glow intensity pulses (2× → 1×) when a new hero word appears
-   *   - Context words fade in with the block entry animation
-   *
-   * No scrolling. No inline sentence. One hero per frame.
+   * Rules:
+   *  1. ONLY spoken words rendered — future words never appear.
+   *  2. Emphasis ONLY from word.effect === 'emphasize' (user right-click).
+   *     Active word is NOT auto-emphasized. Non-emphasized = small white only.
+   *  3. Layout top→bottom:
+   *       [ last 2 lines of previously spoken words — small white, dimmed ]
+   *       [ current word: BIG neon green if emphasized, small white if not ]
+   *  4. New word fades in; emphasized word also scale-pops via easeOutBack.
+   *     Glow pulses bright on word change then settles to base values.
    */
   _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, wordProgress, easedWord) {
     const t = this.template;
 
-    // ── 1. Build word list ─────────────────────────────────────────────────────
+    // 1. Build & uppercase word list
     let wordObjs = Array.isArray(block.words) && block.words.length > 0
-      ? block.words
-      : this._fallbackWords(block);
-    // Always uppercase for this template
+      ? block.words : this._fallbackWords(block);
     wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
 
-    // Clamp active index — never negative, never past end
-    const safeIdx     = Math.max(0, Math.min(activeWordIndex >= 0 ? activeWordIndex : 0, wordObjs.length - 1));
-    const heroWord    = wordObjs[safeIdx];
-    const beforeWords = wordObjs.slice(0, safeIdx);
-    const afterWords  = wordObjs.slice(safeIdx + 1);
+    const safeIdx = Math.max(0, Math.min(
+      activeWordIndex >= 0 ? activeWordIndex : 0, wordObjs.length - 1
+    ));
 
-    // ── 2. Layout constants ────────────────────────────────────────────────────
-    const centerX = W * t.container.positionX;
-    const centerY = H * t.container.positionY;
-    const maxW    = W * (t.container.maxWidthRatio ?? 0.92);
-    const fontFam = `"${t.text.fontFamily}", sans-serif`;
-    const vGap    = Math.round(H * 0.014);   // gap between hero and context lines
-    const MAX_CTX_LINES = 2;                  // max lines of context above / below
+    // 2. ONLY show spoken words — future words are never rendered
+    const visibleWords = wordObjs.slice(0, safeIdx + 1);
+    const currentWord  = visibleWords[visibleWords.length - 1];
+    const prevWords    = visibleWords.slice(0, -1);
 
-    // ── 3. Hero font: measure and scale-fit ───────────────────────────────────
-    let bigFS = Math.round(H * (t.splashBigFontRatio ?? 0.140));
-    ctx.font = `900 ${bigFS}px ${fontFam}`;
-    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
-    let heroW = ctx.measureText(heroWord.word).width;
-    if (heroW > maxW) {
-      bigFS = Math.floor(bigFS * (maxW / heroW));
-      ctx.font = `900 ${bigFS}px ${fontFam}`;
-      heroW   = ctx.measureText(heroWord.word).width;
-    }
+    // 3. Emphasis comes ONLY from user-tagged effect — NOT from being active
+    const isEmphasized = currentWord?.effect === 'emphasize';
 
-    // ── 4. Hero scale animation (word-change transition) ──────────────────────
-    // easeOutBack gives a satisfying "overshoot pop" as the new word appears.
-    const heroScaleT  = clamp(wordProgress, 0, 1);
-    const heroScale   = lerp(0.78, 1.0, Easing.easeOutBack(heroScaleT));
-    const drawBigFS   = Math.round(bigFS * heroScale);
-    const drawHeroW   = heroW * heroScale;
-    const drawHeroX   = centerX - drawHeroW / 2;
+    // 4. Layout constants
+    const anchorX  = W * t.container.positionX;
+    const anchorY  = H * t.container.positionY;
+    const maxW     = W * (t.container.maxWidthRatio ?? 0.92);
+    const fontFam  = `"${t.text.fontFamily}", sans-serif`;
+    const smallFS  = Math.round(H * (t.text.fontSizeRatio ?? 0.042));
+    const smallLH  = smallFS * 1.32;
+    const wordSp   = W * (t.wordSpacingRatio ?? 0.012);
+    const vGap     = Math.round(H * 0.014);
+    const MAX_PREV = 2;
 
-    // ── 5. Glow pulse — bursts bright on word change, settles to base ─────────
-    // (1 - easedWord) is 1.0 right after transition, 0.0 when settled
-    const glowPulse  = 1.0 + (1 - easedWord) * 1.4;
-    const outerBlur  = Math.round(40 * glowPulse);
-    const innerBlur  = Math.round(14 * glowPulse);
-
-    // ── 6. Context (small) font measurement ───────────────────────────────────
-    const smallFS    = Math.round(H * (t.text.fontSizeRatio ?? 0.042));
-    const smallLineH = smallFS * 1.32;
-    const wordSp     = W * (t.wordSpacingRatio ?? 0.012);
-
+    // 5. Measure previous words → lines (keep last MAX_PREV lines)
     ctx.font = `700 ${smallFS}px ${fontFam}`;
     if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
-
-    const measureSet = (words) => words.map((w, i) => ({
-      text:  w.word,
-      width: ctx.measureText(w.word).width,
-      idx:   i,
+    const measuredPrev = prevWords.map((w, i) => ({
+      text: w.word, width: ctx.measureText(w.word).width, idx: i,
     }));
+    const prevLines = computeLines(
+      measuredPrev, [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 }
+    ).slice(-MAX_PREV);
 
-    // Compute ALL lines then clamp to max context lines
-    const allBeforeLines = computeLines(measureSet(beforeWords), [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 });
-    const allAfterLines  = computeLines(measureSet(afterWords),  [], { wordSpacing: wordSp, maxW, wordsPerLine: 0 });
+    // 6. Hero font — only needed when current word IS emphasized
+    let bigFS = Math.round(H * (t.splashBigFontRatio ?? 0.140));
+    let heroW = 0;
+    if (isEmphasized) {
+      ctx.font = `900 ${bigFS}px ${fontFam}`;
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+      heroW = ctx.measureText(currentWord.word).width;
+      if (heroW > maxW) {
+        bigFS = Math.floor(bigFS * (maxW / heroW));
+        ctx.font = `900 ${bigFS}px ${fontFam}`;
+        heroW = ctx.measureText(currentWord.word).width;
+      }
+    }
 
-    // Keep only the LAST N lines before (closest to the hero word)
-    const beforeLines = allBeforeLines.slice(-MAX_CTX_LINES);
-    // Keep only the FIRST N lines after
-    const afterLines  = allAfterLines.slice(0, MAX_CTX_LINES);
+    // 7. Scale-pop animation (emphasized word only: 78% → 100%, easeOutBack)
+    const heroScale = isEmphasized
+      ? lerp(0.78, 1.0, Easing.easeOutBack(clamp(wordProgress, 0, 1)))
+      : 1.0;
+    const drawBigFS = Math.round(bigFS * heroScale);
+    const drawHeroW = heroW * heroScale;
 
-    // ── 7. Draw ───────────────────────────────────────────────────────────────
+    // 8. Glow pulse: bursts 2.4× on word change, settles to base over ~0.1s
+    const glowMult  = 1.0 + (1 - easedWord) * 1.4;
+    const outerBlur = Math.round(40 * glowMult);
+    const innerBlur = Math.round(14 * glowMult);
+
+    // 9. Draw
     ctx.save();
     ctx.globalAlpha  = easedBlock;
     ctx.textBaseline = 'middle';
 
-    const bigTop = centerY - drawBigFS / 2;
-    const bigBot = centerY + drawBigFS / 2;
+    // Vertical half-height of the current word slot (positions prev lines above it)
+    const curHalfH = isEmphasized ? drawBigFS / 2 : smallFS / 2;
 
-    // Helper: draw one line of small context words centered at (lineY)
-    const drawContextLine = (line, lineY, alpha) => {
+    // Helper: render one line of small white words centred at lineY
+    const drawSmallLine = (line, lineY, alpha) => {
       const lineW = line.reduce((a, w, i) => a + w.width + (i < line.length - 1 ? wordSp : 0), 0);
-      let dx = centerX - lineW / 2;
+      let dx = anchorX - lineW / 2;
       ctx.save();
-      ctx.globalAlpha  = (ctx.globalAlpha ?? 1) * alpha;
-      ctx.shadowColor  = 'rgba(0,0,0,0.90)';
-      ctx.shadowBlur   = 10;
+      ctx.globalAlpha   = (ctx.globalAlpha ?? 1) * alpha;
+      ctx.shadowColor   = 'rgba(0,0,0,0.90)';
+      ctx.shadowBlur    = 10;
       ctx.shadowOffsetY = 2;
-      ctx.fillStyle    = '#FFFFFF';
+      ctx.fillStyle     = '#FFFFFF';
       line.forEach((word, i) => {
         ctx.fillText(word.text, dx, lineY);
         dx += word.width + (i < line.length - 1 ? wordSp : 0);
@@ -939,61 +931,67 @@ export class CanvasCaptionRenderer {
       ctx.restore();
     };
 
-    // ── BEFORE words: draw bottom-up (last line is closest to hero) ───────────
-    if (beforeLines.length > 0) {
+    // Previous words: stack bottom-up, most-recent line is closest to current word
+    if (prevLines.length > 0) {
       ctx.font = `700 ${smallFS}px ${fontFam}`;
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
-
-      for (let li = beforeLines.length - 1; li >= 0; li--) {
-        const dist  = beforeLines.length - 1 - li;    // 0 = closest to hero
-        const lineY = bigTop - vGap - smallFS / 2 - dist * smallLineH;
-        // Lines further from hero are slightly more dimmed
-        const alpha = li === beforeLines.length - 1 ? 0.92 : 0.60;
-        drawContextLine(beforeLines[li], lineY, alpha);
+      for (let li = prevLines.length - 1; li >= 0; li--) {
+        const dist  = prevLines.length - 1 - li;   // 0 = adjacent to current
+        const lineY = anchorY - curHalfH - vGap - smallFS / 2 - dist * smallLH;
+        const alpha = li === prevLines.length - 1 ? 0.88 : 0.52;
+        drawSmallLine(prevLines[li], lineY, alpha);
       }
     }
 
-    // ── HERO WORD ─────────────────────────────────────────────────────────────
-    ctx.font = `900 ${drawBigFS}px ${fontFam}`;
-    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+    // Fade-in for any newly revealed word (applies to both emphasized and normal)
+    const fadeAlpha = Math.max(lerp(0.0, 1.0, easedWord), 0.15);
 
-    // Pass 1 — outer soft halo (wide blur)
-    ctx.save();
-    ctx.shadowColor   = 'rgba(163,255,63,0.85)';
-    ctx.shadowBlur    = outerBlur;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.fillStyle     = '#A3FF3F';
-    ctx.fillText(heroWord.word, drawHeroX, centerY);
-    ctx.restore();
-
-    // Pass 2 — inner bright core (tight blur)
-    ctx.save();
-    ctx.shadowColor   = 'rgba(163,255,63,1.0)';
-    ctx.shadowBlur    = innerBlur;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.fillStyle     = '#A3FF3F';
-    ctx.fillText(heroWord.word, drawHeroX, centerY);
-    ctx.restore();
-
-    // ── AFTER words: draw top-down ────────────────────────────────────────────
-    if (afterLines.length > 0) {
+    if (isEmphasized) {
+      // BIG neon green — layered glow (outer halo + inner bright core)
+      ctx.font = `900 ${drawBigFS}px ${fontFam}`;
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+      const heroX = anchorX - drawHeroW / 2;
+      ctx.save();
+      ctx.globalAlpha = (ctx.globalAlpha ?? 1) * fadeAlpha;
+      // Pass 1: outer soft halo
+      ctx.save();
+      ctx.shadowColor = 'rgba(163,255,63,0.85)'; ctx.shadowBlur = outerBlur;
+      ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = '#A3FF3F';
+      ctx.fillText(currentWord.word, heroX, anchorY);
+      ctx.restore();
+      // Pass 2: inner bright core
+      ctx.save();
+      ctx.shadowColor = 'rgba(163,255,63,1.0)'; ctx.shadowBlur = innerBlur;
+      ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = '#A3FF3F';
+      ctx.fillText(currentWord.word, heroX, anchorY);
+      ctx.restore();
+      ctx.restore();
+    } else {
+      // Small white — same visual as previous words, just fading in
       ctx.font = `700 ${smallFS}px ${fontFam}`;
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
-
-      for (let li = 0; li < afterLines.length; li++) {
-        const lineY = bigBot + vGap + smallFS / 2 + li * smallLineH;
-        const alpha = li === 0 ? 0.92 : 0.60;
-        drawContextLine(afterLines[li], lineY, alpha);
-      }
+      const curW = ctx.measureText(currentWord.word).width;
+      ctx.save();
+      ctx.globalAlpha   = (ctx.globalAlpha ?? 1) * fadeAlpha;
+      ctx.shadowColor   = 'rgba(0,0,0,0.90)';
+      ctx.shadowBlur    = 10;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle     = '#FFFFFF';
+      ctx.fillText(currentWord.word, anchorX - curW / 2, anchorY);
+      ctx.restore();
     }
 
-    // ── Reset ─────────────────────────────────────────────────────────────────
     if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
     ctx.restore();
 
-    return { x: drawHeroX, y: bigTop, w: drawHeroW, h: drawBigFS };
+    return {
+      x: anchorX - (isEmphasized ? drawHeroW : 0) / 2,
+      y: anchorY - curHalfH,
+      w: isEmphasized ? drawHeroW : maxW,
+      h: isEmphasized ? drawBigFS : smallFS,
+    };
   }
 }
 
