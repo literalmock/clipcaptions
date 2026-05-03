@@ -24,6 +24,7 @@ const Dashboard = () => {
 
   const [accessChecked, setAccessChecked] = useState(false);
   const [hasAccess, setHasAccess] = useState(false);
+  const [accessError, setAccessError] = useState(null);
   const [usage, setUsage] = useState(null);
   const [limits, setLimits] = useState(null);
   const [inviteCode, setInviteCode] = useState('');
@@ -45,6 +46,7 @@ const Dashboard = () => {
     if (!user?.email) return;
     const checkAccess = async () => {
       try {
+        setAccessError(null);
         const { data } = await api.post('/api/invite/check-access', { email: user.email });
         if (data.hasAccess) {
           setHasAccess(true);
@@ -55,11 +57,15 @@ const Dashboard = () => {
           setHasAccess(false);
           setLoading(false);
         }
+        setAccessChecked(true); // Only mark checked on successful server response
       } catch (err) {
         console.error('Failed to check access', err);
         setLoading(false);
-      } finally {
-        setAccessChecked(true);
+        if (err.response?.status === 429) {
+          setAccessError('You are making requests too quickly. Please wait a moment and try again.');
+        } else {
+          setAccessError('Failed to connect to the server. Please check your internet connection.');
+        }
       }
     };
     checkAccess();
@@ -279,6 +285,30 @@ const Dashboard = () => {
           )}
         </section>
       </div>
+
+      {/* Error Overlay */}
+      {accessError && !hasAccess && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center -m-8 p-8" style={{ minHeight: 'calc(100vh - 64px)' }}>
+          <div className="bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-2xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(0,0,0,0.8)] relative overflow-hidden animate-in fade-in zoom-in-95 duration-300">
+            <div className="absolute top-0 left-0 w-full h-1 bg-[var(--error)]"></div>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center mb-5 text-[var(--error)] bg-[var(--error)]/10 border border-[var(--error)]/20">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+            <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-2">Connection Error</h2>
+            <p className="text-[var(--text-secondary)] text-[14px] leading-relaxed mb-6">
+              {accessError}
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full font-bold rounded-xl py-3.5 shadow-sm text-white bg-[var(--error)] hover:bg-[#b91c1c] transition-colors cursor-pointer"
+            >
+              Retry Connection
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Beta Access Required Overlay */}
       {accessChecked && !hasAccess && (
