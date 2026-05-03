@@ -14,7 +14,7 @@ const VideoCard = ({ video, onDelete }) => {
   const status = statusConfig[video.status] || statusConfig.queued;
 
   return (
-    <div className="bg-[var(--bg-card)] rounded-[16px] border border-[var(--border-subtle)] overflow-hidden transition-all duration-300 hover:border-[var(--border-hover)] hover:-translate-y-[2px] hover:shadow-[var(--shadow-card-hover)] group relative flex flex-col">
+    <div className="bg-[var(--bg-card)]/40 backdrop-blur-xl rounded-[20px] border border-[var(--border-subtle)] overflow-hidden transition-all duration-400 hover:border-indigo-500/40 hover:-translate-y-1.5 hover:shadow-[0_16px_40px_rgba(99,102,241,0.15)] group relative flex flex-col">
       
       {/* Thumbnail Area - 16:9 Aspect Ratio */}
       <div className="aspect-video relative overflow-hidden bg-[var(--bg-input)]">

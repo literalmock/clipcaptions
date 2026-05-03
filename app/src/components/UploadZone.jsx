@@ -317,12 +317,12 @@ const UploadZone = ({ onUploadComplete }) => {
     <>
       <div
         {...getRootProps()}
-        className={`relative border-2 border-dashed rounded-[16px] p-10 text-center cursor-pointer transition-[var(--transition-normal)] flex flex-col items-center justify-center overflow-hidden w-full ${
+        className={`relative border-2 border-dashed rounded-[20px] p-10 text-center cursor-pointer transition-[var(--transition-normal)] flex flex-col items-center justify-center overflow-hidden w-full ${
           isDragActive
-            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] scale-[1.01] shadow-[0_0_30px_var(--accent-glow)]'
+            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] scale-[1.01] shadow-[0_0_30px_var(--accent-glow)] backdrop-blur-xl'
             : uploading
-              ? 'border-[var(--border-subtle)] bg-[var(--bg-card)] cursor-wait'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-card-hover)] hover:shadow-[0_0_20px_var(--accent-glow)]'
+              ? 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 backdrop-blur-xl cursor-wait'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 backdrop-blur-xl hover:border-[var(--accent-primary)] hover:bg-[var(--bg-card-hover)]/60 hover:shadow-[0_0_20px_var(--accent-glow)]'
         }`}
         style={{ minHeight: '220px' }}
       >

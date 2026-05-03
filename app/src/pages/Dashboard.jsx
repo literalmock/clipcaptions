@@ -4,6 +4,16 @@ import VideoCard from '../components/VideoCard';
 import UploadZone from '../components/UploadZone';
 import { useAuth } from '../context/AuthContext';
 
+import { motion, AnimatePresence } from 'framer-motion';
+
+const Blob = ({ style, animate, transition }) => (
+  <motion.div
+    style={{ position: 'absolute', filter: 'blur(80px)', zIndex: 0, pointerEvents: 'none', ...style }}
+    animate={animate}
+    transition={transition}
+  />
+);
+
 const Dashboard = () => {
   const { user } = useAuth();
   const [videos, setVideos] = useState([]);
@@ -40,7 +50,7 @@ const Dashboard = () => {
           setHasAccess(true);
           setUsage(data.usage);
           setLimits(data.limits);
-          fetchVideos(); // Only fetch videos if they have access
+          fetchVideos();
         } else {
           setHasAccess(false);
           setLoading(false);
@@ -55,14 +65,12 @@ const Dashboard = () => {
     checkAccess();
   }, [user?.email, fetchVideos]);
 
-  // Periodic fetch if has access
   useEffect(() => {
     if (!hasAccess) return;
     const interval = setInterval(fetchVideos, 10000);
     return () => clearInterval(interval);
   }, [hasAccess, fetchVideos]);
 
-  // Command+K shortcut for search
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -117,33 +125,63 @@ const Dashboard = () => {
     (v.title || '').toLowerCase().includes(search.toLowerCase())
   );
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: { opacity: 1, transition: { staggerChildren: 0.1 } }
+  };
+  const itemVariants = {
+    hidden: { opacity: 0, y: 20 },
+    show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } }
+  };
+
   return (
-    <div className="flex flex-col h-full w-full relative">
-      
+    <div className="flex flex-col h-full w-full relative z-10">
+      {/* Premium Background Elements */}
+      <Blob 
+        style={{ top: '-10%', left: '-5%', width: 500, height: 500, borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%)' }} 
+        animate={{ scale: [1, 1.1, 1], opacity: [0.5, 0.8, 0.5] }} 
+        transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }} 
+      />
+      <Blob 
+        style={{ bottom: '10%', right: '-10%', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(139,92,246,0.1) 0%, transparent 70%)' }} 
+        animate={{ scale: [1, 1.15, 1], opacity: [0.4, 0.7, 0.4] }} 
+        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }} 
+      />
+      <div style={{
+        position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: -1,
+        backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=\'0 0 256 256\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cfilter id=\'noise\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'4\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23noise)\' opacity=\'0.03\'/%3E%3C/svg%3E")',
+        opacity: 0.5,
+      }} />
+
       {/* Top Bar */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0 mb-6">
+      <motion.header 
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0 mb-8 relative z-10"
+      >
         <div className="flex items-center h-[32px] md:h-[72px]">
-          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Home</h2>
+          <h2 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400 tracking-tight">Dashboard</h2>
         </div>
 
         {/* Search Bar */}
         <div className="relative w-full md:max-w-md group">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <svg className="h-4 w-4 text-[var(--text-secondary)] group-focus-within:text-[var(--accent-primary)] transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <svg className="h-5 w-5 text-[var(--text-secondary)] group-focus-within:text-indigo-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </div>
           <input
             ref={searchInputRef}
             type="text"
-            className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] rounded-xl py-2.5 pl-10 pr-12 text-[14px] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] outline-none transition-[var(--transition-fast)] focus:ring-4 ring-[var(--accent-glow)] shadow-inner"
-            placeholder="Search videos..."
+            className="w-full bg-[var(--bg-card)]/60 backdrop-blur-md border border-[var(--border-subtle)] focus:border-indigo-500 rounded-2xl py-3 pl-12 pr-12 text-[14.5px] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] outline-none transition-all focus:ring-4 ring-indigo-500/20 shadow-sm"
+            placeholder="Search projects..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             disabled={!hasAccess}
           />
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-            <span className="hidden md:inline-flex text-[10px] font-mono text-[var(--text-tertiary)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 shadow-sm bg-[var(--bg-primary)]">
+          <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+            <span className="hidden md:inline-flex text-[11px] font-mono text-[var(--text-tertiary)] border border-[var(--border-subtle)] rounded-md px-2 py-1 shadow-sm bg-[var(--bg-primary)]/50 backdrop-blur-sm">
               ⌘K
             </span>
           </div>
@@ -151,15 +189,18 @@ const Dashboard = () => {
         
         {/* Empty block to maintain center justification for search bar on desktop */}
         <div className="w-16 hidden md:block"></div>
-      </header>
+      </motion.header>
 
       {/* Main Content */}
-      <div className={`flex-1 space-y-10 pb-12 transition-opacity duration-300 ${!hasAccess ? 'opacity-20 pointer-events-none select-none blur-sm' : ''}`}>
+      <div className={`flex-1 space-y-10 pb-12 transition-all duration-500 relative z-10 ${!hasAccess ? 'opacity-20 pointer-events-none select-none blur-md' : ''}`}>
         {/* Upload Dropzone */}
-        <section>
+        <motion.section 
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+        >
           <UploadZone onUploadComplete={(video) => {
             setVideos((prev) => [video, ...prev]);
-            // Re-fetch usage stats after upload
             api.get(`/api/invite/usage?email=${user?.email}`).then(({ data }) => {
               if (data.success) {
                 setUsage(data.usage);
@@ -167,51 +208,74 @@ const Dashboard = () => {
               }
             }).catch(console.error);
           }} />
-        </section>
+        </motion.section>
 
         {/* Recent Videos Header */}
         <section>
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-[var(--text-primary)]">Recent Projects</h3>
-            <span className="text-[13px] font-medium text-[var(--text-secondary)] bg-[var(--bg-card)] px-3 py-1 rounded-full border border-[var(--border-subtle)] shadow-[var(--shadow-sm)]">
+          <motion.div 
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.4, delay: 0.2 }}
+            className="flex items-center justify-between mb-6"
+          >
+            <h3 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+              </span>
+              Recent Projects
+            </h3>
+            <span className="text-[13px] font-semibold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-full shadow-sm backdrop-blur-md">
               {filteredVideos.length} Total
             </span>
-          </div>
+          </motion.div>
 
           {/* Grid */}
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="bg-[var(--bg-card)] rounded-[16px] border border-[var(--border-subtle)] overflow-hidden">
-                  <div className="aspect-video bg-[var(--bg-card-hover)] animate-pulse" />
-                  <div className="p-4 space-y-3">
+                <div key={i} className="bg-[var(--bg-card)]/50 backdrop-blur-xl rounded-[20px] border border-[var(--border-subtle)] overflow-hidden shadow-sm">
+                  <div className="aspect-video bg-[var(--bg-card-hover)]/50 animate-pulse" />
+                  <div className="p-5 space-y-3">
                     <div className="h-4 bg-[var(--bg-card-hover)] rounded animate-pulse w-3/4" />
                     <div className="h-3 bg-[var(--bg-card-hover)] rounded animate-pulse w-1/2" />
-                    <div className="pt-2">
-                       <div className="h-8 bg-[var(--bg-card-hover)] rounded-[8px] animate-pulse w-full" />
+                    <div className="pt-3">
+                       <div className="h-9 bg-[var(--bg-card-hover)] rounded-xl animate-pulse w-full" />
                     </div>
                   </div>
                 </div>
               ))}
             </div>
           ) : filteredVideos.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-24 bg-[var(--bg-card)] rounded-[20px] border border-[var(--border-subtle)] border-dashed shadow-sm">
-              <div className="w-16 h-16 rounded-full bg-[var(--bg-card-hover)] flex items-center justify-center mb-4 text-[var(--text-tertiary)]">
-                <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <motion.div 
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex flex-col items-center justify-center py-28 bg-[var(--bg-card)]/40 backdrop-blur-md rounded-[24px] border border-[var(--border-subtle)] border-dashed shadow-sm"
+            >
+              <div className="w-20 h-20 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-5 text-indigo-400 shadow-[0_0_30px_rgba(99,102,241,0.15)]">
+                <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
               </div>
-              <h3 className="text-[16px] font-bold text-[var(--text-primary)] mb-1">No videos found</h3>
-              <p className="text-[13px] text-[var(--text-secondary)] max-w-sm text-center">
-                {search ? "We couldn't find any videos matching your search." : "Upload your first video above to generate beautiful AI captions."}
+              <h3 className="text-[18px] font-extrabold text-[var(--text-primary)] mb-2">No projects found</h3>
+              <p className="text-[14px] text-[var(--text-secondary)] max-w-sm text-center leading-relaxed">
+                {search ? "We couldn't find any videos matching your search query." : "Upload your first video above to generate beautiful AI captions."}
               </p>
-            </div>
+            </motion.div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {filteredVideos.map((video) => (
-                <VideoCard key={video._id} video={video} onDelete={handleDeleteClick} />
-              ))}
-            </div>
+            <motion.div 
+              variants={containerVariants}
+              initial="hidden"
+              animate="show"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+            >
+              <AnimatePresence mode="popLayout">
+                {filteredVideos.map((video) => (
+                  <motion.div key={video._id} variants={itemVariants} layout exit={{ opacity: 0, scale: 0.9 }}>
+                    <VideoCard video={video} onDelete={handleDeleteClick} />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
           )}
         </section>
       </div>
