@@ -161,9 +161,15 @@ const VideoEditor = () => {
           parsed = [];
         }
 
+        // Older projects stored the same style object on every caption. Hoist it
+        // to the project style and drop the per-caption copies, otherwise those
+        // copies would override every edit made in the properties panel.
         const legacyStyle = Array.isArray(data.video.captionsJson)
           ? data.video.captionsJson.find((c) => c?.style)?.style
           : null;
+        if (!data.video.captionStyle && legacyStyle) {
+          parsed = parsed.map(({ style, ...rest }) => rest); // eslint-disable-line no-unused-vars
+        }
         setCaptionStyle(data.video.captionStyle || legacyStyle || { template: 'classic' });
 
         setSubtitles(parsed);
