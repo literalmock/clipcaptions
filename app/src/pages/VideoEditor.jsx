@@ -17,6 +17,8 @@ import VideoCanvas from '../components/editor/VideoCanvas';
 import CaptionPropertiesPanel from '../components/editor/CaptionPropertiesPanel';
 import CaptionListPanel from '../components/editor/CaptionListPanel';
 import Timeline from '../components/editor/Timeline';
+import ExportOverlay from '../components/editor/ExportOverlay';
+import { createEta } from '../editor/eta';
 
 import {
   Captions,
@@ -109,6 +111,8 @@ const VideoEditor = () => {
   const [error,          setError]          = useState('');
   const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [exportEta,      setExportEta]      = useState(null);
+  const etaRef = useRef(createEta());
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
   const [propertiesTab,  setPropertiesTab]  = useState('templates');
   const [captionStyle,   setCaptionStyle]   = useState({ template: 'classic' });
@@ -621,13 +625,22 @@ const VideoEditor = () => {
     if (!v) return;
     setExporting(true);
     setExportProgress(0);
+    setExportEta(null);
+    setExportPhase('recording');
     setError('');
     v.pause(); setIsPlaying(false);
     try {
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-      const blob = await clientSideExport({ videoElement: v, captions: normalized, captionStyle, onProgress: setExportProgress });
+      // This export plays the video through, so the time left is simply the
+      // part of the clip that has not played yet. No estimation needed.
+      const onProgress = (pct) => {
+        setExportProgress(pct);
+        const total = v.duration || 0;
+        setExportEta(total ? Math.max(0, total - v.currentTime) : null);
+      };
+      const blob = await clientSideExport({ videoElement: v, captions: normalized, captionStyle, onProgress });
       const filename = video?.title
         ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-clipcaptions.webm`
         : `clipcaptions-${Date.now()}.webm`;
@@ -637,6 +650,8 @@ const VideoEditor = () => {
       setError(`Quick export failed: ${err.message}`);
     } finally {
       setExporting(false);
+      setExportPhase('');
+      setExportEta(null);
       videoRef.current?.pause();
       setIsPlaying(false);
     }
@@ -650,6 +665,9 @@ const VideoEditor = () => {
     try {
       setSaving(true);
       setExportPhase('saving');
+      setExportProgress(0);
+      setExportEta(null);
+      etaRef.current.reset();
       setError('');
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
@@ -659,21 +677,27 @@ const VideoEditor = () => {
         videoId: video._id, subtitles: normalized, srt, captionStyle,
       });
       setVideo(saveData.video);
-      setExportPhase('rendering');
+      setExportPhase('queued');
       await api.post('/video/render', { videoId: video._id });
       clearInterval(pollRef.current);
       pollRef.current = setInterval(async () => {
         try {
           const { data: pollData } = await api.get(`/video/status/${video._id}`);
           setVideo(pollData.video);
+          const pct = Number(pollData.video.renderProgress) || 0;
+          setExportProgress(pct);
+          setExportEta(etaRef.current.update(pct));
           if (pollData.video.status === 'completed') {
-            clearInterval(pollRef.current); setExportPhase('done'); setSaving(false);
+            clearInterval(pollRef.current);
+            setExportProgress(100); setExportEta(0);
+            setExportPhase('done'); setSaving(false);
           } else if (pollData.video.status === 'failed') {
             clearInterval(pollRef.current); setExportPhase('');
             setError(pollData.video.errorMessage || 'Render failed'); setSaving(false);
-          }
+          } else if (pct >= 90) setExportPhase('uploading');
+          else if (pct > 0) setExportPhase('rendering');
         } catch { /* keep polling */ }
-      }, 3000);
+      }, 1200);
     } catch (err) {
       setExportPhase(''); setError(err.response?.data?.message || 'Export failed'); setSaving(false);
     }
@@ -938,7 +962,7 @@ const VideoEditor = () => {
               onClick={handleQuickExport}
               disabled={exporting || saving || !canExport}
             >
-              {exporting ? `Exporting… ${exportProgress}%` : '⬇ Quick Export'}
+              {exporting ? `Exporting ${exportProgress}%` : '⬇ Quick Export'}
             </button>
             <div style={{ display:'flex', gap:6 }}>
               <button
@@ -963,7 +987,7 @@ const VideoEditor = () => {
                   disabled={saving || exporting || !canExport}
                   style={{ flex: 1 }}
                 >
-                  {saving ? 'Processing…' : 'HD Export'}
+                  {saving ? `Rendering ${Math.round(exportProgress)}%` : 'HD Export'}
                 </button>
               )}
             </div>
@@ -971,67 +995,16 @@ const VideoEditor = () => {
         </div>
       </div>
 
-      {/* ═══ QUICK EXPORT OVERLAY ══════════════════════════════════════════ */}
-      {exporting && (
-        <div style={{
-          position:'fixed', inset:0, zIndex:200,
-          background:'rgba(0,0,0,0.8)',
-          backdropFilter:'blur(8px)',
-          display:'flex', alignItems:'center', justifyContent:'center',
-        }}>
-          <div style={{
-            background:'var(--bg-secondary)',
-            border:'1px solid var(--border)',
-            borderRadius:16,
-            padding:'36px 40px',
-            width:360,
-            boxShadow:'0 24px 64px rgba(0,0,0,0.7)',
-            display:'flex', flexDirection:'column', gap:20,
-          }}>
-            <div style={{ display:'flex', alignItems:'center', gap:14 }}>
-              <div style={{
-                width:40, height:40, borderRadius:10,
-                background:'linear-gradient(135deg, var(--accent), #22c55e)',
-                display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
-              }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-              </div>
-              <div>
-                <div style={{ fontWeight:700, fontSize:15, color:'var(--text-primary)' }}>Exporting Video…</div>
-                <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>
-                  Video plays in real-time · do not close tab
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div style={{ height:6, borderRadius:999, background:'var(--border)', overflow:'hidden' }}>
-                <div style={{
-                  height:'100%', width:`${exportProgress}%`, borderRadius:999,
-                  background:'linear-gradient(90deg, var(--accent), #22c55e)',
-                  transition:'width 0.4s ease',
-                }} />
-              </div>
-              <div style={{ display:'flex', justifyContent:'space-between', marginTop:8, fontSize:12, color:'var(--text-muted)' }}>
-                <span>Rendering captions…</span>
-                <span style={{ color:'var(--text-secondary)', fontVariantNumeric:'tabular-nums' }}>
-                  {exportProgress}%
-                </span>
-              </div>
-            </div>
-
-            <div style={{
-              background:'var(--accent-dim)', border:'1px solid var(--accent-border)',
-              borderRadius:8, padding:'10px 14px', fontSize:12,
-              color:'var(--accent)', lineHeight:1.5,
-            }}>
-              💡 Output is <strong>.webm</strong> — open in Chrome / Firefox or convert to MP4 with Handbrake.
-            </div>
-          </div>
-        </div>
-      )}
+      <ExportOverlay
+        phase={exporting ? 'recording' : exportPhase}
+        progress={exportProgress}
+        etaSeconds={exportEta}
+        note={exporting ? 'The video plays through in real time. Keep this tab open.' : null}
+        onCancel={() => { setExportPhase(''); setExportEta(null); }}
+        onDownload={video?.outputUrl
+          ? () => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')
+          : null}
+      />
 
       {/* ═══ KEYBOARD SHORTCUTS MODAL ═══════════════════════════════════════ */}
       {showShortcuts && (

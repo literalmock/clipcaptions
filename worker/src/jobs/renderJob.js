@@ -7,7 +7,7 @@ import { renderCaptionsWithFallback, probeVideo } from '../pipeline/renderCaptio
 import { uploadProcessed } from '../pipeline/upload.js';
 import { cleanup } from '../utils/cleanup.js';
 
-const PROGRESS_INTERVAL_MS = 1500;
+const PROGRESS_INTERVAL_MS = 600;
 
 // Editor export: download → burn captions with the shared engine → upload.
 // Falls back to an SRT burn only for videos saved before word data existed.
