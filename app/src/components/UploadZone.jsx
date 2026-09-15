@@ -20,6 +20,8 @@ const LANGUAGE_OPTIONS = [
 const MAX_FILE_SIZE = 250 * 1024 * 1024; // 250 MB
 const CLOUDINARY_DIRECT_LIMIT = 100 * 1024 * 1024; // 100 MB account cap on current plan
 const CHUNK_SIZE = 20 * 1024 * 1024; // 20 MB chunks
+const R2_MULTIPART_CHUNK_SIZE = 16 * 1024 * 1024; // 16 MB parts
+const R2_MULTIPART_CONCURRENCY = 4;
 
 const formatFileSize = (size) => {
   if (!size) return '0 MB';
@@ -60,6 +62,108 @@ const uploadChunk = (url, formData, chunk, start, end, total, uniqueId) =>
     data.append('file', chunk);
     xhr.send(data);
   });
+
+const uploadR2Part = (url, chunk, onProgress) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded);
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const etag = xhr.getResponseHeader('ETag') || xhr.getResponseHeader('etag');
+        if (!etag) {
+          reject(new Error('R2 upload completed without an ETag header. Check the bucket CORS exposed headers.'));
+          return;
+        }
+        resolve(etag.replace(/^"|"$/g, ''));
+      } else {
+        reject(new Error(`R2 part upload failed with status ${xhr.status}`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error during R2 upload'));
+    xhr.send(chunk);
+  });
+
+const uploadFileToR2 = async ({ file, selectedLanguage, selectedProvider, setProgress }) => {
+  const { data: created } = await api.post('/video/r2/multipart/create', {
+    fileName: file.name,
+    mimeType: file.type || 'video/mp4',
+    sizeBytes: file.size,
+  });
+
+  const totalParts = Math.ceil(file.size / R2_MULTIPART_CHUNK_SIZE);
+  const partProgress = new Array(totalParts).fill(0);
+  const parts = new Array(totalParts);
+  let nextPartIndex = 0;
+
+  const updateProgress = () => {
+    const loaded = partProgress.reduce((sum, value) => sum + value, 0);
+    setProgress(Math.min(99, Math.round((loaded * 100) / file.size)));
+  };
+
+  const uploadNext = async () => {
+    while (nextPartIndex < totalParts) {
+      const partIndex = nextPartIndex;
+      nextPartIndex += 1;
+
+      const partNumber = partIndex + 1;
+      const start = partIndex * R2_MULTIPART_CHUNK_SIZE;
+      const end = Math.min(start + R2_MULTIPART_CHUNK_SIZE, file.size);
+      const chunk = file.slice(start, end);
+
+      const { data: signed } = await api.post('/video/r2/multipart/part-url', {
+        key: created.key,
+        uploadId: created.uploadId,
+        partNumber,
+      });
+
+      const etag = await uploadR2Part(signed.url, chunk, (loaded) => {
+        partProgress[partIndex] = loaded;
+        updateProgress();
+      });
+
+      partProgress[partIndex] = end - start;
+      parts[partIndex] = { partNumber, etag };
+      updateProgress();
+    }
+  };
+
+  try {
+    await Promise.all(
+      Array.from(
+        { length: Math.min(R2_MULTIPART_CONCURRENCY, totalParts) },
+        () => uploadNext(),
+      ),
+    );
+
+    const { data } = await api.post('/video/r2/multipart/complete', {
+      key: created.key,
+      uploadId: created.uploadId,
+      parts,
+      title: file.name,
+      language: selectedLanguage,
+      provider: selectedProvider || undefined,
+      sizeBytes: file.size,
+    });
+
+    return data;
+  } catch (err) {
+    try {
+      await api.post('/video/r2/multipart/abort', {
+        key: created.key,
+        uploadId: created.uploadId,
+      });
+    } catch {
+      // best-effort cleanup; surface the original upload error
+    }
+    throw err;
+  }
+};
 
 const getVideoDuration = (file) =>
   new Promise((resolve, reject) => {
@@ -163,20 +267,12 @@ const UploadZone = ({ onUploadComplete }) => {
       let cloudData;
 
       if (file.size > CLOUDINARY_DIRECT_LIMIT) {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('title', file.name);
-        formData.append('language', selectedLanguage);
-        formData.append('sizeBytes', file.size);
-        if (selectedProvider) formData.append('provider', selectedProvider);
-
-        const { data } = await api.post('/video/upload-local', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          onUploadProgress: (e) => {
-            if (e.total) setProgress(Math.round((e.loaded * 100) / e.total));
-          },
+        const data = await uploadFileToR2({
+          file,
+          selectedLanguage,
+          selectedProvider,
+          setProgress,
         });
-
         setPhase('registering');
         setProgress(100);
         onUploadComplete?.(data.video);

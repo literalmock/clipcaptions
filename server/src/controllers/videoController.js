@@ -5,11 +5,18 @@ import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
-import { uploadOriginalToR2 } from '../config/r2.js';
+import {
+  abortOriginalMultipartUpload,
+  completeOriginalMultipartUpload,
+  createOriginalMultipartUpload,
+  getOriginalUploadPartUrl,
+  uploadOriginalToR2,
+} from '../config/r2.js';
 import { incrementVideoUsage } from '../middleware/betaLimits.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
+const MAX_R2_UPLOAD_PARTS = 10000;
 
 // ── List available transcription providers ──
 export const getTranscriptionProviders = (_req, res) => {
@@ -66,6 +73,107 @@ export const getUploadSignature = (req, res, next) => {
       apiKey: process.env.CLOUDINARY_API_KEY,
       cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── Direct browser-to-R2 multipart upload ─────────────
+export const createR2MultipartUpload = async (req, res, next) => {
+  try {
+    const { fileName, mimeType, sizeBytes } = req.body || {};
+
+    if (!fileName) {
+      return res.status(400).json({ success: false, message: 'fileName is required' });
+    }
+
+    const parsedSize = parseInt(sizeBytes || '0', 10);
+    if (!Number.isFinite(parsedSize) || parsedSize <= 0) {
+      return res.status(400).json({ success: false, message: 'sizeBytes is required' });
+    }
+
+    const upload = await createOriginalMultipartUpload({
+      originalName: fileName,
+      mimeType: mimeType || 'video/mp4',
+    });
+
+    res.json({ success: true, ...upload });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getR2MultipartPartUrl = async (req, res, next) => {
+  try {
+    const { key, uploadId, partNumber } = req.body || {};
+    const parsedPartNumber = Number(partNumber);
+
+    if (!key || !uploadId || !Number.isInteger(parsedPartNumber) || parsedPartNumber < 1 || parsedPartNumber > MAX_R2_UPLOAD_PARTS) {
+      return res.status(400).json({ success: false, message: 'Invalid multipart upload part request' });
+    }
+
+    const url = await getOriginalUploadPartUrl({
+      key,
+      uploadId,
+      partNumber: parsedPartNumber,
+    });
+
+    res.json({ success: true, url });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const completeR2MultipartUpload = async (req, res, next) => {
+  try {
+    const {
+      key,
+      uploadId,
+      parts,
+      title,
+      language: rawLang,
+      provider: rawProvider,
+      sizeBytes,
+    } = req.body || {};
+
+    if (!key || !uploadId || !Array.isArray(parts) || parts.length === 0) {
+      return res.status(400).json({ success: false, message: 'Missing multipart upload completion details' });
+    }
+
+    const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
+    const provider = VALID_PROVIDERS.includes(rawProvider) ? rawProvider : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
+    const r2Result = await completeOriginalMultipartUpload({ key, uploadId, parts });
+
+    const video = await Video.create({
+      userId: req.user._id,
+      title: title || 'Untitled Video',
+      language,
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key,
+      sizeBytes: parseInt(sizeBytes || '0', 10),
+      status: 'queued',
+    });
+
+    await videoQueue.add('process-video', {
+      videoId: video._id.toString(),
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key,
+      language,
+      provider,
+    });
+
+    await incrementVideoUsage(req.user.email);
+    res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const abortR2MultipartUpload = async (req, res, next) => {
+  try {
+    const { key, uploadId } = req.body || {};
+    await abortOriginalMultipartUpload({ key, uploadId });
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

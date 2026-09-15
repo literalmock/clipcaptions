@@ -2,6 +2,10 @@ import express from 'express';
 import { protect } from '../middleware/auth.js';
 import {
   getUploadSignature,
+  abortR2MultipartUpload,
+  completeR2MultipartUpload,
+  createR2MultipartUpload,
+  getR2MultipartPartUrl,
   registerVideo,
   uploadLocalVideo,
   listVideos,
@@ -16,13 +20,18 @@ import {
 import { saveSubtitles, renderVideo } from '../controllers/subtitleController.js';
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
 import { requireBetaAccess, checkVideoLimit, checkExportLimit, checkStorageLimit } from '../middleware/betaLimits.js';
 
 const router = express.Router();
 
-// Mullter setup for local uploads
+const uploadsDir = path.resolve(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
 const storage = multer.diskStorage({
-  destination: 'uploads/',
+  destination: uploadsDir,
   filename: (req, file, cb) => {
     cb(null, `${Date.now()}-${file.originalname}`);
   },
@@ -33,6 +42,10 @@ const upload = multer({ storage });
 router.get('/transcription/providers', protect, getTranscriptionProviders);
 
 router.get('/upload-signature', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, getUploadSignature);
+router.post('/r2/multipart/create', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, createR2MultipartUpload);
+router.post('/r2/multipart/part-url', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, getR2MultipartPartUrl);
+router.post('/r2/multipart/complete', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, completeR2MultipartUpload);
+router.post('/r2/multipart/abort', protect, abortR2MultipartUpload);
 router.post('/register', protect, requireBetaAccess, checkVideoLimit, checkStorageLimit, registerVideo);
 router.post('/upload-local', protect, upload.single('file'), requireBetaAccess, checkVideoLimit, checkStorageLimit, uploadLocalVideo);
 router.get('/list', protect, listVideos);

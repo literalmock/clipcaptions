@@ -408,6 +408,16 @@ export class CanvasCaptionRenderer {
     const wordDur  = anim.wordTransitionDuration ?? this._wordDur;
 
     // ── Detect block change ──────────────────────────────────────────────────
+    // ── Word list (prepared first for stable timestamp tracking) ────────────
+    let wordObjs = Array.isArray(block.words) && block.words.length > 0
+      ? block.words
+      : this._fallbackWords(block);
+
+    if (t.text.textTransform === 'uppercase') {
+      wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
+    }
+
+    // ── Detect block change ──────────────────────────────────────────────────
     const blockId = block.id ?? block.start;
     if (blockId !== this._prevBlockId) {
       this._blockEntryT  = now;
@@ -422,23 +432,24 @@ export class CanvasCaptionRenderer {
       this._prevWordIdx = activeWordIndex;
     }
 
-    // ── Animation progress ───────────────────────────────────────────────────
-    const blockAge      = now - this._blockEntryT;
+    // ── Animation progress (frame-accurate when currentTime is supplied) ─────
+    const blockAge      = currentTime != null ? Math.max(0, currentTime - (block.start || 0)) : (now - this._blockEntryT);
     const blockProgress = clamp(blockAge / Math.max(entryDur, 0.001), 0, 1);
     const easedBlock    = Easing.easeOutCubic(blockProgress);
 
-    const wordAge      = now - this._wordChangeT;
-    const wordProgress = clamp(wordAge / Math.max(wordDur, 0.001), 0, 1);
-    const easedWord    = Easing.easeOutCubic(wordProgress);
+    const activeWordObj = (activeWordIndex >= 0 && activeWordIndex < wordObjs.length) ? wordObjs[activeWordIndex] : null;
+    const wordStartT    = (currentTime != null && activeWordObj?.start != null) ? activeWordObj.start : this._wordChangeT;
+    const wordAge       = currentTime != null ? Math.max(0, currentTime - wordStartT) : (now - this._wordChangeT);
+    const wordProgress  = clamp(wordAge / Math.max(wordDur, 0.001), 0, 1);
+    const easedWord     = Easing.easeOutCubic(wordProgress);
 
     // ── Splash mode: completely different layout engine ───────────────────────
     if (highlightMode === 'splashWord') {
       return this._renderSplashFrame(
-        ctx, block, activeWordIndex, { width: W, height: H }, easedBlock
+        ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, currentTime
       );
     }
 
-    // ── Font ─────────────────────────────────────────────────────────────────
     let fontSize = Math.round(H * t.text.fontSizeRatio);
     const italicPrefix = t.text.fontStyle === 'italic' ? 'italic ' : '';
     const fontSpec = (weight) => `${italicPrefix}${weight ?? t.text.fontWeight} ${fontSize}px "${t.text.fontFamily}", sans-serif`;
@@ -451,13 +462,6 @@ export class CanvasCaptionRenderer {
     }
 
     // ── Word list ─────────────────────────────────────────────────────────────
-    let wordObjs = Array.isArray(block.words) && block.words.length > 0
-      ? block.words
-      : this._fallbackWords(block);
-
-    if (t.text.textTransform === 'uppercase') {
-      wordObjs = wordObjs.map((w) => ({ ...w, word: w.word.toUpperCase() }));
-    }
 
     // ── Determine the heaviest weight used (for stable layout measurement) ───
     // Always measure with the heaviest weight so that word widths don't shift
@@ -842,10 +846,10 @@ export class CanvasCaptionRenderer {
    *    own entry timestamp — not by global wordProgress which resets every word.
    * 5. Emphasized current word: scale-pop (0.78→1, easeOutBack, 220ms) + glow pulse.
    */
-  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock) {
+  _renderSplashFrame(ctx, block, activeWordIndex, { width: W, height: H }, easedBlock, currentTime = null) {
     const t       = this.template;
     const blockId = block.id ?? block.start;
-    const now_ms  = (typeof performance !== 'undefined' ? performance : Date).now();
+    const now_ms  = currentTime != null ? currentTime * 1000 : (typeof performance !== 'undefined' ? performance : Date).now();
 
     // ── Per-block cache: tracks when each word was first revealed ────────────
     if (!this._splashCache || this._splashCache.blockId !== blockId) {
@@ -863,7 +867,7 @@ export class CanvasCaptionRenderer {
     if (activeWordIndex >= 0) {
       const safeIdx = Math.min(activeWordIndex, wordObjs.length - 1);
       for (let i = 0; i <= safeIdx; i++) {
-        if (!cache.wordEntryTimes.has(i)) cache.wordEntryTimes.set(i, now_ms);
+        if (!cache.wordEntryTimes.has(i)) { const entryT = currentTime != null ? (wordObjs[i].start || 0) * 1000 : now_ms; cache.wordEntryTimes.set(i, entryT); }
       }
     }
     if (cache.wordEntryTimes.size === 0) return null;  // nothing to draw yet
