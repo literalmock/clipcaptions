@@ -234,6 +234,8 @@ const CaptionListPanel = ({
   const toolsDropRef    = useRef(null);
   const rechunkTimer    = useRef(null);
   const [contextMenu,   setContextMenu]  = useState(null);
+  const [editingId,     setEditingId]    = useState(null);
+  const [draft,         setDraft]        = useState('');
   const [hoveredWord,   setHoveredWord]  = useState(null);
   const [toolsOpen,     setToolsOpen]    = useState(false);
   const [toolsPos,      setToolsPos]     = useState({ top: 0, left: 0 });
@@ -322,6 +324,17 @@ const CaptionListPanel = ({
   }, []);
 
   // When the menu closes, also clear the pinned hover highlight
+  const beginEdit = useCallback((sub) => {
+    setEditingId(sub.id);
+    setDraft(sub.text);
+  }, []);
+
+  const commitEdit = useCallback((sub) => {
+    setEditingId(null);
+    const next = draft.trim();
+    if (next && next !== sub.text) onUpdateSubtitle(sub.id, { text: next });
+  }, [draft, onUpdateSubtitle]);
+
   const closeMenu = useCallback(() => {
     setContextMenu(null);
     setHoveredWord(null);
@@ -417,7 +430,23 @@ const CaptionListPanel = ({
 
               {/* Text + timing */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="caption-text-body" style={{ flexWrap: 'wrap', gap: '2px 0', userSelect: 'none' }}>
+                {editingId === sub.id ? (
+                  <textarea
+                    className="caption-edit-field"
+                    autoFocus
+                    rows={2}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    onBlur={() => commitEdit(sub)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitEdit(sub); }
+                      if (e.key === 'Escape') { e.preventDefault(); setEditingId(null); }
+                    }}
+                  />
+                ) : (
+                <div className="caption-text-body" style={{ flexWrap: 'wrap', gap: '2px 0', userSelect: 'none' }}
+                     onDoubleClick={(e) => { e.stopPropagation(); beginEdit(sub); }}>
                   {words
                     ? words.map((w, wi) => {
                         const isCurrent  = isActive && wi === activeWordIndex;
@@ -485,6 +514,7 @@ const CaptionListPanel = ({
                     : <span style={{ fontSize: 12 }}>{sub.text}</span>
                   }
                 </div>
+                )}
                 <div className="caption-time-badge">{fmt(sub.start)} → {fmt(sub.end)}</div>
               </div>
 
@@ -492,8 +522,8 @@ const CaptionListPanel = ({
               <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
                 <button
                   className="caption-edit-btn"
-                  title="Edit caption"
-                  onClick={(e) => { e.stopPropagation(); onSelectSubtitle(sub.id); onEditClick?.(); }}
+                  title="Edit text (or double-click)"
+                  onClick={(e) => { e.stopPropagation(); onSelectSubtitle(sub.id); onEditClick?.(); beginEdit(sub); }}
                 >
                   <Pencil size={12} />
                 </button>
@@ -526,7 +556,7 @@ const CaptionListPanel = ({
           onClose={closeMenu}
           onUpdateSubtitle={onUpdateSubtitle}
           onSelectSubtitle={onSelectSubtitle}
-          onEditClick={onEditClick}
+          onEditClick={() => { onEditClick?.(); beginEdit(contextMenu.sub); }}
           onDelete={onDelete}
           onMergeToPrev={onMergeToPrev}
           onMergeToNext={onMergeToNext}

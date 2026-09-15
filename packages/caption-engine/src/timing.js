@@ -20,16 +20,23 @@ export function findCaptionAt(captions, t) {
   return t <= c.end ? c : null;
 }
 
-// Captions whose visible window [start, end + tail] contains t. `tail` covers
-// exit animations that keep drawing after `end`. Overlapping captions all
-// render, in start order.
+// Captions on screen at time t, each with the end of its visible window.
+//
+// A caption is visible from its start until its exit finishes, but never past
+// the moment the next caption starts. Without that cut the exit tail kept the
+// previous caption on screen while the next one faded in, and since both sit at
+// the same place the two drew on top of each other. Captions that genuinely
+// overlap in the source are cut the same way, so only one is ever shown.
 export function visibleCaptionsAt(captions, t, tail = 0, lookback = 8) {
   const out = [];
   const i = lastStartedIndex(captions, t);
   const from = Math.max(0, i - lookback);
   for (let k = from; k <= i; k++) {
     const c = captions[k];
-    if (t >= c.start && t <= c.end + tail) out.push(c);
+    if (t < c.start) continue;
+    const next = captions[k + 1];
+    const end = next ? Math.min(c.end + tail, Math.max(next.start, c.start)) : c.end + tail;
+    if (t <= end) out.push({ caption: c, end });
   }
   return out;
 }

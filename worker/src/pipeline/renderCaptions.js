@@ -115,7 +115,7 @@ export async function renderCaptions({ inputPath, outputPath, captions, captionS
     for (let i = 0; i < totalFrames; i++) {
       const t = i / fps;
       let buf = blank;
-      if (visibleCaptionsAt(sorted, t, tail).length) {
+      if (visibleCaptionsAt(sorted, t, tail).length > 0) {
         ctx.clearRect(0, 0, width, height);
         renderer.renderFrame(ctx, scene, t, viewport);
         buf = canvas.toBuffer('raw');

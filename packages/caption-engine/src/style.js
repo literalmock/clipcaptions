@@ -26,7 +26,7 @@ const hexToRgba = (hex, alpha) => {
 // knows how they map onto the nested style tree.
 export function overridesToPatch(o) {
   if (!o) return {};
-  const p = { font: {}, layout: {}, position: {}, highlight: { active: {}, upcoming: {} }, emphasis: { emphasize: {}, spotlight: {} }, animation: {} };
+  const p = { font: {}, layout: {}, position: {}, highlight: { active: {}, spoken: {}, upcoming: {} }, emphasis: { emphasize: {}, spotlight: {} }, animation: {} };
 
   if (o.fontFamily) p.font.family = o.fontFamily;
   if (o.fontSize !== undefined) p.font.size = Number(o.fontSize);
@@ -41,6 +41,8 @@ export function overridesToPatch(o) {
   if (o.color) p.color = o.color;
   if (o.highlightColor) p.highlight.active.color = o.highlightColor;
   if (o.secondaryColor) p.highlight.upcoming.color = o.secondaryColor;
+  // Progressive templates name their own colour for words already spoken.
+  if (o.spokenColor) { p.highlight.spoken.color = o.spokenColor; p.highlight.active.color = o.spokenColor; }
 
   if (o.textStroke === false) p.stroke = null;
   if (o.textStroke === true) p.stroke = { color: o.stroke || '#000000', width: 3 };
@@ -50,8 +52,11 @@ export function overridesToPatch(o) {
   if (o.dropShadow === false) p.shadow = null;
   if (o.dropShadow === true) p.shadow = { color: 'rgba(0,0,0,0.85)', blur: 8, x: 0, y: 3 };
 
-  if (o.bgColor) p.box = { color: hexToRgba(o.bgColor, o.bgOpacity ?? 0.9), radius: o.bgRadius ?? 14, padding: { top: 12, right: 24, bottom: 12, left: 24 } };
-  if (o.bgOpacity !== undefined && !o.bgColor) p.box = { color: undefined, opacity: Number(o.bgOpacity) };
+  // Box keys are independent so changing only the padding or the radius keeps
+  // the template's own colour, and vice versa.
+  if (o.bgColor) p.box = { color: hexToRgba(o.bgColor, o.bgOpacity ?? 0.92) };
+  if (o.bgOpacity !== undefined && !o.bgColor) p.box = deepMerge(p.box || {}, { opacity: Number(o.bgOpacity) });
+  if (o.bgRadius !== undefined) p.box = deepMerge(p.box || {}, { radius: Number(o.bgRadius) });
   if (o.paddingVertical !== undefined) p.box = deepMerge(p.box || {}, { padding: { top: Number(o.paddingVertical), bottom: Number(o.paddingVertical) } });
   if (o.paddingHorizontal !== undefined) p.box = deepMerge(p.box || {}, { padding: { left: Number(o.paddingHorizontal), right: Number(o.paddingHorizontal) } });
   if (o.box === null) p.box = null;

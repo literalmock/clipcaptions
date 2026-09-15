@@ -139,8 +139,18 @@ test('wordsPerLine lays out lines without stranding a lone word', () => {
 
 test('timing lookups', () => {
   const caps = [{ start: 0, end: 1 }, { start: 1.2, end: 2 }, { start: 1.5, end: 3 }];
-  assert.deepEqual(visibleCaptionsAt(caps, 1.7, 0), [caps[1], caps[2]]);
-  assert.deepEqual(visibleCaptionsAt(caps, 1.1, 0.15), [caps[0]]);
+  // caps[1] and caps[2] overlap in the source; only the newer one shows.
+  assert.deepEqual(visibleCaptionsAt(caps, 1.7, 0).map((v) => v.caption), [caps[2]]);
+  assert.deepEqual(visibleCaptionsAt(caps, 1.1, 0.15).map((v) => v.caption), [caps[0]]);
   assert.equal(activeWordIndexAt([{ start: 0 }, { start: 1 }, { start: 2 }], 1.5), 1);
   assert.equal(activeWordIndexAt([{ start: 1 }], 0.5), -1);
+});
+
+test('an exit tail never runs into the next caption', () => {
+  const caps = [{ start: 0, end: 1 }, { start: 1.05, end: 2 }];
+  // The tail would reach 1.2, but the next caption owns the screen from 1.05.
+  assert.deepEqual(visibleCaptionsAt(caps, 1.1, 0.2).map((v) => v.caption), [caps[1]]);
+  const atEnd = visibleCaptionsAt(caps, 1.02, 0.2);
+  assert.equal(atEnd.length, 1);
+  assert.equal(atEnd[0].end, 1.05, 'visible window is cut at the next start');
 });

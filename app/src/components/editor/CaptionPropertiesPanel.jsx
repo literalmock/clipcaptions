@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { TEMPLATES, TEMPLATE_IDS, ANIMATION_PRESETS, FONT_FAMILIES, SAFE_ZONE_PRESETS, resolveStyle } from '@caption-engine';
 import TemplateThumb from './TemplateThumb';
+import TemplateOptions from './TemplateOptions';
 
 const TABS = [
   { id: 'text', label: 'Text' },
@@ -175,7 +176,7 @@ const TextTab = ({ resolved, set }) => (
 );
 
 /* ── Templates ─────────────────────────────────────────────────────────── */
-const TemplatesTab = ({ resolved, set }) => (
+const TemplatesTab = ({ captionStyle, resolved, set }) => (
   <div className="prop-body">
     <p className="prop-note top">Templates set typography, colour, highlight and motion in one click.</p>
     <div className="template-grid">
@@ -183,23 +184,21 @@ const TemplatesTab = ({ resolved, set }) => (
         const tpl = TEMPLATES[id];
         const active = resolved.template === id;
         return (
-          <button key={id} className={`template-card ${active ? 'active' : ''}`} onClick={() => set({ template: id })}>
-            <div className="template-preview"><TemplateThumb style={{ template: id }} /></div>
-            <div className="template-meta">
-              <span className="template-name">{tpl.name}</span>
-              <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>
-            </div>
-            {active && <span className="template-check">✓</span>}
-          </button>
+          <div key={id}>
+            <button className={`template-card ${active ? 'active' : ''}`} onClick={() => set({ template: id })}>
+              <div className="template-preview"><TemplateThumb style={{ template: id }} /></div>
+              <div className="template-meta">
+                <span className="template-name">{tpl.name}</span>
+                <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>
+              </div>
+              {active && <span className="template-check">✓</span>}
+            </button>
+            {/* Options sit with the template they belong to, not in a separate tab. */}
+            {active && <TemplateOptions captionStyle={captionStyle} onUpdateStyle={set} />}
+          </div>
         );
       })}
     </div>
-
-    <div className="prop-divider" />
-
-    <p className="prop-note">Emphasis colours. Right-click a word in the caption list to mark it.</p>
-    <ColorField label="Emphasize" value={resolved.emphasis.emphasize.color} onChange={(v) => set({ emphasizeColor: v })} fallback="#a3ff12" />
-    <ColorField label="Spotlight" value={resolved.emphasis.spotlight.color} onChange={(v) => set({ spotlightColor: v })} fallback="#fbbf24" />
   </div>
 );
 
@@ -263,7 +262,7 @@ const CaptionPropertiesPanel = ({ captionStyle, onUpdateStyle, activeTab, onTabC
 
       <div className="props-scroll">
         {activeTab === 'text' && <TextTab resolved={resolved} set={set} />}
-        {activeTab === 'templates' && <TemplatesTab resolved={resolved} set={set} />}
+        {activeTab === 'templates' && <TemplatesTab captionStyle={style} resolved={resolved} set={set} />}
         {activeTab === 'animations' && <AnimationsTab style={style} resolved={resolved} set={set} />}
       </div>
     </div>

@@ -79,23 +79,25 @@ export class CaptionRenderer {
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    for (const caption of visible) {
+    for (const { caption, end } of visible) {
       const style = caption.style ? resolveStyle(scene.style, caption.style) : globalStyle;
-      const b = this.drawCaption(ctx, caption, style, t, viewport);
+      const b = this.drawCaption(ctx, caption, style, t, viewport, end);
       if (b) bounds.push({ id: caption.id, x: b.x * viewport.scale, y: b.y * viewport.scale, w: b.w * viewport.scale, h: b.h * viewport.scale });
     }
     ctx.restore();
     return bounds;
   }
 
-  drawCaption(ctx, caption, style, t, viewport) {
+  drawCaption(ctx, caption, style, t, viewport, visibleEnd) {
     const words = wordsOf(caption);
     const activeIdx = activeWordIndexAt(words, t);
     const revealed = activeIdx + 1;
     const layout = this.layoutFor(ctx, caption, style, viewport, revealed);
     if (!layout.words.length) return null;
 
-    const lineT = transformAt(style.animation.line, caption.start, caption.end, t, layout.fontSize);
+    // The exit plays inside the window the caption actually owns, so it is
+    // finished by the time the next caption appears instead of being cut off.
+    const lineT = transformAt(style.animation.line, caption.start, visibleEnd ?? caption.end, t, layout.fontSize);
     if (lineT.alpha <= 0.001) return layout.box;
 
     const box = layout.box;

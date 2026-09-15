@@ -1,0 +1,194 @@
+// Controls shown under the selected template. Which controls appear is derived
+// from the template's own resolved style, so a template that has no box shows
+// no box controls and a new template gets the right controls for free.
+
+import { useMemo } from 'react';
+import { resolveStyle, getTemplate } from '@caption-engine';
+
+const rgbaToHex = (color) => {
+  if (!color) return '#000000';
+  if (color.startsWith('#')) return color.slice(0, 7);
+  const m = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+  if (!m) return '#000000';
+  return `#${[m[1], m[2], m[3]].map((v) => Math.round(+v).toString(16).padStart(2, '0')).join('')}`;
+};
+
+const alphaOf = (color, fallback = 0.92) => {
+  const m = String(color || '').match(/rgba\([^)]*,\s*([\d.]+)\s*\)$/);
+  return m ? Number(m[1]) : fallback;
+};
+
+const Swatch = ({ label, value, onChange, onReset, changed }) => (
+  <div className="tpl-opt-row">
+    <span className="tpl-opt-label">{label}</span>
+    <div className="tpl-opt-color">
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="tpl-opt-swatch" />
+      <input
+        type="text"
+        value={value.toUpperCase()}
+        maxLength={7}
+        onChange={(e) => {
+          const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`;
+          if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange(v);
+        }}
+        className="tpl-opt-hex"
+      />
+      <button className={`tpl-opt-reset ${changed ? 'on' : ''}`} onClick={onReset} title="Back to template default">⟳</button>
+    </div>
+  </div>
+);
+
+const Range = ({ label, value, onChange, onReset, min, max, step = 1, changed }) => (
+  <div className="tpl-opt-row">
+    <span className="tpl-opt-label">{label}</span>
+    <div className="tpl-opt-color">
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="tpl-opt-range" />
+      <input type="number" min={min} max={max} step={step} value={Number(value.toFixed ? value.toFixed(2) : value)} onChange={(e) => onChange(Number(e.target.value))} className="tpl-opt-num" />
+      <button className={`tpl-opt-reset ${changed ? 'on' : ''}`} onClick={onReset} title="Back to template default">⟳</button>
+    </div>
+  </div>
+);
+
+const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
+  const style = captionStyle || {};
+  const resolved = useMemo(() => resolveStyle(style), [style]);
+  const templateId = resolved.template;
+  const defaults = useMemo(() => resolveStyle({ template: templateId }), [templateId]);
+  const template = getTemplate(templateId);
+
+  const set = (patch) => onUpdateStyle(patch);
+  const clear = (...keys) => onUpdateStyle(Object.fromEntries(keys.map((k) => [k, undefined])));
+
+  const hasBox = Boolean(defaults.box);
+  const hasStroke = Boolean(defaults.stroke);
+  const isProgressive = defaults.highlight.mode === 'progressive';
+  const hasHighlight = defaults.highlight.mode !== 'none';
+  const usesGlow = defaults.emphasis.emphasize.glow >= 0.5;
+
+  const boxPad = resolved.box?.padding ?? { top: 12, left: 24 };
+
+  const dirtyKeys = ['color', 'spokenColor', 'highlightColor', 'secondaryColor', 'bgColor', 'bgOpacity', 'bgRadius',
+    'paddingVertical', 'paddingHorizontal', 'stroke', 'strokeWidth', 'emphasizeColor', 'spotlightColor'];
+  const isDirty = dirtyKeys.some((k) => style[k] !== undefined);
+
+  return (
+    <div className="tpl-opts">
+      <div className="tpl-opts-head">
+        <span>{template.name} options</span>
+        {isDirty && (
+          <button className="tpl-opts-reset-all" onClick={() => clear(...dirtyKeys)}>Reset all</button>
+        )}
+      </div>
+
+      <div className="tpl-opts-group">
+        <span className="tpl-opts-group-label">Colours</span>
+        <Swatch
+          label={isProgressive ? 'Spoken' : 'Text'}
+          value={rgbaToHex(isProgressive ? resolved.highlight.spoken.color : resolved.color)}
+          changed={style[isProgressive ? 'spokenColor' : 'color'] !== undefined}
+          onChange={(v) => set(isProgressive ? { spokenColor: v } : { color: v })}
+          onReset={() => clear(isProgressive ? 'spokenColor' : 'color')}
+        />
+        {isProgressive && (
+          <Swatch
+            label="Upcoming"
+            value={rgbaToHex(resolved.highlight.upcoming.color || resolved.color)}
+            changed={style.secondaryColor !== undefined}
+            onChange={(v) => set({ secondaryColor: v })}
+            onReset={() => clear('secondaryColor')}
+          />
+        )}
+        {hasHighlight && !isProgressive && (
+          <Swatch
+            label="Active word"
+            value={rgbaToHex(resolved.highlight.active.color || resolved.color)}
+            changed={style.highlightColor !== undefined}
+            onChange={(v) => set({ highlightColor: v })}
+            onReset={() => clear('highlightColor')}
+          />
+        )}
+        {hasBox && (
+          <Swatch
+            label="Background"
+            value={rgbaToHex(resolved.box.color)}
+            changed={style.bgColor !== undefined}
+            onChange={(v) => set({ bgColor: v })}
+            onReset={() => clear('bgColor')}
+          />
+        )}
+        {hasStroke && (
+          <Swatch
+            label="Outline"
+            value={rgbaToHex(resolved.stroke.color)}
+            changed={style.stroke !== undefined}
+            onChange={(v) => set({ stroke: v })}
+            onReset={() => clear('stroke')}
+          />
+        )}
+      </div>
+
+      {hasBox && (
+        <div className="tpl-opts-group">
+          <span className="tpl-opts-group-label">Box</span>
+          <Range
+            label="Vertical" min={0} max={80} value={boxPad.top}
+            changed={style.paddingVertical !== undefined}
+            onChange={(v) => set({ paddingVertical: v })}
+            onReset={() => clear('paddingVertical')}
+          />
+          <Range
+            label="Horizontal" min={0} max={120} value={boxPad.left}
+            changed={style.paddingHorizontal !== undefined}
+            onChange={(v) => set({ paddingHorizontal: v })}
+            onReset={() => clear('paddingHorizontal')}
+          />
+          <Range
+            label="Corners" min={0} max={60} value={resolved.box.radius}
+            changed={style.bgRadius !== undefined}
+            onChange={(v) => set({ bgRadius: v })}
+            onReset={() => clear('bgRadius')}
+          />
+          <Range
+            label="Opacity" min={0} max={1} step={0.02} value={alphaOf(resolved.box.color, alphaOf(defaults.box.color))}
+            changed={style.bgOpacity !== undefined}
+            onChange={(v) => set({ bgOpacity: v })}
+            onReset={() => clear('bgOpacity')}
+          />
+        </div>
+      )}
+
+      {hasStroke && (
+        <div className="tpl-opts-group">
+          <span className="tpl-opts-group-label">Outline</span>
+          <Range
+            label="Width" min={0} max={14} step={0.5} value={resolved.stroke.width}
+            changed={style.strokeWidth !== undefined}
+            onChange={(v) => set({ strokeWidth: v })}
+            onReset={() => clear('strokeWidth')}
+          />
+        </div>
+      )}
+
+      <div className="tpl-opts-group">
+        <span className="tpl-opts-group-label">{usesGlow ? 'Emphasis (glowing)' : 'Emphasis'}</span>
+        <Swatch
+          label="Emphasize"
+          value={rgbaToHex(resolved.emphasis.emphasize.color)}
+          changed={style.emphasizeColor !== undefined}
+          onChange={(v) => set({ emphasizeColor: v })}
+          onReset={() => clear('emphasizeColor')}
+        />
+        <Swatch
+          label="Spotlight"
+          value={rgbaToHex(resolved.emphasis.spotlight.color)}
+          changed={style.spotlightColor !== undefined}
+          onChange={(v) => set({ spotlightColor: v })}
+          onReset={() => clear('spotlightColor')}
+        />
+        <p className="tpl-opts-note">Right-click a word in the caption list to mark it.</p>
+      </div>
+    </div>
+  );
+};
+
+export default TemplateOptions;
