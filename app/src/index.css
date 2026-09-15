@@ -871,18 +871,11 @@ body {
 
 /* ─── Caption drag handle ────────────────────────────────────────────────── */
 /* Invisible until pointed at, so playback is not framed by a dashed box. */
+/* Nothing to look at: the frame and its grips are drawn into the caption
+   canvas, so they follow the captions every frame instead of waiting for the
+   browser to re-evaluate :hover. This is only the area that catches presses. */
 .caption-drag-handle {
-  outline: 1.5px solid transparent;
-  outline-offset: 3px;
-  transition: outline-color var(--ease-fast), background var(--ease-fast);
-}
-.caption-drag-handle:hover {
-  outline: 1.5px solid rgba(108, 92, 231, 0.95);
-  background: rgba(108, 92, 231, 0.08);
-}
-.caption-drag-handle[data-dragging='true'] {
-  outline: 1.5px solid rgba(108, 92, 231, 1);
-  background: rgba(108, 92, 231, 0.12);
+  background: transparent;
 }
 
 /* ─── Inline caption text editing ────────────────────────────────────────── */

@@ -13,8 +13,17 @@ import { useFrame } from '../../editor/clock';
 // the canvas they are six more circles in a pass that is already happening.
 const GRIP_R = 6;      // drawn radius, css px
 const GRIP_HIT = 15;   // how near a press has to land, css px
+const FRAME_PAD = 4;   // gap between the text and the frame around it, css px
+const REACH = 16;      // how far outside the frame still counts as the caption
 const GRIP_FILL = '#ffffff';
 const GRIP_LINE = '#6c5ce7';
+const FRAME_LINE = 'rgba(108, 92, 231, 0.95)';
+const FRAME_FILL = 'rgba(108, 92, 231, 0.07)';
+
+// The frame sits a little outside the glyphs, so the grips hug a border rather
+// than the letters. Everything — drawing, hit testing, the hit area in the DOM
+// — is measured from it, so they cannot drift apart.
+const frameOf = (b) => ({ x: b.x - FRAME_PAD, y: b.y - FRAME_PAD, w: b.w + FRAME_PAD * 2, h: b.h + FRAME_PAD * 2 });
 
 // Corners scale the captions. The side grips only change how wide a line may
 // run before it wraps, which is how a caption is made to break over more lines.
@@ -35,6 +44,28 @@ function gripAt(b, x, y) {
     if (d <= bestD) { best = g; bestD = d; }
   }
   return best;
+}
+
+// Drawn every frame with the captions instead of being a CSS :hover outline on
+// a DOM box. A browser only re-evaluates :hover when the pointer moves, not
+// when the box moves under a still pointer — which is what resizing does, so
+// the border kept vanishing mid-drag and failing to appear as captions changed.
+function drawFrame(ctx, f) {
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = FRAME_LINE;
+  ctx.fillStyle = FRAME_FILL;
+  ctx.beginPath();
+  const r = Math.min(10, f.w / 2, f.h / 2);
+  ctx.moveTo(f.x + r, f.y);
+  ctx.arcTo(f.x + f.w, f.y, f.x + f.w, f.y + f.h, r);
+  ctx.arcTo(f.x + f.w, f.y + f.h, f.x, f.y + f.h, r);
+  ctx.arcTo(f.x, f.y + f.h, f.x, f.y, r);
+  ctx.arcTo(f.x, f.y, f.x + f.w, f.y, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawGrips(ctx, b) {
@@ -78,8 +109,9 @@ const CaptionOverlay = ({
   const dragRef = useRef(null);
   const dirtyRef = useRef(true);
   const lastTimeRef = useRef(-1);
-  const hoverRef = useRef(false);
+  const pointerRef = useRef(null);
   const rectRef = useRef(null);
+  const shownRef = useRef('');
   const pendingStyleRef = useRef(null);
 
   const resizable = interactive && Boolean(onResizeStyle);
@@ -115,6 +147,20 @@ const CaptionOverlay = ({
     dirtyRef.current = true;
   }, [width, height, renderer]);
 
+  // Where the pointer is relative to the captions, decided from the pointer's
+  // last known position and the box as it is right now. Geometry rather than
+  // :hover, so a caption that grows or moves under a still pointer is picked up
+  // on the very next frame.
+  const hitTest = useCallback(() => {
+    const p = pointerRef.current;
+    const box = boundsRef.current[boundsRef.current.length - 1];
+    if (!p || !box || !interactive) return { near: false, grip: null };
+    const f = frameOf(box);
+    const near = p.x >= f.x - REACH && p.x <= f.x + f.w + REACH &&
+                 p.y >= f.y - REACH && p.y <= f.y + f.h + REACH;
+    return { near, grip: near && resizable ? gripAt(f, p.x, p.y) : null };
+  }, [interactive, resizable]);
+
   useFrame(() => {
     const ctx = ctxRef.current;
     const video = videoRef?.current;
@@ -141,45 +187,62 @@ const CaptionOverlay = ({
     // one being spoken when an outgoing caption is still playing its exit.
     const b = bounds[bounds.length - 1];
     if (b && interactive) {
-      // Synced every frame, during a drag too. Freezing it while dragging left
-      // the outline behind while the caption moved.
-      handle.style.transform = `translate(${b.x}px, ${b.y}px)`;
-      handle.style.width = `${b.w}px`;
-      handle.style.height = `${b.h}px`;
-      handle.style.opacity = '1';
+      // The DOM box is only a hit area now — invisible, and reaching REACH past
+      // the frame so a press meant for a grip that sits on the border, or for a
+      // caption the pointer is merely beside, still lands on it.
+      const f = frameOf(b);
+      handle.style.transform = `translate(${f.x - REACH}px, ${f.y - REACH}px)`;
+      handle.style.width = `${f.w + REACH * 2}px`;
+      handle.style.height = `${f.h + REACH * 2}px`;
       handle.style.pointerEvents = 'auto';
-      // Grips only while the captions are under the pointer, or being resized.
-      if (resizable && (hoverRef.current || dragRef.current?.resizing)) drawGrips(ctx, b);
+
+      const drag = dragRef.current;
+      if (drag || hitTest().near) {
+        drawFrame(ctx, f);
+        if (resizable) drawGrips(ctx, f);
+      }
     } else if (!dragRef.current) {
-      handle.style.opacity = '0';
       handle.style.pointerEvents = 'none';
     }
   });
 
-  // The canvas rect is read when the pointer arrives, not on every move: the
-  // draw loop writes to the handle's box each frame, so a rect read mid-move
-  // would force a synchronous layout on each one.
-  const onPointerEnter = useCallback(() => {
-    hoverRef.current = true;
-    rectRef.current = canvasRef.current?.getBoundingClientRect() || null;
-    dirtyRef.current = true;
-  }, []);
+  // Tracked on the whole preview rather than on the caption box, so the frame
+  // can answer for a pointer that is merely near it. The canvas rect is read
+  // when the pointer arrives and cached: the draw loop leaves the hit area's
+  // box dirty, so reading it mid-move would force a layout on every move.
+  useEffect(() => {
+    const host = canvasRef.current?.parentElement;
+    if (!host || !interactive) return;
 
-  const onPointerLeave = useCallback(() => {
-    hoverRef.current = false;
-    dirtyRef.current = true;
-  }, []);
+    const track = (e) => {
+      const rect = rectRef.current || (rectRef.current = canvasRef.current?.getBoundingClientRect());
+      if (!rect) return;
+      pointerRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const { near, grip } = hitTest();
+      // Redraw only when what is on screen would differ.
+      const key = near ? `1|${grip ? grip.cursor : ''}` : '';
+      if (key !== shownRef.current) { shownRef.current = key; dirtyRef.current = true; }
+      const handle = handleRef.current;
+      const want = grip ? grip.cursor : 'grab';
+      if (handle && !dragRef.current && handle.style.cursor !== want) handle.style.cursor = want;
+    };
 
-  const onPointerMove = useCallback((e) => {
-    const handle = handleRef.current;
-    const box = boundsRef.current[boundsRef.current.length - 1];
-    if (!handle || !box || !resizable || dragRef.current) return;
-    const rect = rectRef.current || (rectRef.current = canvasRef.current?.getBoundingClientRect());
-    if (!rect) return;
-    const grip = gripAt(box, e.clientX - rect.left, e.clientY - rect.top);
-    const want = grip ? grip.cursor : 'grab';
-    if (handle.style.cursor !== want) handle.style.cursor = want;
-  }, [resizable]);
+    const leave = () => {
+      pointerRef.current = null;
+      if (shownRef.current) { shownRef.current = ''; dirtyRef.current = true; }
+    };
+
+    const enter = () => { rectRef.current = canvasRef.current?.getBoundingClientRect() || null; };
+
+    host.addEventListener('pointerenter', enter);
+    host.addEventListener('pointermove', track);
+    host.addEventListener('pointerleave', leave);
+    return () => {
+      host.removeEventListener('pointerenter', enter);
+      host.removeEventListener('pointermove', track);
+      host.removeEventListener('pointerleave', leave);
+    };
+  }, [interactive, hitTest]);
 
   const endDrag = useCallback(() => {
     const d = dragRef.current;
@@ -189,7 +252,7 @@ const CaptionOverlay = ({
     window.removeEventListener('pointerup', d.onUp);
     window.removeEventListener('pointercancel', d.onUp);
     const handle = handleRef.current;
-    if (handle) { handle.style.cursor = 'grab'; handle.dataset.dragging = 'false'; }
+    if (handle) handle.style.cursor = 'grab';
     dirtyRef.current = true;
     return d;
   }, []);
@@ -241,7 +304,7 @@ const CaptionOverlay = ({
     window.addEventListener('pointercancel', onUp);
 
     const handle = handleRef.current;
-    if (handle) { handle.style.cursor = grip.cursor; handle.dataset.dragging = 'true'; }
+    if (handle) handle.style.cursor = grip.cursor;
   }, [captionStyle, endDrag]);
 
   // Drags are tracked on the window rather than through pointer capture. Capture
@@ -260,7 +323,7 @@ const CaptionOverlay = ({
     if (resizable && box) {
       const rect = canvasRef.current?.getBoundingClientRect();
       rectRef.current = rect || null;
-      const grip = rect && gripAt(box, e.clientX - rect.left, e.clientY - rect.top);
+      const grip = rect && gripAt(frameOf(box), e.clientX - rect.left, e.clientY - rect.top);
       if (grip) { startResize(e, grip, box); return; }
     }
     const originY = style.position.preset === 'custom'
@@ -292,7 +355,7 @@ const CaptionOverlay = ({
     window.addEventListener('pointercancel', onUp);
 
     const handle = handleRef.current;
-    if (handle) { handle.style.cursor = 'grabbing'; handle.dataset.dragging = 'true'; }
+    if (handle) handle.style.cursor = 'grabbing';
   }, [interactive, captionStyle, height, width, onMovePosition, onTogglePlay, endDrag, resizable, startResize]);
 
   useEffect(() => endDrag, [endDrag]);
@@ -322,21 +385,15 @@ const CaptionOverlay = ({
       <div
         ref={handleRef}
         onPointerDown={onPointerDown}
-        onPointerEnter={onPointerEnter}
-        onPointerLeave={onPointerLeave}
-        onPointerMove={onPointerMove}
         className="caption-drag-handle"
-        title={resizable ? 'Drag to reposition captions, or pull a grip to resize them' : 'Drag to reposition captions'}
+        aria-label="Caption position and size"
         style={{
           position: 'absolute',
           left: 0,
           top: 0,
-          opacity: 0,
           cursor: 'grab',
           touchAction: 'none',
           pointerEvents: 'none',
-          borderRadius: 10,
-          transition: 'opacity 0.15s ease',
         }}
       />
     </>
