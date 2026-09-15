@@ -72,6 +72,7 @@ const VideoCanvas = ({
             height={displayH}
             videoRef={videoRef}
             onMovePosition={onMovePosition}
+            onTogglePlay={onTogglePlay}
             showSafeZone={showSafeZone}
           />
         </div>

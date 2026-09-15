@@ -860,3 +860,19 @@ body {
 .anim-card.active { border-color: var(--accent); background: var(--accent-dim); }
 .anim-name { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
 .anim-card.active .anim-name { color: var(--accent); }
+
+/* ─── Caption drag handle ────────────────────────────────────────────────── */
+/* Invisible until pointed at, so playback is not framed by a dashed box. */
+.caption-drag-handle {
+  outline: 1.5px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color var(--ease-fast), background var(--ease-fast);
+}
+.caption-drag-handle:hover {
+  outline: 1.5px solid rgba(108, 92, 231, 0.95);
+  background: rgba(108, 92, 231, 0.08);
+}
+.caption-drag-handle[data-dragging='true'] {
+  outline: 1.5px solid rgba(108, 92, 231, 1);
+  background: rgba(108, 92, 231, 0.12);
+}

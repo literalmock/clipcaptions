@@ -13,6 +13,7 @@ const CaptionOverlay = ({
   height,
   videoRef,
   onMovePosition,
+  onTogglePlay,
   showSafeZone = false,
   interactive = true,
 }) => {
@@ -70,8 +71,12 @@ const CaptionOverlay = ({
 
     const handle = handleRef.current;
     if (!handle) return;
-    const b = bounds[0];
-    if (b && interactive && !dragRef.current) {
+    // The last entry is the caption that started most recently, which is the
+    // one being spoken when an outgoing caption is still playing its exit.
+    const b = bounds[bounds.length - 1];
+    if (b && interactive) {
+      // Synced every frame, during a drag too. Freezing it while dragging left
+      // the outline behind while the caption moved.
       handle.style.transform = `translate(${b.x}px, ${b.y}px)`;
       handle.style.width = `${b.w}px`;
       handle.style.height = `${b.h}px`;
@@ -83,40 +88,64 @@ const CaptionOverlay = ({
     }
   });
 
-  const onPointerDown = useCallback((e) => {
-    if (!interactive) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const style = resolveStyle(captionStyle || {});
-    handleRef.current?.setPointerCapture(e.pointerId);
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: style.position.preset === 'custom' ? style.position.x : 0.5,
-      originY: style.position.preset === 'custom' ? style.position.y : (boundsRef.current[0] ? (boundsRef.current[0].y + boundsRef.current[0].h / 2) / height : 0.88),
-      safeZone: style.position.safeZone,
-      box: boundsRef.current[0],
-    };
-    if (handleRef.current) handleRef.current.style.cursor = 'grabbing';
-  }, [interactive, captionStyle, height]);
-
-  const onPointerMove = useCallback((e) => {
+  const endDrag = useCallback(() => {
     const d = dragRef.current;
     if (!d) return;
-    const vp = viewportRef.current;
-    const nx = d.originX + (e.clientX - d.startX) / width;
-    const ny = d.originY + (e.clientY - d.startY) / height;
-    const boxW = d.box ? d.box.w / vp.scale : 0;
-    const boxH = d.box ? d.box.h / vp.scale : 0;
-    const next = clampPositionToFrame(nx, ny, vp, boxW, boxH);
-    onMovePosition?.(next);
-  }, [width, height, onMovePosition]);
-
-  const onPointerUp = useCallback(() => {
     dragRef.current = null;
-    if (handleRef.current) handleRef.current.style.cursor = 'grab';
+    window.removeEventListener('pointermove', d.onMove);
+    window.removeEventListener('pointerup', d.onUp);
+    window.removeEventListener('pointercancel', d.onUp);
+    const handle = handleRef.current;
+    if (handle) { handle.style.cursor = 'grab'; handle.dataset.dragging = 'false'; }
     dirtyRef.current = true;
+    return d;
   }, []);
+
+  // Drags are tracked on the window rather than through pointer capture. Capture
+  // is lost whenever the pointer leaves the window or the node is restyled
+  // mid-drag, which left the caption stuck to the cursor until the next click.
+  const onPointerDown = useCallback((e) => {
+    if (!interactive || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    endDrag();
+
+    const style = resolveStyle(captionStyle || {});
+    const box = boundsRef.current[boundsRef.current.length - 1];
+    const vp = viewportRef.current;
+    const originY = style.position.preset === 'custom'
+      ? style.position.y
+      : (box ? (box.y + box.h / 2) / height : 0.88);
+    const originX = style.position.preset === 'custom' ? style.position.x : 0.5;
+
+    const onMove = (ev) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dx = ev.clientX - d.startX;
+      const dy = ev.clientY - d.startY;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return; // a click, not a drag yet
+      d.moved = true;
+      const boxW = d.box ? d.box.w / vp.scale : 0;
+      const boxH = d.box ? d.box.h / vp.scale : 0;
+      onMovePosition?.(clampPositionToFrame(d.originX + dx / width, d.originY + dy / height, vp, boxW, boxH));
+    };
+
+    const onUp = () => {
+      const d = endDrag();
+      // A press that never moved is a click on the video, not a reposition.
+      if (d && !d.moved) onTogglePlay?.();
+    };
+
+    dragRef.current = { startX: e.clientX, startY: e.clientY, originX, originY, box, moved: false, onMove, onUp };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+
+    const handle = handleRef.current;
+    if (handle) { handle.style.cursor = 'grabbing'; handle.dataset.dragging = 'true'; }
+  }, [interactive, captionStyle, height, width, onMovePosition, onTogglePlay, endDrag]);
+
+  useEffect(() => endDrag, [endDrag]);
 
   const safe = showSafeZone ? safeRect(viewport, resolveStyle(captionStyle || {}).position.safeZone) : null;
 
@@ -143,9 +172,8 @@ const CaptionOverlay = ({
       <div
         ref={handleRef}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        className="caption-drag-handle"
+        title="Drag to reposition captions"
         style={{
           position: 'absolute',
           left: 0,
@@ -154,9 +182,7 @@ const CaptionOverlay = ({
           cursor: 'grab',
           touchAction: 'none',
           pointerEvents: 'none',
-          borderRadius: 8,
-          outline: '1.5px solid rgba(108,92,231,0.85)',
-          outlineOffset: 4,
+          borderRadius: 10,
           transition: 'opacity 0.15s ease',
         }}
       />
