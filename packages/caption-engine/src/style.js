@@ -1,0 +1,115 @@
+import { BASE_STYLE, getTemplate } from './templates.js';
+import { ANIMATION_PRESETS } from './animation.js';
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+export function deepMerge(base, patch) {
+  if (!isObj(patch)) return patch === undefined ? base : patch;
+  const out = isObj(base) ? { ...base } : {};
+  for (const key of Object.keys(patch)) {
+    const val = patch[key];
+    out[key] = isObj(val) && isObj(out[key]) ? deepMerge(out[key], val) : val;
+  }
+  return out;
+}
+
+const hexToRgba = (hex, alpha) => {
+  const h = String(hex || '').replace('#', '');
+  if (h.length !== 6 && h.length !== 3) return hex;
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const r = parseInt(full.slice(0, 2), 16), g = parseInt(full.slice(2, 4), 16), b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+};
+
+// Flat override keys are what the editor stores in `captionStyle` and what
+// older `captionsJson` entries carry per caption. This is the only place that
+// knows how they map onto the nested style tree.
+export function overridesToPatch(o) {
+  if (!o) return {};
+  const p = { font: {}, layout: {}, position: {}, highlight: { active: {}, upcoming: {} }, emphasis: { emphasize: {}, spotlight: {} }, animation: {} };
+
+  if (o.fontFamily) p.font.family = o.fontFamily;
+  if (o.fontSize !== undefined) p.font.size = Number(o.fontSize);
+  if (o.fontWeight !== undefined) p.font.weight = Number(o.fontWeight);
+  if (o.fontStyle) p.font.italic = o.fontStyle === 'italic';
+  if (o.letterSpacing !== undefined) p.font.letterSpacing = Number(o.letterSpacing);
+  if (o.lineSpacing !== undefined) p.font.lineHeight = Number(o.lineSpacing);
+  if (o.textTransform) p.font.transform = o.textTransform;
+  if (o.textDecoration) p.font.underline = o.textDecoration === 'underline';
+  if (o.textAlign) p.font.align = o.textAlign;
+
+  if (o.color) p.color = o.color;
+  if (o.highlightColor) p.highlight.active.color = o.highlightColor;
+  if (o.secondaryColor) p.highlight.upcoming.color = o.secondaryColor;
+
+  if (o.textStroke === false) p.stroke = null;
+  if (o.textStroke === true) p.stroke = { color: o.stroke || '#000000', width: 3 };
+  if (o.stroke && typeof o.stroke === 'string' && o.textStroke !== false) p.stroke = { color: o.stroke, width: o.strokeWidth ?? 3 };
+  if (o.strokeWidth !== undefined && p.stroke) p.stroke.width = Number(o.strokeWidth);
+
+  if (o.dropShadow === false) p.shadow = null;
+  if (o.dropShadow === true) p.shadow = { color: 'rgba(0,0,0,0.85)', blur: 8, x: 0, y: 3 };
+
+  if (o.bgColor) p.box = { color: hexToRgba(o.bgColor, o.bgOpacity ?? 0.9), radius: o.bgRadius ?? 14, padding: { top: 12, right: 24, bottom: 12, left: 24 } };
+  if (o.bgOpacity !== undefined && !o.bgColor) p.box = { color: undefined, opacity: Number(o.bgOpacity) };
+  if (o.paddingVertical !== undefined) p.box = deepMerge(p.box || {}, { padding: { top: Number(o.paddingVertical), bottom: Number(o.paddingVertical) } });
+  if (o.paddingHorizontal !== undefined) p.box = deepMerge(p.box || {}, { padding: { left: Number(o.paddingHorizontal), right: Number(o.paddingHorizontal) } });
+  if (o.box === null) p.box = null;
+
+  if (o.position && o.position !== 'custom') p.position.preset = o.position;
+  if (o.position === 'custom' || o.xPct !== undefined || o.yPct !== undefined) p.position.preset = 'custom';
+  if (o.xPct !== undefined) p.position.x = Number(o.xPct);
+  if (o.yPct !== undefined) p.position.y = Number(o.yPct);
+  if (o.safeZone) p.position.safeZone = o.safeZone;
+
+  if (o.highlightMode) p.highlight.mode = o.highlightMode;
+  if (o.maxLines !== undefined) p.layout.maxLines = Number(o.maxLines);
+  if (o.wordsPerLine !== undefined) p.layout.wordsPerLine = Number(o.wordsPerLine);
+  if (o.maxWidth !== undefined) p.layout.maxWidth = Number(o.maxWidth);
+
+  if (o.emphasizeColor) p.emphasis.emphasize.color = o.emphasizeColor;
+  if (o.spotlightColor) p.emphasis.spotlight.color = o.spotlightColor;
+
+  if (o.animation && ANIMATION_PRESETS[o.animation]) {
+    const preset = ANIMATION_PRESETS[o.animation];
+    if (preset.animation) p.animation = deepMerge(p.animation, preset.animation);
+    if (preset.highlight) p.highlight = deepMerge(p.highlight, preset.highlight);
+  }
+  if (o.animationDuration !== undefined) {
+    p.animation = deepMerge(p.animation, { line: { duration: Number(o.animationDuration) }, word: { duration: Number(o.animationDuration) } });
+  }
+  return p;
+}
+
+const resolvedCache = new WeakMap();
+
+// resolveStyle(global) or resolveStyle(global, perCaptionOverride).
+// `global` is the flat override object stored on the project. Results are
+// memoised by object identity so the renderer can use them as cache keys.
+export function resolveStyle(global, captionOverride) {
+  const g = global || {};
+  let inner = resolvedCache.get(g);
+  if (!inner) { inner = new Map(); resolvedCache.set(g, inner); }
+  const key = captionOverride || null;
+  let byOverride = inner.get(key);
+  if (byOverride) return byOverride;
+
+  const templateId = captionOverride?.template || captionOverride?.theme || g.template || g.theme || 'classic';
+  const template = getTemplate(templateId);
+  let style = deepMerge(BASE_STYLE, { ...template, template: template.id });
+  style = deepMerge(style, overridesToPatch(g));
+  if (captionOverride) style = deepMerge(style, overridesToPatch(captionOverride));
+  if (style.box && style.box.opacity !== undefined && template.box?.color) {
+    style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
+  }
+  if (style.box && !style.box.color) style.box = null;
+  style.templateName = template.name;
+  Object.freeze(style);
+  inner.set(key, style);
+  return style;
+}
+
+export function exitTail(style) {
+  const line = style.animation.line;
+  return line.out && line.out !== 'none' ? line.duration : 0;
+}

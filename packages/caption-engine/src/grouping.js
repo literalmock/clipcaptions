@@ -1,0 +1,215 @@
+// Turns a flat list of timestamped words into caption blocks and line breaks.
+// Shared by the worker (first transcription), the server (regroup endpoint)
+// and the editor (rechunk tool) so all three agree on what a "good" caption is.
+
+export const GROUPING_DEFAULTS = {
+  maxWords: 6,
+  minWords: 2,
+  maxChars: 42,
+  maxDuration: 3.5,
+  pause: 0.35,
+  softPause: 0.15,
+  maxLines: 2,
+  maxCharsPerLine: 24,
+  readingSpeed: 17,
+  minDuration: 0.6,
+  gap: 0.04,
+};
+
+const strip = (w) => String(w || '').toLowerCase().replace(/[.,!?;:।॥—–"'“”‘’()]+$/g, '').replace(/^[("'“‘]+/g, '');
+const endsWithPunct = (w) => /[.,!?;:।॥—–]+["'”’)]*$/.test(String(w || ''));
+// A trailing comma or full stop settles ambiguous tokens ("the" is an English
+// article or Hinglish "थे"): punctuation always allows a break after the word.
+const noBreakAfter = (w) => !endsWithPunct(w) && NO_BREAK_AFTER.has(strip(w));
+
+export const NO_BREAK_AFTER = new Set([
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
+  'to', 'for', 'in', 'on', 'at', 'by', 'of', 'with', 'from', 'into', 'onto', 'upon', 'about', 'between',
+  'through', 'during', 'before', 'after', 'above', 'below', 'and', 'but', 'or', 'nor', 'so', 'yet',
+  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
+  'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must', "don't", "won't", "can't", "isn't",
+  'ka', 'ki', 'ke', 'ko', 'se', 'me', 'mein', 'ne', 'pe', 'ye', 'wo', 'jo', 'kya', 'kab', 'kaise', 'kyu', 'kyun',
+  'aur', 'ya', 'par', 'lekin', 'magar', 'ek', 'is', 'us', 'in', 'un', 'nahi', 'na', 'mat', 'toh', 'bhi', 'hi',
+  'sirf', 'apna', 'apni', 'apne', 'mera', 'meri', 'mere', 'tera', 'teri', 'tere', 'uska', 'uski', 'uske',
+  'iska', 'iski', 'iske', 'bahut', 'bohot', 'kaafi', 'bilkul', 'agar', 'jab', 'tab', 'phir', 'fir',
+  'का', 'की', 'के', 'को', 'से', 'में', 'ने', 'पर', 'और', 'या', 'कि', 'जो', 'यह', 'वह', 'ये', 'वो', 'एक', 'नहीं',
+  'भी', 'ही', 'तो', 'अगर', 'जब', 'तब', 'फिर', 'बहुत', 'मेरा', 'मेरी', 'मेरे', 'तेरा', 'तेरी', 'तेरे', 'उसका', 'उसकी', 'उसके',
+  'इसका', 'इसकी', 'इसके', 'अपना', 'अपनी', 'अपने', 'सिर्फ', 'क्या', 'कब', 'कैसे', 'क्यों',
+]);
+
+// Words that read badly at the start of a block: postpositions and copulas
+// that belong with the word before them.
+export const NO_BREAK_BEFORE = new Set([
+  'hai', 'hain', 'tha', 'thi', 'the', 'hoon', 'ho', 'hoga', 'hogi', 'honge', 'raha', 'rahi', 'rahe',
+  'ka', 'ki', 'ke', 'ko', 'se', 'ne', 'pe', 'par', 'mein', 'me', 'wala', 'wali', 'wale', 'tak', 'liye',
+  'है', 'हैं', 'था', 'थी', 'थे', 'हूँ', 'हो', 'होगा', 'होगी', 'होंगे', 'रहा', 'रही', 'रहे',
+  'का', 'की', 'के', 'को', 'से', 'ने', 'पर', 'में', 'वाला', 'वाली', 'वाले', 'तक', 'लिए',
+]);
+
+const SENTENCE_END = /[.!?।॥]+["'”’)]*$/;
+const CLAUSE_BREAK = /[,;:—–]+["'”’)]*$/;
+
+// Devanagari matras and other combining marks take no horizontal room, so a
+// visual length that ignores them keeps Hindi line balancing honest.
+export function visualLength(text) {
+  return String(text || '').replace(/\p{M}/gu, '').length;
+}
+
+export function groupWords(rawWords, options = {}) {
+  const o = { ...GROUPING_DEFAULTS, ...options };
+  const words = [];
+  for (const w of rawWords || []) {
+    const text = String(w.word ?? w.text ?? '').trim();
+    if (!text) continue;
+    const start = Number(w.start) || 0;
+    const end = Math.max(start, Number(w.end) || start);
+    const entry = { word: text, start, end };
+    if (w.effect) entry.effect = w.effect;
+    words.push(entry);
+  }
+  if (!words.length) return [];
+
+  const blocks = [];
+  let group = [];
+  let chars = 0;
+  const groupChars = (g) => g.reduce((s, w, i) => s + visualLength(w.word) + (i ? 1 : 0), 0);
+  const flush = () => {
+    if (!group.length) return;
+    blocks.push(group);
+    group = [];
+    chars = 0;
+  };
+  const breakAllowed = (g, j) => {
+    const nxt = j + 1 < g.length ? strip(g[j + 1].word) : '';
+    return !noBreakAfter(g[j].word) && !NO_BREAK_BEFORE.has(nxt);
+  };
+  // A hard limit landing on a function word backs off to the latest clean
+  // break so the leftover words open the next block instead.
+  const hardFlush = (next) => {
+    const last = group.length - 1;
+    const nxt = next ? strip(next.word) : '';
+    if (!noBreakAfter(group[last].word) && !NO_BREAK_BEFORE.has(nxt)) { flush(); return; }
+    for (let j = last - 1; j >= o.minWords - 1; j--) {
+      if (breakAllowed(group, j)) {
+        const carry = group.slice(j + 1);
+        group = group.slice(0, j + 1);
+        flush();
+        group = carry;
+        chars = groupChars(group);
+        return;
+      }
+    }
+    flush();
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    group.push(w);
+    chars += visualLength(w.word) + (group.length > 1 ? 1 : 0);
+
+    const next = words[i + 1];
+    if (!next) break;
+    const gap = Math.max(0, next.start - w.end);
+    const dur = w.end - group[0].start;
+    const nxt = strip(next.word);
+
+    const nextChars = chars + 1 + visualLength(next.word);
+    if (group.length >= o.maxWords || dur >= o.maxDuration || nextChars > o.maxChars) { hardFlush(next); continue; }
+    if (group.length < o.minWords) continue;
+    if (noBreakAfter(w.word) || NO_BREAK_BEFORE.has(nxt)) continue;
+    if (SENTENCE_END.test(w.word)) { flush(); continue; }
+    if (gap >= o.pause) { flush(); continue; }
+    if (CLAUSE_BREAK.test(w.word) && group.length >= 3) { flush(); continue; }
+    if (group.length >= 4 && gap >= o.softPause) { flush(); continue; }
+  }
+  flush();
+
+  const merged = [];
+  for (const b of blocks) {
+    const prev = merged[merged.length - 1];
+    const canAbsorb = prev && prev.length + b.length <= o.maxWords &&
+      b[b.length - 1].end - prev[0].start < o.maxDuration;
+    if (b.length === 1 && canAbsorb) prev.push(...b);
+    else merged.push(b);
+  }
+
+  const captions = merged.map((g, i) => ({
+    id: `block_${i}`,
+    start: g[0].start,
+    end: g[g.length - 1].end,
+    text: g.map((w) => w.word).join(' '),
+    words: g,
+  }));
+  return extendForReading(captions, o);
+}
+
+// A caption that ends the instant its last word does is unreadable when the
+// speaker is fast. Hold it until the next caption starts, up to the reading
+// time its length needs.
+export function extendForReading(captions, options = {}) {
+  const o = { ...GROUPING_DEFAULTS, ...options };
+  return captions.map((c, i) => {
+    const next = captions[i + 1];
+    const need = Math.max(o.minDuration, visualLength(c.text) / o.readingSpeed);
+    const wanted = c.start + need;
+    const limit = next ? next.start - o.gap : Infinity;
+    const end = Math.max(c.end, Math.min(wanted, limit));
+    return end === c.end ? c : { ...c, end };
+  });
+}
+
+// Chooses break indices (word index that starts a new line) that balance line
+// lengths by visual character count. Never measures pixels, so browser and
+// worker agree.
+export function balancedBreaks(words, maxLines = 2, maxCharsPerLine = 24) {
+  const texts = words.map((w) => (typeof w === 'string' ? w : w.word));
+  const n = texts.length;
+  if (n < 2 || maxLines < 2) return [];
+  const lens = texts.map(visualLength);
+  const total = lens.reduce((a, b) => a + b, 0) + (n - 1);
+  if (total <= maxCharsPerLine) return [];
+
+  const lineLen = (from, to) => {
+    let s = 0;
+    for (let i = from; i < to; i++) s += lens[i];
+    return s + Math.max(0, to - from - 1);
+  };
+  const breakPenalty = (i) => {
+    let p = 0;
+    if (noBreakAfter(texts[i - 1])) p += 40;
+    if (NO_BREAK_BEFORE.has(strip(texts[i]))) p += 40;
+    if (SENTENCE_END.test(texts[i - 1])) p -= 12;
+    else if (CLAUSE_BREAK.test(texts[i - 1])) p -= 6;
+    return p;
+  };
+
+  const lines = Math.min(maxLines, Math.ceil(total / maxCharsPerLine), n);
+  if (lines <= 1) return [];
+
+  let best = null;
+  const search = (from, remaining, acc, cost) => {
+    if (remaining === 1) {
+      const len = lineLen(from, n);
+      const c = cost + Math.abs(len - total / lines) + (n - from === 1 ? 25 : 0) + (len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
+      if (!best || c < best.cost) best = { cost: c, breaks: acc };
+      return;
+    }
+    for (let i = from + 1; i <= n - (remaining - 1); i++) {
+      const len = lineLen(from, i);
+      const c = cost + Math.abs(len - total / lines) + breakPenalty(i) + (i - from === 1 && from === 0 ? 8 : 0) + (len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
+      if (best && c > best.cost) continue;
+      search(i, remaining - 1, [...acc, i], c);
+    }
+  };
+  search(0, lines, [], 0);
+  return best ? best.breaks : [];
+}
+
+export function captionsToSrt(captions) {
+  const t = (s) => {
+    const v = Math.max(0, Number(s) || 0);
+    const h = Math.floor(v / 3600), m = Math.floor((v % 3600) / 60), sec = Math.floor(v % 60), ms = Math.round((v % 1) * 1000);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+  };
+  return captions.map((c, i) => `${i + 1}\n${t(c.start)} --> ${t(c.end)}\n${String(c.text || '').replace(/\s+/g, ' ').trim()}`).join('\n\n');
+}

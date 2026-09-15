@@ -1,0 +1,12 @@
+export { REF_HEIGHT, makeViewport, classifyAspect, clamp, lerp } from './units.js';
+export { EASINGS, EASING_NAMES, ease, springValue } from './easing.js';
+export { FONT_MANIFEST, FONT_FAMILIES, fontFamilyStack, resolveFace, fontString, loadFontsInBrowser, registerFontsInNode } from './fonts.js';
+export { sortCaptions, findCaptionAt, visibleCaptionsAt, activeWordIndexAt, lastStartedIndex, wordProgress } from './timing.js';
+export { tokenize, fallbackWords, wordsOf, textMatchesWords, realignWords, applyTextTransform } from './words.js';
+export { GROUPING_DEFAULTS, NO_BREAK_AFTER, NO_BREAK_BEFORE, visualLength, groupWords, extendForReading, balancedBreaks, captionsToSrt } from './grouping.js';
+export { BASE_STYLE, TEMPLATES, TEMPLATE_IDS, getTemplate } from './templates.js';
+export { deepMerge, overridesToPatch, resolveStyle, exitTail } from './style.js';
+export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToSafeZone } from './placement.js';
+export { IDENTITY, PRIMITIVE_NAMES, transformAt, activeEffectAt, combine, ANIMATION_PRESETS, ANIMATION_PRESET_IDS } from './animation.js';
+export { Measurer, layoutStack, layoutHero } from './layout.js';
+export { CaptionRenderer, roundRect } from './renderer.js';

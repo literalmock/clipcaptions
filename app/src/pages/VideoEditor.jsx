@@ -28,20 +28,26 @@ import {
   SkipBack,
   SkipForward,
   Keyboard,
+  Frame,
   X,
 } from 'lucide-react';
 
 import {
-  DEFAULT_STYLE,
-  findActiveSubtitle,
   generateSeedSubtitles,
   normalizeSubtitle,
   normalizeToLatin,
   parseSrtToSubtitles,
-  positionToYPct,
-  subtitlesToAss,
   subtitlesToSrt,
 } from '../utils/subtitles';
+import {
+  findCaptionAt,
+  activeWordIndexAt,
+  sortCaptions,
+  groupWords,
+  realignWords,
+  wordsOf,
+} from '@caption-engine';
+import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
@@ -60,26 +66,20 @@ const fmt = (s) => {
 */
 const useActiveWordIndex = (activeSubtitle, videoRef) => {
   const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  const words = useMemo(
+    () => (activeSubtitle ? wordsOf(activeSubtitle) : null),
+    [activeSubtitle]
+  );
+  const lastRef = useRef(-1);
 
-  useEffect(() => {
-    if (!activeSubtitle || !videoRef?.current) { setActiveWordIndex(-1); return; }
-    const words = Array.isArray(activeSubtitle.words) && activeSubtitle.words.length > 0
-      ? activeSubtitle.words : null;
-    if (!words) { setActiveWordIndex(-1); return; }
-
-    let raf;
-    const tick = () => {
-      const t = videoRef.current?.currentTime ?? 0;
-      let idx = -1;
-      for (let i = 0; i < words.length; i++) {
-        if (t >= words[i].start) idx = i; else break;
-      }
-      setActiveWordIndex(idx);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [activeSubtitle?.id, videoRef]);
+  useFrame(() => {
+    if (!words || !videoRef.current) {
+      if (lastRef.current !== -1) { lastRef.current = -1; setActiveWordIndex(-1); }
+      return;
+    }
+    const idx = activeWordIndexAt(words, videoRef.current.currentTime);
+    if (idx !== lastRef.current) { lastRef.current = idx; setActiveWordIndex(idx); }
+  });
 
   return activeWordIndex;
 };
@@ -108,20 +108,18 @@ const VideoEditor = () => {
   const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
-  const [propertiesTab,  setPropertiesTab]  = useState('text');
+  const [propertiesTab,  setPropertiesTab]  = useState('templates');
+  const [captionStyle,   setCaptionStyle]   = useState({ template: 'classic' });
+  const [showSafeZone,   setShowSafeZone]   = useState(false);
   const [waveformPeaks,  setWaveformPeaks]  = useState([]);
   const [showShortcuts,  setShowShortcuts]  = useState(false);
   const [captionsCollapsed, setCaptionsCollapsed] = useState(false);
   /* Active subtitle (playing right now) */
-  const activeSubtitle = useMemo(
-    () => findActiveSubtitle(subtitles, currentTime),
-    [subtitles, currentTime]
-  );
+  const sortedSubtitles = useMemo(() => sortCaptions(subtitles), [subtitles]);
 
-  /* Selected subtitle (properties panel) */
-  const selectedSubtitle = useMemo(
-    () => subtitles.find((s) => s.id === selectedId) || subtitles[0] || null,
-    [subtitles, selectedId]
+  const activeSubtitle = useMemo(
+    () => findCaptionAt(sortedSubtitles, currentTime),
+    [sortedSubtitles, currentTime]
   );
 
   /* Auto-select the playing subtitle so the canvas and properties panel stay in sync.
@@ -162,6 +160,11 @@ const VideoEditor = () => {
         } else {
           parsed = [];
         }
+
+        const legacyStyle = Array.isArray(data.video.captionsJson)
+          ? data.video.captionsJson.find((c) => c?.style)?.style
+          : null;
+        setCaptionStyle(data.video.captionStyle || legacyStyle || { template: 'classic' });
 
         setSubtitles(parsed);
         setSelectedId(parsed[0]?.id || null);
@@ -227,17 +230,8 @@ const VideoEditor = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?._id, waveformPeaks.length]);
 
-  /* ── currentTime rAF ─────────────────────────────────────────────────── */
-  useEffect(() => {
-    let raf;
-    const tick = () => {
-      const v = videoRef.current;
-      if (v && !v.paused) setCurrentTime(v.currentTime);
-      raf = requestAnimationFrame(tick);
-    };
-    if (isPlaying) raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [isPlaying]);
+  /* ── currentTime: coarse React updates, canvas draws off the raw clock ── */
+  useCoarseTime(videoRef, setCurrentTime, 12);
 
   /* ── Keyboard shortcuts ─ defined below, after helper fns ─────────────── */
 
@@ -265,9 +259,10 @@ const VideoEditor = () => {
         videoId: video._id,
         subtitles: normalized,
         srt: subtitlesToSrt(normalized),
+        captionStyle,
       });
     } catch { /* silent save */ }
-  }, [video, subtitles]);
+  }, [video, subtitles, captionStyle]);
 
   /* Adjust active word start timing ±ms */
   const adjustActiveWordTiming = useCallback((delta) => {
@@ -342,7 +337,7 @@ const VideoEditor = () => {
         if (s.id !== uid) return s;
         const merged = { ...s, ...patch,
           text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
-        if (patch.text !== undefined) merged.words = undefined;
+        if (patch.text !== undefined && !patch.words) merged.words = realignWords(s, merged.text);
         else if (s.words && !patch.words) merged.words = s.words;
         if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
         return normalizeSubtitle(merged);
@@ -350,31 +345,30 @@ const VideoEditor = () => {
     );
   }, []);
 
-  const updateSubtitleStyle = useCallback((uid, patch) => {
-    // ALL style changes (including position) are GLOBAL — apply to every subtitle.
-    setSubtitles((prev) =>
-      prev.map((s) => {
-        const styleMerge = { ...s.style, ...patch };
-        if (patch.position && patch.position !== 'custom') {
-          styleMerge.yPct = positionToYPct(patch.position);
-          styleMerge.xPct = 0.5;
-        }
-        return normalizeSubtitle({ ...s, style: styleMerge });
-      })
-    );
+  /* Style is project-wide: one object drives every caption. */
+  const updateCaptionStyle = useCallback((patch) => {
+    setCaptionStyle((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.position && patch.position !== 'custom') {
+        delete next.xPct;
+        delete next.yPct;
+      }
+      return next;
+    });
+  }, []);
+
+  const moveCaptionPosition = useCallback(({ x, y }) => {
+    setCaptionStyle((prev) => ({ ...prev, position: 'custom', xPct: x, yPct: y }));
   }, []);
 
   const addSubtitle = useCallback(() => {
     const last  = subtitles[subtitles.length - 1];
     const start = last ? Math.min(duration || 9999, last.end + 0.2) : 0;
     const end   = Math.min(duration || start + 2, start + 2);
-    const next  = normalizeSubtitle({
-      id: Date.now(), start, end, text: 'new caption',
-      style: selectedSubtitle?.style || DEFAULT_STYLE,
-    });
+    const next = normalizeSubtitle({ id: Date.now(), start, end, text: 'new caption' });
     setSubtitles((prev) => [...prev, next].sort((a, b) => a.start - b.start));
     setSelectedId(next.id);
-  }, [subtitles, duration, selectedSubtitle]);
+  }, [subtitles, duration]);
 
   const deleteSubtitle = useCallback((uid) => {
     setSubtitles((prev) => {
@@ -541,54 +535,14 @@ const VideoEditor = () => {
    */
   const handleRechunk = useCallback(({ maxWords, maxChars, linesPerBlock }) => {
     setSubtitles((prev) => {
-      // Gather all timestamped words in order
-      const allWords = [...prev]
-        .sort((a, b) => a.start - b.start)
-        .flatMap((s) => s.words || [])
-        .filter((w) => w && typeof w.start === 'number');
-
-      if (allWords.length === 0) return prev; // no word-level timestamps — don't rechunk
-
-      const wordsPerBlock = Math.max(1, maxWords) * Math.max(1, linesPerBlock);
-
-      const blocks = [];
-      let current = [];
-      let currentChars = 0;
-
-      for (const w of allWords) {
-        const wLen = (w.word || '').length;
-        const newChars = currentChars + (current.length ? 1 : 0) + wLen;
-        const hitWords = current.length >= wordsPerBlock;
-        const hitChars = maxChars > 0 && newChars > maxChars && current.length > 0;
-
-        if (hitWords || hitChars) {
-          blocks.push(current);
-          current = [w];
-          currentChars = wLen;
-        } else {
-          current.push(w);
-          currentChars = newChars;
-        }
-      }
-      if (current.length > 0) blocks.push(current);
-
-      // Compute manualBreaks for multi-line display (break every maxWords words)
-      const baseStyle = prev[0]?.style || {};
-      return blocks.map((words, i) => {
-        const breaks = [];
-        if (linesPerBlock > 1) {
-          for (let j = maxWords; j < words.length; j += maxWords) breaks.push(j);
-        }
-        return normalizeSubtitle({
-          id: `chunk_${Date.now()}_${i}`,
-          start: words[0].start,
-          end: words[words.length - 1].end,
-          text: words.map((w) => w.word).join(' '),
-          words,
-          style: { ...baseStyle },
-          manualBreaks: breaks,
-        });
+      const allWords = sortCaptions(prev).flatMap((s) => s.words || []).filter((w) => w && typeof w.start === 'number');
+      if (!allWords.length) return prev;
+      const blocks = groupWords(allWords, {
+        maxWords: Math.max(1, maxWords) * Math.max(1, linesPerBlock),
+        maxChars: maxChars > 0 ? maxChars * Math.max(1, linesPerBlock) : 999,
+        maxLines: Math.max(1, linesPerBlock),
       });
+      return blocks.map((b, i) => normalizeSubtitle({ ...b, id: `chunk_${Date.now()}_${i}` }));
     });
   }, []);
 
@@ -658,7 +612,7 @@ const VideoEditor = () => {
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-      const blob = await clientSideExport({ videoElement: v, subtitles: normalized, onProgress: setExportProgress });
+      const blob = await clientSideExport({ videoElement: v, captions: normalized, captionStyle, onProgress: setExportProgress });
       const filename = video?.title
         ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-clipcaptions.webm`
         : `clipcaptions-${Date.now()}.webm`;
@@ -671,7 +625,7 @@ const VideoEditor = () => {
       videoRef.current?.pause();
       setIsPlaying(false);
     }
-  }, [subtitles, video]);
+  }, [subtitles, video, captionStyle]);
 
   const pollRef = useRef(null);
   useEffect(() => () => clearInterval(pollRef.current), []);
@@ -685,12 +639,9 @@ const VideoEditor = () => {
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-      const vw  = videoRef.current?.videoWidth  || 1920;
-      const vh  = videoRef.current?.videoHeight || 1080;
-      const ass = subtitlesToAss(normalized, vw, vh);
       const srt = subtitlesToSrt(normalized);
       const { data: saveData } = await api.post('/video/save-subtitles', {
-        videoId: video._id, subtitles: normalized, ass, srt,
+        videoId: video._id, subtitles: normalized, srt, captionStyle,
       });
       setVideo(saveData.video);
       setExportPhase('rendering');
@@ -711,7 +662,7 @@ const VideoEditor = () => {
     } catch (err) {
       setExportPhase(''); setError(err.response?.data?.message || 'Export failed'); setSaving(false);
     }
-  }, [video, subtitles]);
+  }, [video, subtitles, captionStyle]);
 
   const canExport = subtitles.length > 0;
 
@@ -798,6 +749,15 @@ const VideoEditor = () => {
 
         {/* Right — exports */}
         <div className="header-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            onClick={() => setShowSafeZone((v) => !v)}
+            className="header-btn"
+            style={showSafeZone ? { background: 'var(--accent-dim)', color: 'var(--accent)', borderColor: 'var(--accent-border)' } : undefined}
+            title="Toggle safe zone guides"
+          >
+            <Frame size={13} />
+            Safe zone
+          </button>
           <button
             onClick={() => setShowShortcuts(true)}
             className="header-btn"
@@ -933,14 +893,15 @@ const VideoEditor = () => {
               <VideoCanvas
                 videoSrc={videoSrc}
                 videoRef={videoRef}
-                activeSubtitle={selectedSubtitle ?? activeSubtitle}
+                captions={sortedSubtitles}
+                captionStyle={captionStyle}
                 onLoadedMetadata={handleLoadedMetadata}
                 onPause={() => setIsPlaying(false)}
                 onPlay={() => setIsPlaying(true)}
                 onEnded={() => setIsPlaying(false)}
                 onTogglePlay={togglePlay}
-                onUpdateStyle={updateSubtitleStyle}
-                currentTime={currentTime}
+                onMovePosition={moveCaptionPosition}
+                showSafeZone={showSafeZone}
               />
             </div>
           </div>
@@ -949,10 +910,8 @@ const VideoEditor = () => {
         {/* ── Properties panel ─────────────────────────────────────────── */}
         <div className={`properties-panel ${activePanel !== 'design' ? 'mobile-hidden' : ''}`}>
           <CaptionPropertiesPanel
-            subtitle={selectedSubtitle}
-            onUpdateSubtitle={updateSubtitle}
-            onUpdateStyle={updateSubtitleStyle}
-            onRemoveEmphasis={handleToggleRemoveEmphasis}
+            captionStyle={captionStyle}
+            onUpdateStyle={updateCaptionStyle}
             activeTab={propertiesTab}
             onTabChange={setPropertiesTab}
           />

@@ -39,7 +39,7 @@ const subtitlesToTranscript = (subtitles) =>
 
 // ── Save Subtitles (instant — no FFmpeg re-render) ────
 export const saveSubtitles = async (req, res, next) => {
-  const { videoId, subtitles, ass, srt } = req.body;
+  const { videoId, subtitles, ass, srt, captionStyle } = req.body;
 
   try {
     const video = await Video.findOne({ _id: videoId, userId: req.user._id });
@@ -50,9 +50,11 @@ export const saveSubtitles = async (req, res, next) => {
     video.subtitleSrt = srt || jsonToSrt(subtitles);
     video.subtitleAss = ass || null;
     video.captionsJson = subtitles || null;
+    if (captionStyle !== undefined) video.captionStyle = captionStyle || null;
     video.transcription = subtitlesToTranscript(subtitles);
 
     video.markModified('captionsJson');
+    video.markModified('captionStyle');
     video.markModified('transcriptionQuality');
 
     await video.save();
@@ -84,6 +86,7 @@ export const renderVideo = async (req, res, next) => {
     }
 
     video.status = 'processing';
+    video.renderProgress = 0;
     video.errorMessage = null;
     video.outputUrl = null;
     video.outputPublicId = null;
@@ -98,6 +101,7 @@ export const renderVideo = async (req, res, next) => {
       ass: video.subtitleAss || null,
       srt: video.subtitleSrt,
       captionsJson: video.captionsJson || null,
+      captionStyle: video.captionStyle || null,
     });
 
     await incrementExportUsage(req.user.email);

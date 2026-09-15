@@ -1,0 +1,210 @@
+import { fontString } from './fonts.js';
+import { balancedBreaks } from './grouping.js';
+import { anchorFor } from './placement.js';
+import { wordsOf, applyTextTransform } from './words.js';
+
+// Measures text in caption units. The context font is set with the size in cu
+// and measureText is unaffected by the canvas transform, so widths come back
+// in cu on both platforms. Results are cached per font string + text.
+export class Measurer {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.cache = new Map();
+  }
+
+  clear() { this.cache.clear(); }
+
+  width(text, font, letterSpacing = 0) {
+    const key = letterSpacing ? `${font}|${letterSpacing}|${text}` : `${font}|${text}`;
+    let w = this.cache.get(key);
+    if (w !== undefined) return w;
+    if (this.ctx.font !== font) this.ctx.font = font;
+    if (letterSpacing) {
+      w = 0;
+      const chars = Array.from(text);
+      for (const ch of chars) w += this.ctx.measureText(ch).width;
+      w += letterSpacing * Math.max(0, chars.length - 1);
+    } else {
+      w = this.ctx.measureText(text).width;
+    }
+    if (this.cache.size > 20000) this.cache.clear();
+    this.cache.set(key, w);
+    return w;
+  }
+}
+
+function heaviestWeight(style) {
+  const h = style.highlight;
+  return Math.max(style.font.weight, h.active.weight || 0, h.spoken.weight || 0, h.upcoming.weight || 0,
+    style.emphasis.emphasize.weight || 0, style.emphasis.spotlight.weight || 0);
+}
+
+function lineBreaksFor(caption, words, style, maxLineWidth, fontSize) {
+  if (Array.isArray(caption.manualBreaks) && caption.manualBreaks.length) {
+    return caption.manualBreaks.filter((b) => b > 0 && b < words.length).sort((a, b) => a - b);
+  }
+  const wpl = style.layout.wordsPerLine;
+  if (wpl > 0) {
+    const out = [];
+    for (let i = wpl; i < words.length; i += wpl) out.push(i);
+    return out;
+  }
+  const maxLines = Math.max(1, style.layout.maxLines);
+  if (maxLines === 1) return [];
+  const avgAdvance = fontSize * (style.font.transform === 'uppercase' ? 0.62 : 0.52) + style.font.letterSpacing;
+  const charsPerLine = Math.max(8, Math.floor(maxLineWidth / avgAdvance));
+  return balancedBreaks(words, maxLines, charsPerLine);
+}
+
+function splitByBreaks(items, breaks) {
+  const lines = [];
+  let cur = [];
+  const set = new Set(breaks);
+  items.forEach((it, i) => {
+    if (set.has(i) && cur.length) { lines.push(cur); cur = []; }
+    cur.push(it);
+  });
+  if (cur.length) lines.push(cur);
+  return lines;
+}
+
+function lineWidth(line, spacing) {
+  let w = 0;
+  for (let i = 0; i < line.length; i++) w += line[i].w + (i ? spacing : 0);
+  return w;
+}
+
+export function layoutStack(measurer, caption, style, viewport) {
+  const raw = wordsOf(caption);
+  const texts = raw.map((w) => applyTextTransform(w.word, style.font.transform));
+  const weight = heaviestWeight(style);
+  const spacingBase = style.layout.wordSpacing;
+  const boxPad = style.box ? style.box.padding : { top: 0, right: 0, bottom: 0, left: 0 };
+  const maxBoxW = viewport.refWidth * style.layout.maxWidth;
+  const maxLineW = maxBoxW - boxPad.left - boxPad.right;
+
+  let fontSize = style.font.size;
+  const breaks = lineBreaksFor(caption, texts, style, maxLineW, fontSize);
+
+  const measureAll = (size) => {
+    const font = fontString({ family: style.font.family, weight, italic: style.font.italic, size });
+    const spacing = spacingBase * (size / style.font.size);
+    const items = texts.map((text, idx) => ({ idx, text, w: measurer.width(text, font, style.font.letterSpacing * (size / style.font.size)) }));
+    const lines = splitByBreaks(items, breaks);
+    const widest = Math.max(...lines.map((l) => lineWidth(l, spacing)));
+    return { lines, widest, spacing };
+  };
+
+  let m = measureAll(fontSize);
+  if (style.layout.autoShrink && m.widest > maxLineW && maxLineW > 0) {
+    fontSize = Math.max(style.layout.minSize, fontSize * (maxLineW / m.widest));
+    m = measureAll(fontSize);
+  }
+
+  const scaleRatio = fontSize / style.font.size;
+  const lineHeight = fontSize * style.font.lineHeight;
+  const contentW = m.widest;
+  const contentH = m.lines.length * lineHeight;
+  const boxW = contentW + boxPad.left + boxPad.right;
+  const boxH = contentH + boxPad.top + boxPad.bottom;
+  const anchor = anchorFor(style.position, viewport, boxW, boxH);
+  const boxX = anchor.x - boxW / 2;
+  const boxY = anchor.y - boxH / 2;
+
+  const lines = m.lines.map((line, li) => {
+    const lw = lineWidth(line, m.spacing);
+    let x;
+    if (style.font.align === 'left') x = boxX + boxPad.left;
+    else if (style.font.align === 'right') x = boxX + boxW - boxPad.right - lw;
+    else x = boxX + boxPad.left + (contentW - lw) / 2;
+    const y = boxY + boxPad.top + li * lineHeight + lineHeight / 2;
+    let cursor = x;
+    const words = line.map((it) => {
+      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize, weight: style.font.weight, italic: style.font.italic, hero: false };
+      cursor += it.w + m.spacing;
+      return word;
+    });
+    return { x, y, width: lw, words };
+  });
+
+  return {
+    mode: 'stack',
+    fontSize,
+    scaleRatio,
+    lineHeight,
+    letterSpacing: style.font.letterSpacing * scaleRatio,
+    box: { x: boxX, y: boxY, w: boxW, h: boxH },
+    anchor,
+    lines,
+    words: lines.flatMap((l) => l.words),
+    wordCount: texts.length,
+  };
+}
+
+// Hero layout: revealed context words stack above the anchor in small type,
+// the current word sits on the anchor. Emphasised current words use heroSize.
+export function layoutHero(measurer, caption, style, viewport, revealedCount) {
+  const raw = wordsOf(caption);
+  const count = Math.max(0, Math.min(revealedCount, raw.length));
+  if (count === 0) {
+    return { mode: 'hero', fontSize: style.font.size, scaleRatio: 1, lineHeight: 0, letterSpacing: style.font.letterSpacing, box: null, anchor: null, lines: [], words: [], wordCount: raw.length };
+  }
+  const texts = raw.map((w) => applyTextTransform(w.word, style.font.transform));
+  const smallSize = style.font.size;
+  const smallFont = fontString({ family: style.font.family, weight: style.font.weight, italic: style.font.italic, size: smallSize });
+  const spacing = style.layout.wordSpacing;
+  const maxW = viewport.refWidth * style.layout.maxWidth;
+  const curIdx = count - 1;
+  const cur = raw[curIdx];
+  const effect = cur.effect === 'emphasize' || cur.effect === 'spotlight' ? cur.effect : null;
+  const emph = effect ? style.emphasis[effect] : null;
+
+  let heroSize = effect ? style.layout.heroSize : smallSize;
+  let heroWeight = effect ? emph.weight : style.font.weight;
+  let heroItalic = effect ? emph.italic : style.font.italic;
+  let heroFont = fontString({ family: style.font.family, weight: heroWeight, italic: heroItalic, size: heroSize });
+  let heroW = measurer.width(texts[curIdx], heroFont, style.font.letterSpacing);
+  if (heroW > maxW) {
+    heroSize = Math.max(style.layout.minSize, heroSize * (maxW / heroW));
+    heroFont = fontString({ family: style.font.family, weight: heroWeight, italic: heroItalic, size: heroSize });
+    heroW = measurer.width(texts[curIdx], heroFont, style.font.letterSpacing);
+  }
+
+  const prevItems = [];
+  for (let i = 0; i < curIdx; i++) prevItems.push({ idx: i, text: texts[i], w: measurer.width(texts[i], smallFont, style.font.letterSpacing) });
+  const prevLines = [];
+  let line = [], lw = 0;
+  for (const it of prevItems) {
+    const add = it.w + (line.length ? spacing : 0);
+    if (line.length && lw + add > maxW) { prevLines.push(line); line = []; lw = 0; }
+    line.push(it);
+    lw += it.w + (line.length > 1 ? spacing : 0);
+  }
+  if (line.length) prevLines.push(line);
+  const kept = prevLines.slice(-style.layout.contextLines);
+
+  const anchor = anchorFor({ ...style.position, preset: style.position.preset === 'custom' ? 'custom' : style.position.preset }, viewport, maxW, heroSize);
+  const smallLH = smallSize * style.font.lineHeight;
+  const gap = viewport.refHeight * 0.014;
+  const lines = [];
+  kept.forEach((l, li) => {
+    const dist = kept.length - 1 - li;
+    const y = anchor.y - heroSize / 2 - gap - smallSize / 2 - dist * smallLH;
+    const w = lineWidth(l, spacing);
+    let cursor = anchor.x - w / 2;
+    const words = l.map((it) => {
+      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize: smallSize, weight: style.font.weight, italic: style.font.italic, hero: false, context: true, contextDepth: dist };
+      cursor += it.w + spacing;
+      return word;
+    });
+    lines.push({ x: anchor.x - w / 2, y, width: w, words });
+  });
+  lines.push({
+    x: anchor.x - heroW / 2, y: anchor.y, width: heroW,
+    words: [{ idx: curIdx, text: texts[curIdx], x: anchor.x - heroW / 2, y: anchor.y, w: heroW, fontSize: heroSize, weight: heroWeight, italic: heroItalic, hero: Boolean(effect), context: false, contextDepth: 0 }],
+  });
+
+  const top = lines.length ? Math.min(...lines.map((l) => l.y)) - smallSize / 2 : anchor.y - heroSize / 2;
+  const box = { x: anchor.x - maxW / 2, y: Math.min(top, anchor.y - heroSize / 2), w: maxW, h: anchor.y + heroSize / 2 - Math.min(top, anchor.y - heroSize / 2) };
+  return { mode: 'hero', fontSize: smallSize, scaleRatio: 1, lineHeight: smallLH, letterSpacing: style.font.letterSpacing, box, anchor, lines, words: lines.flatMap((l) => l.words), wordCount: raw.length };
+}

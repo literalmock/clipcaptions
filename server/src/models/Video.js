@@ -68,6 +68,14 @@ const videoSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.Mixed,
     default: null,
   },
+  captionStyle: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null,
+  },
+  renderProgress: {
+    type: Number,
+    default: 0,
+  },
   transcriptionQuality: {
     type: mongoose.Schema.Types.Mixed,
     default: null,

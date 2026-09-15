@@ -1,0 +1,345 @@
+import { fontString } from './fonts.js';
+import { Measurer, layoutStack, layoutHero } from './layout.js';
+import { resolveStyle, exitTail } from './style.js';
+import { visibleCaptionsAt, activeWordIndexAt } from './timing.js';
+import { transformAt, activeEffectAt, combine, IDENTITY } from './animation.js';
+import { ease } from './easing.js';
+import { wordsOf } from './words.js';
+import { clamp, lerp } from './units.js';
+
+function parseColor(color) {
+  if (!color) return { r: 255, g: 255, b: 255, a: 1 };
+  if (color[0] === '#') {
+    let h = color.slice(1);
+    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
+  }
+  const m = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+  if (m) return { r: +m[1], g: +m[2], b: +m[3], a: m[4] !== undefined ? +m[4] : 1 };
+  return { r: 255, g: 255, b: 255, a: 1 };
+}
+
+function mixColor(a, b, t) {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const A = parseColor(a), B = parseColor(b);
+  return `rgba(${Math.round(lerp(A.r, B.r, t))},${Math.round(lerp(A.g, B.g, t))},${Math.round(lerp(A.b, B.b, t))},${lerp(A.a, B.a, t).toFixed(3)})`;
+}
+
+function withAlpha(color, alpha) {
+  const c = parseColor(color);
+  return `rgba(${c.r},${c.g},${c.b},${(c.a * alpha).toFixed(3)})`;
+}
+
+const BLUR_TAPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]];
+
+export class CaptionRenderer {
+  constructor() {
+    this.measurer = null;
+    this.layoutCache = new WeakMap();
+  }
+
+  // Fonts finishing loading (browser) changes every measurement.
+  invalidate() {
+    this.measurer?.clear();
+    this.layoutCache = new WeakMap();
+  }
+
+  layoutFor(ctx, caption, style, viewport, revealed) {
+    let byStyle = this.layoutCache.get(caption);
+    if (!byStyle) { byStyle = new WeakMap(); this.layoutCache.set(caption, byStyle); }
+    let byKey = byStyle.get(style);
+    if (!byKey) { byKey = new Map(); byStyle.set(style, byKey); }
+    const key = `${viewport.width}x${viewport.height}|${style.layout.mode === 'hero' ? revealed : 0}`;
+    let layout = byKey.get(key);
+    if (!layout) {
+      layout = style.layout.mode === 'hero'
+        ? layoutHero(this.measurer, caption, style, viewport, revealed)
+        : layoutStack(this.measurer, caption, style, viewport);
+      byKey.set(key, layout);
+    }
+    return layout;
+  }
+
+  // Draws every caption visible at video time `t`. Returns device-pixel bounds
+  // per drawn caption so the editor can place drag handles.
+  renderFrame(ctx, scene, t, viewport) {
+    if (!this.measurer || this.measurer.ctx !== ctx) this.measurer = new Measurer(ctx);
+    const captions = scene.captions || [];
+    if (!captions.length) return [];
+    const globalStyle = resolveStyle(scene.style);
+    const tail = exitTail(globalStyle);
+    const visible = visibleCaptionsAt(captions, t, tail);
+    if (!visible.length) return [];
+
+    const bounds = [];
+    ctx.save();
+    ctx.scale(viewport.scale, viewport.scale);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    for (const caption of visible) {
+      const style = caption.style ? resolveStyle(scene.style, caption.style) : globalStyle;
+      const b = this.drawCaption(ctx, caption, style, t, viewport);
+      if (b) bounds.push({ id: caption.id, x: b.x * viewport.scale, y: b.y * viewport.scale, w: b.w * viewport.scale, h: b.h * viewport.scale });
+    }
+    ctx.restore();
+    return bounds;
+  }
+
+  drawCaption(ctx, caption, style, t, viewport) {
+    const words = wordsOf(caption);
+    const activeIdx = activeWordIndexAt(words, t);
+    const revealed = activeIdx + 1;
+    const layout = this.layoutFor(ctx, caption, style, viewport, revealed);
+    if (!layout.words.length) return null;
+
+    const lineT = transformAt(style.animation.line, caption.start, caption.end, t, layout.fontSize);
+    if (lineT.alpha <= 0.001) return layout.box;
+
+    const box = layout.box;
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    ctx.save();
+    ctx.globalAlpha *= lineT.alpha;
+    ctx.translate(cx + lineT.dx, cy + lineT.dy);
+    if (lineT.rotate) ctx.rotate(lineT.rotate);
+    ctx.scale(lineT.scale, lineT.scale);
+    ctx.translate(-cx, -cy);
+
+    if (style.box && layout.mode === 'stack') this.drawBox(ctx, style, box, viewport);
+
+    const passes = lineT.blur > 0.3 ? BLUR_TAPS.length + 1 : 1;
+    for (let pass = 0; pass < passes; pass++) {
+      const tap = pass === 0 ? null : BLUR_TAPS[pass - 1];
+      ctx.save();
+      if (tap) {
+        ctx.globalAlpha *= 0.35;
+        ctx.translate(tap[0] * lineT.blur, tap[1] * lineT.blur);
+      } else if (passes > 1) {
+        ctx.globalAlpha *= 0.6;
+      }
+      for (const w of layout.words) this.drawWord(ctx, w, words[w.idx], caption, style, layout, activeIdx, t, viewport);
+      ctx.restore();
+    }
+    ctx.restore();
+    return box;
+  }
+
+  drawBox(ctx, style, box, viewport) {
+    const b = style.box;
+    ctx.save();
+    if (b.shadow) {
+      ctx.shadowColor = b.shadow.color;
+      ctx.shadowBlur = b.shadow.blur * viewport.scale;
+      ctx.shadowOffsetX = b.shadow.x * viewport.scale;
+      ctx.shadowOffsetY = b.shadow.y * viewport.scale;
+    }
+    ctx.fillStyle = b.color;
+    roundRect(ctx, box.x, box.y, box.w, box.h, b.radius);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  wordAppearance(w, word, style, activeIdx, t) {
+    const h = style.highlight;
+    const isActive = w.idx === activeIdx;
+    const isSpoken = w.idx < activeIdx;
+    const base = { color: style.color, weight: w.weight, italic: w.italic, opacity: 1, scale: 1, underline: style.font.underline, background: null, karaoke: 0 };
+    const effect = word.effect === 'emphasize' || word.effect === 'spotlight' ? style.emphasis[word.effect] : null;
+
+    if (h.mode !== 'none') {
+      const activeColor = h.active.color || style.color;
+      const trans = Math.max(h.transition, 0.001);
+      const fadeIn = clamp((t - word.start) / trans, 0, 1);
+      const nextStart = word.end;
+      const fadeOut = clamp((t - nextStart) / trans, 0, 1);
+      if (h.mode === 'active' || h.mode === 'karaoke') {
+        if (isActive) {
+          base.color = mixColor(style.color, activeColor, ease('easeOutCubic', fadeIn));
+          base.weight = h.active.weight || w.weight;
+          base.scale = lerp(1, h.active.scale, ease('easeOutCubic', fadeIn));
+          base.underline = base.underline || h.active.underline;
+          if (h.active.background) base.background = { ...h.active.background, alpha: ease('easeOutCubic', fadeIn) };
+          if (h.mode === 'karaoke') base.karaoke = clamp((t - word.start) / Math.max(word.end - word.start, 0.05), 0, 1);
+        } else if (isSpoken && w.idx === activeIdx - 1 && fadeOut < 1) {
+          const k = 1 - ease('easeOutCubic', fadeOut);
+          base.color = mixColor(style.color, activeColor, k * 0.5);
+          base.scale = lerp(1, h.active.scale, k * 0.5);
+        }
+        if (h.mode === 'karaoke' && isSpoken) base.karaoke = 1;
+      } else if (h.mode === 'progressive') {
+        const spokenColor = h.spoken.color || activeColor;
+        const upcomingColor = h.upcoming.color || style.color;
+        if (isActive) {
+          const k = ease('easeOutCubic', fadeIn);
+          base.color = mixColor(upcomingColor, spokenColor, k);
+          base.opacity = lerp(h.upcoming.opacity, h.spoken.opacity, k);
+          base.weight = h.spoken.weight || w.weight;
+        } else if (isSpoken) {
+          base.color = spokenColor;
+          base.opacity = h.spoken.opacity;
+          base.weight = h.spoken.weight || w.weight;
+        } else {
+          base.color = upcomingColor;
+          base.opacity = h.upcoming.opacity;
+          base.weight = h.upcoming.weight || w.weight;
+        }
+      }
+    }
+
+    if (effect) {
+      base.color = effect.color;
+      base.weight = effect.weight || base.weight;
+      base.italic = effect.italic;
+      base.glow = effect.glow;
+      base.opacity = Math.max(base.opacity, 1);
+      base.scale = Math.max(base.scale, effect.scale);
+    }
+    return base;
+  }
+
+  drawWord(ctx, w, word, caption, style, layout, activeIdx, t, viewport) {
+    if (layout.mode === 'hero' && w.idx > activeIdx) return;
+    const look = this.wordAppearance(w, word, style, activeIdx, t);
+    const wordSpec = style.animation.word;
+    const level = wordSpec.level || 'word';
+    const wordT = transformAt(wordSpec.in === 'typewriter' ? { ...wordSpec, in: 'none' } : wordSpec, word.start, Math.max(word.end, word.start + 0.05), t, w.fontSize);
+    if (level === 'word' && wordSpec.in && wordSpec.in !== 'none' && t < word.start) return;
+    const activeT = w.idx === activeIdx ? activeEffectAt(style.animation.active, word.start, word.end, t, w.fontSize) : IDENTITY;
+    const total = combine(level === 'char' ? IDENTITY : wordT, activeT);
+    const alpha = total.alpha * look.opacity * (w.context ? (w.contextDepth === 0 ? 0.88 : 0.52) : 1);
+    if (alpha <= 0.001) return;
+
+    const wcx = w.x + w.w / 2, wcy = w.y;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(wcx + total.dx, wcy + total.dy);
+    if (total.rotate) ctx.rotate(total.rotate);
+    ctx.scale(total.scale * look.scale, total.scale * look.scale);
+    ctx.translate(-wcx, -wcy);
+
+    const font = fontString({ family: style.font.family, weight: look.weight, italic: look.italic, size: w.fontSize });
+    ctx.font = font;
+    const spacing = layout.letterSpacing * (w.fontSize / layout.fontSize);
+
+    if (look.background) {
+      const bg = look.background;
+      const px = bg.padding?.x ?? 12, py = bg.padding?.y ?? 6;
+      ctx.save();
+      ctx.globalAlpha *= bg.alpha ?? 1;
+      ctx.fillStyle = bg.color;
+      roundRect(ctx, w.x - px, w.y - w.fontSize / 2 - py, w.w + px * 2, w.fontSize + py * 2, bg.radius ?? 8);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const drawText = (fillColor, clipFrac) => {
+      ctx.save();
+      if (clipFrac !== undefined) {
+        ctx.beginPath();
+        ctx.rect(w.x - 2, w.y - w.fontSize, w.w * clipFrac + 2, w.fontSize * 2);
+        ctx.clip();
+      }
+      if (style.shadow) {
+        ctx.shadowColor = style.shadow.color;
+        ctx.shadowBlur = style.shadow.blur * viewport.scale;
+        ctx.shadowOffsetX = style.shadow.x * viewport.scale;
+        ctx.shadowOffsetY = style.shadow.y * viewport.scale;
+      }
+      if (style.stroke && style.stroke.width > 0) {
+        ctx.strokeStyle = style.stroke.color;
+        ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
+        this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
+      }
+      ctx.fillStyle = fillColor;
+      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      ctx.restore();
+    };
+
+    if (look.glow) {
+      ctx.save();
+      ctx.shadowColor = withAlpha(look.color, 0.95);
+      ctx.shadowBlur = w.fontSize * look.glow * viewport.scale;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.fillStyle = look.color;
+      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      ctx.shadowBlur = w.fontSize * look.glow * 0.35 * viewport.scale;
+      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      ctx.restore();
+    }
+
+    if (look.karaoke > 0 && look.karaoke < 1) {
+      drawText(style.color);
+      drawText(look.color, look.karaoke);
+    } else {
+      drawText(look.karaoke >= 1 ? look.color : look.color);
+    }
+
+    if (look.underline) {
+      ctx.fillStyle = look.color;
+      ctx.fillRect(w.x, w.y + w.fontSize * 0.42, w.w, Math.max(1.5, w.fontSize * 0.06));
+    }
+    ctx.restore();
+  }
+
+  // Character-level drawing handles letter spacing (both platforms draw glyph
+  // by glyph when spacing is set) and per-character animation.
+  fillChars(ctx, w, spacing, level, wordSpec, word, t) {
+    this.drawChars(ctx, w, spacing, level, wordSpec, word, t, (ch, x, y) => ctx.fillText(ch, x, y));
+  }
+
+  strokeChars(ctx, w, spacing, level, wordSpec, word, t) {
+    this.drawChars(ctx, w, spacing, level, wordSpec, word, t, (ch, x, y) => ctx.strokeText(ch, x, y));
+  }
+
+  drawChars(ctx, w, spacing, level, wordSpec, word, t, draw) {
+    const charAnim = level === 'char' && wordSpec.in && wordSpec.in !== 'none';
+    if (!charAnim && !spacing) { draw(w.text, w.x, w.y); return; }
+    const chars = Array.from(w.text);
+    const n = chars.length;
+    const span = Math.max(word.end - word.start, 0.05);
+    const per = charAnim ? Math.min(wordSpec.duration || 0.2, span) / n : 0;
+    let x = w.x;
+    for (let i = 0; i < n; i++) {
+      const ch = chars[i];
+      const cw = ctx.measureText(ch).width;
+      if (charAnim) {
+        const cStart = word.start + i * per;
+        if (t < cStart) break;
+        if (wordSpec.in !== 'typewriter') {
+          const tr = transformAt({ in: wordSpec.in, out: 'none', duration: Math.max(per * 2, 0.06), easing: wordSpec.easing }, cStart, cStart + 10, t, w.fontSize);
+          const ccx = x + cw / 2;
+          ctx.save();
+          ctx.globalAlpha *= tr.alpha;
+          ctx.translate(ccx + tr.dx, w.y + tr.dy);
+          ctx.scale(tr.scale, tr.scale);
+          ctx.translate(-ccx, -w.y);
+          draw(ch, x, w.y);
+          ctx.restore();
+        } else {
+          draw(ch, x, w.y);
+        }
+      } else {
+        draw(ch, x, w.y);
+      }
+      x += cw + spacing;
+    }
+  }
+}
+
+export function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.arcTo(x + w, y, x + w, y + rad, rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+  ctx.lineTo(x + rad, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rad, rad);
+  ctx.lineTo(x, y + rad);
+  ctx.arcTo(x, y, x + rad, y, rad);
+  ctx.closePath();
+}

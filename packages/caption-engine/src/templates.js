@@ -1,0 +1,218 @@
+// Templates are partial styles merged over BASE_STYLE by resolveStyle().
+// Every size is in caption units (1000 cu = video height). Adding a template
+// is adding an entry here; the renderer has no template-specific code.
+
+export const BASE_STYLE = {
+  template: 'classic',
+  font: {
+    family: 'Poppins',
+    weight: 700,
+    italic: false,
+    size: 48,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    transform: 'none',
+    align: 'center',
+    underline: false,
+  },
+  color: '#FFFFFF',
+  stroke: null,
+  shadow: null,
+  box: null,
+  layout: {
+    mode: 'stack',
+    maxWidth: 0.86,
+    maxLines: 2,
+    wordsPerLine: 0,
+    wordSpacing: 12,
+    autoShrink: true,
+    minSize: 22,
+    heroSize: 140,
+    contextLines: 2,
+  },
+  position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'auto' },
+  highlight: {
+    mode: 'active',
+    active: { color: null, weight: null, scale: 1, background: null, underline: false },
+    spoken: { color: null, opacity: 1, weight: null },
+    upcoming: { color: null, opacity: 1, weight: null },
+    transition: 0.08,
+  },
+  animation: {
+    line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
+    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word' },
+    active: { effect: 'none', amount: 0.06 },
+  },
+  emphasis: {
+    emphasize: { color: '#a3ff12', weight: 800, glow: 0.28, scale: 1.06, italic: false },
+    spotlight: { color: '#fbbf24', weight: 800, glow: 0.32, scale: 1, italic: false },
+  },
+};
+
+export const TEMPLATES = {
+  classic: {
+    id: 'classic',
+    name: 'Classic',
+    tags: ['Bold', 'Shadow'],
+    font: { family: 'Poppins', weight: 700, size: 48 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 3 },
+    shadow: { color: 'rgba(0,0,0,0.85)', blur: 8, x: 0, y: 3 },
+    highlight: { mode: 'active', active: { color: '#FFFFFF', scale: 1.06 }, transition: 0.1 },
+    animation: { line: { in: 'fade', out: 'fade', duration: 0.14 } },
+  },
+
+  viral: {
+    id: 'viral',
+    name: 'Viral',
+    tags: ['Uppercase', 'Pop'],
+    font: { family: 'Anton', weight: 400, size: 66, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.2 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 5 },
+    shadow: { color: 'rgba(0,0,0,0.9)', blur: 10, x: 2, y: 4 },
+    layout: { wordsPerLine: 2, wordSpacing: 16 },
+    highlight: { mode: 'active', active: { color: '#FFE600', scale: 1.1 }, transition: 0.08 },
+    animation: {
+      line: { in: 'pop', out: 'fade', duration: 0.16, easing: 'easeOutBack' },
+      word: { in: 'none', duration: 0.1 },
+      active: { effect: 'pulse', amount: 0.08 },
+    },
+  },
+
+  aliAbdaal: {
+    id: 'aliAbdaal',
+    name: 'Ali Abdaal',
+    tags: ['Box', 'Progressive'],
+    font: { family: 'Inter', weight: 600, size: 42, letterSpacing: 0.3, lineHeight: 1.15 },
+    color: '#9ca3af',
+    box: {
+      color: 'rgba(255,255,255,0.92)',
+      radius: 14,
+      padding: { top: 14, right: 28, bottom: 14, left: 28 },
+      shadow: { color: 'rgba(0,0,0,0.14)', blur: 16, x: 0, y: 3 },
+    },
+    layout: { maxWidth: 0.92, maxLines: 1, minSize: 25 },
+    position: { preset: 'custom', x: 0.5, y: 0.85 },
+    highlight: {
+      mode: 'progressive',
+      active: { color: '#000000', weight: 700 },
+      spoken: { color: '#000000', weight: 700, opacity: 1 },
+      upcoming: { color: '#9ca3af', weight: 600, opacity: 0.55 },
+      transition: 0.08,
+    },
+    animation: { line: { in: 'scale', out: 'fade', duration: 0.15, easing: 'easeOutCubic' } },
+  },
+
+  glowCaption: {
+    id: 'glowCaption',
+    name: 'Glow',
+    tags: ['Hero', 'Neon'],
+    font: { family: 'Montserrat', weight: 800, size: 42, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.32 },
+    color: '#FFFFFF',
+    shadow: { color: 'rgba(0,0,0,0.9)', blur: 10, x: 0, y: 2 },
+    layout: { mode: 'hero', maxWidth: 0.92, heroSize: 140, contextLines: 2 },
+    position: { preset: 'custom', x: 0.5, y: 0.6 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'fade', out: 'fade', duration: 0.18 },
+      word: { in: 'fade', duration: 0.25, easing: 'easeOutCubic' },
+    },
+    emphasis: {
+      emphasize: { color: '#A3FF3F', weight: 900, glow: 0.85, scale: 1, italic: false },
+      spotlight: { color: '#FFD23F', weight: 900, glow: 0.85, scale: 1, italic: false },
+    },
+  },
+
+  hormozi: {
+    id: 'hormozi',
+    name: 'Hormozi',
+    tags: ['Uppercase', 'Karaoke'],
+    font: { family: 'Poppins', weight: 900, size: 60, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.18 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 6 },
+    shadow: { color: 'rgba(0,0,0,0.9)', blur: 6, x: 0, y: 4 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 16 },
+    highlight: { mode: 'karaoke', active: { color: '#FFE600', scale: 1.04 }, transition: 0.06 },
+    animation: {
+      line: { in: 'punch', out: 'fade', duration: 0.14, easing: 'easeOutCubic' },
+      word: { in: 'none', duration: 0.1 },
+    },
+  },
+
+  boxed: {
+    id: 'boxed',
+    name: 'Boxed',
+    tags: ['Word box', 'Bounce'],
+    font: { family: 'Montserrat', weight: 800, size: 54, lineHeight: 1.3 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 2.5 },
+    shadow: { color: 'rgba(0,0,0,0.75)', blur: 8, x: 0, y: 3 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 18 },
+    highlight: {
+      mode: 'active',
+      active: { color: '#111111', background: { color: '#FFE600', radius: 12, padding: { x: 14, y: 6 } }, scale: 1.02 },
+      transition: 0.1,
+    },
+    animation: {
+      line: { in: 'slideUp', out: 'fade', duration: 0.16, easing: 'easeOutQuart' },
+      word: { in: 'none', duration: 0.1 },
+      active: { effect: 'pulse', amount: 0.05 },
+    },
+  },
+
+  minimal: {
+    id: 'minimal',
+    name: 'Minimal',
+    tags: ['Clean', 'Pill'],
+    font: { family: 'Inter', weight: 600, size: 40, letterSpacing: 0.2, lineHeight: 1.3 },
+    color: '#FFFFFF',
+    box: { color: 'rgba(0,0,0,0.55)', radius: 18, padding: { top: 12, right: 26, bottom: 12, left: 26 }, shadow: null },
+    layout: { maxWidth: 0.84, maxLines: 2 },
+    highlight: { mode: 'none' },
+    animation: { line: { in: 'fade', out: 'fade', duration: 0.2, easing: 'easeOutCubic' } },
+  },
+
+  editorial: {
+    id: 'editorial',
+    name: 'Editorial',
+    tags: ['Serif', 'Italic'],
+    font: { family: 'DM Serif Display', weight: 400, italic: true, size: 58, letterSpacing: 0, lineHeight: 1.2 },
+    color: '#FFFFFF',
+    shadow: { color: 'rgba(0,0,0,0.7)', blur: 12, x: 0, y: 4 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 14 },
+    highlight: { mode: 'active', active: { color: '#FFD23F', underline: true }, transition: 0.12 },
+    animation: {
+      line: { in: 'blur', out: 'fade', duration: 0.24, easing: 'easeOutCubic' },
+      word: { in: 'none', duration: 0.12 },
+    },
+    emphasis: {
+      emphasize: { color: '#FFD23F', weight: 400, glow: 0.2, scale: 1.05, italic: true },
+      spotlight: { color: '#7FE3FF', weight: 400, glow: 0.3, scale: 1, italic: true },
+    },
+  },
+
+  neon: {
+    id: 'neon',
+    name: 'Neon',
+    tags: ['Glow', 'Spring'],
+    font: { family: 'Bebas Neue', weight: 400, size: 76, letterSpacing: 2, lineHeight: 1.05, transform: 'uppercase' },
+    color: '#E7FBFF',
+    shadow: { color: 'rgba(0,229,255,0.9)', blur: 18, x: 0, y: 0 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 18 },
+    highlight: { mode: 'active', active: { color: '#FF3FA4', scale: 1.06 }, transition: 0.08 },
+    animation: {
+      line: { in: 'spring', out: 'fade', duration: 0.32, easing: 'spring' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FF3FA4', weight: 400, glow: 0.7, scale: 1.08, italic: false },
+      spotlight: { color: '#FFE600', weight: 400, glow: 0.7, scale: 1, italic: false },
+    },
+  },
+};
+
+export const TEMPLATE_IDS = Object.keys(TEMPLATES);
+
+export function getTemplate(id) {
+  return TEMPLATES[id] || TEMPLATES.classic;
+}

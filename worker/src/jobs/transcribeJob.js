@@ -26,6 +26,7 @@ import { cleanup } from '../utils/cleanup.js';
 import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
 import ffmpegStatic from 'ffmpeg-static';
+import { groupWords, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const MAX_RETRIES = 3;
 const execFile = promisify(execFileCb);
@@ -84,193 +85,6 @@ const PROVIDER_INTER_CHUNK_DELAY_MS = {
   openai: 200,
   sarvam: 500,
   hinglish: 1500, // Makes 1 Groq call + 1 LLM call per chunk (rate-limit safe)
-};
-
-// ── Smart Caption Grouping ────────────────────────────────────────────────────
-
-const MAX_WORDS_PER_BLOCK  = 6;
-const MIN_WORDS_PER_BLOCK  = 2;
-const MAX_BLOCK_DURATION   = 3.5;  // seconds
-const MAX_BLOCK_CHARS      = 42;   // characters (keeps line readable on screen)
-const PAUSE_THRESHOLD      = 0.35; // seconds — gap strongly suggesting a breath
-const SOFT_PAUSE_THRESHOLD = 0.15; // seconds — minor gap usable as fallback break
-
-/**
- * Words/tokens that must NEVER end a caption block.
- * Breaking after these leaves a dangling grammatical dependency on the next block.
- */
-const NO_BREAK_AFTER = new Set([
-  // English articles & determiners
-  'a', 'an', 'the', 'this', 'that', 'these', 'those',
-  'my', 'your', 'his', 'her', 'its', 'our', 'their',
-  // Prepositions
-  'to', 'for', 'in', 'on', 'at', 'by', 'of', 'with',
-  'from', 'into', 'onto', 'upon', 'about', 'between',
-  'through', 'during', 'before', 'after', 'above', 'below',
-  // Conjunctions
-  'and', 'but', 'or', 'nor', 'so', 'yet',
-  // Auxiliary / modal verbs
-  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
-  'have', 'has', 'had', 'do', 'does', 'did',
-  'will', 'would', 'shall', 'should', 'can', 'could',
-  'may', 'might', 'must', "don't", "won't", "can't", "isn't",
-  // Common Hinglish function words
-  'ka', 'ki', 'ke', 'ko', 'se', 'me', 'ne', 'pe',
-  'hai', 'hain', 'tha', 'thi', 'the',
-  'ye', 'wo', 'jo', 'kya', 'kab', 'kaise',
-  'aur', 'ya', 'par', 'lekin', 'magar',
-  'ek', 'is', 'us', 'in', 'un',
-  'nahi', 'na', 'mat',
-  'toh', 'bhi', 'hi', 'sirf',
-  'apna', 'apni', 'apne',
-  'mera', 'meri', 'mere', 'tera', 'teri', 'tere',
-  'uska', 'uski', 'uske', 'iska', 'iski', 'iske',
-]);
-
-const SENTENCE_END  = /[.!?।॥]+$/;    // Hard sentence boundary
-const CLAUSE_BREAK  = /[,;:—–]+$/;    // Soft clause boundary
-
-/**
- * Group word-level timestamps into natural, phrase-aware caption blocks.
- *
- * Decision priority (per word position):
- *   1. MUST break: hard word/duration/character limits
- *   2. MUST NOT break if fewer than MIN words accumulated
- *   3. MUST NOT end on a determiner / preposition / auxiliary
- *   4. SHOULD break: sentence-end punctuation
- *   5. SHOULD break: significant pause (≥ PAUSE_THRESHOLD)
- *   6. SHOULD break: clause punctuation with ≥3 words
- *   7. CAN break: ≥4 words + minor pause (≥ SOFT_PAUSE_THRESHOLD)
- *
- * After grouping: single-word blocks are merged into the previous block
- * (up to the word limit) to avoid orphans.
- *
- * @param {Array<{ word: string, start: number, end: number }>} words
- * @returns {Array<{ id: string, text: string, start: number, end: number, words: Array }>}
- */
-const createSmartCaptionBlocks = (words) => {
-  if (!words || !words.length) return [];
-
-  const blocks = [];
-  let group   = [];  // accumulator of current block's words
-  let groupChars = 0;
-
-  const flushGroup = () => {
-    if (!group.length) return;
-    blocks.push({
-      id:    `block_${blocks.length}`,
-      start: group[0].start,
-      end:   group[group.length - 1].end,
-      text:  group.map((w) => w.word).join(' ').trim(),
-      words: group.map((w, idx) => ({ ...w, index: idx })),
-    });
-    group      = [];
-    groupChars = 0;
-  };
-
-  for (let i = 0; i < words.length; i++) {
-    const word     = words[i];
-    const wordText = String(word.word || '').trim();
-    if (!wordText) continue;
-
-    const normalized = {
-      word:  wordText,
-      start: Number(word.start) || 0,
-      end:   Number(word.end)   || Number(word.start) || 0,
-    };
-
-    group.push(normalized);
-    groupChars += wordText.length + 1; // +1 for the space between words
-
-    const nextWord     = words[i + 1];
-    const gapToNext    = nextWord ? Math.max(0, nextWord.start - normalized.end) : 999;
-    const blockDur     = normalized.end - group[0].start;
-    const wordLower    = wordText.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '');
-    const atMinWords   = group.length < MIN_WORDS_PER_BLOCK;
-    const blockedBreak = NO_BREAK_AFTER.has(wordLower);
-
-    // ── 1. MUST-break: hard limits ─────────────────────────────────────────
-    if (group.length >= MAX_WORDS_PER_BLOCK || blockDur >= MAX_BLOCK_DURATION || groupChars >= MAX_BLOCK_CHARS) {
-      flushGroup();
-      continue;
-    }
-
-    // ── 2 & 3. DON'T break: too few words or dangling article/preposition ──
-    if (atMinWords || blockedBreak) continue;
-
-    // ── 4. SHOULD break: sentence-ending punctuation ────────────────────────
-    if (SENTENCE_END.test(wordText)) {
-      flushGroup();
-      continue;
-    }
-
-    // ── 5. SHOULD break: long natural pause (breath / thought boundary) ────
-    if (gapToNext >= PAUSE_THRESHOLD) {
-      flushGroup();
-      continue;
-    }
-
-    // ── 6. SHOULD break: clause punctuation with ≥3 words ──────────────────
-    if (CLAUSE_BREAK.test(wordText) && group.length >= 3) {
-      flushGroup();
-      continue;
-    }
-
-    // ── 7. CAN break: ≥4 words + minor pause hints at a phrase boundary ────
-    if (group.length >= 4 && gapToNext >= SOFT_PAUSE_THRESHOLD) {
-      flushGroup();
-      continue;
-    }
-  }
-
-  flushGroup(); // emit any trailing words
-
-  // ── Post-pass: merge orphan single-word blocks into their neighbour ───────
-  const merged = [];
-  for (const block of blocks) {
-    const prev = merged[merged.length - 1];
-    const isSingleWord = block.words.length === 1;
-    const prevCanAbsorb = prev &&
-      prev.words.length < MAX_WORDS_PER_BLOCK &&
-      (block.end - prev.start) < MAX_BLOCK_DURATION;
-
-    if (isSingleWord && prevCanAbsorb) {
-      prev.words.push({ ...block.words[0], index: prev.words.length });
-      prev.text = prev.words.map((w) => w.word).join(' ');
-      prev.end  = block.end;
-    } else {
-      merged.push({ ...block }); // clone to avoid mutating loops
-    }
-  }
-
-  // Logging
-  console.log(`[GROUPING] ${words.length} words → ${merged.length} caption blocks`);
-  if (merged.length > 0) {
-    const avgWords = (words.length / merged.length).toFixed(1);
-    console.log(`[GROUPING] Average ${avgWords} words/block`);
-    merged.slice(0, 3).forEach((b, i) => {
-      console.log(`[GROUPING]   [${i}] "${b.text}" (${b.words.length}w, ${(b.end - b.start).toFixed(2)}s)`);
-    });
-  }
-
-  return merged;
-};
-
-/**
- * Converts captions array to SRT format.
- */
-const captionsToSrt = (captions) => {
-  const toSrtTime = (seconds) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    const ms = Math.round((seconds % 1) * 1000);
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
-  };
-
-  return captions
-    .map((cap, i) => `${i + 1}\n${toSrtTime(cap.start)} --> ${toSrtTime(cap.end)}\n${cap.text}`)
-    .join('\n\n');
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -636,7 +450,8 @@ export const processTranscribeJob = async (job) => {
 
     // 4. Build captions from word-level timestamps
     console.log('✂️  Building captions from word timestamps…');
-    const captions = createSmartCaptionBlocks(transcription.words);
+    const captions = groupWords(transcription.words);
+    console.log(`[GROUPING] ${transcription.words?.length || 0} words → ${captions.length} caption blocks`);
 
     if (!captions.length) {
       throw new Error('Transcription produced zero valid captions');
