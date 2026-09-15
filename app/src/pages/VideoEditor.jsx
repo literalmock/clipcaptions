@@ -46,6 +46,8 @@ import {
   groupWords,
   realignWords,
   wordsOf,
+  clearTemplateOverrides,
+  repairLegacyStyle,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
@@ -53,15 +55,6 @@ import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
 
 const SEED_DURATION = 14;
-
-/* Style keys a template owns. Everything else survives a template switch. */
-const CARRIED_OVER = ['position', 'xPct', 'yPct', 'safeZone', 'textAlign'];
-
-const keepAcrossTemplates = (style) => {
-  const kept = {};
-  for (const key of CARRIED_OVER) if (style[key] !== undefined) kept[key] = style[key];
-  return kept;
-};
 
 const fmt = (s) => {
   const m   = Math.floor(s / 60);
@@ -179,7 +172,7 @@ const VideoEditor = () => {
         if (!data.video.captionStyle && legacyStyle) {
           parsed = parsed.map(({ style, ...rest }) => rest); // eslint-disable-line no-unused-vars
         }
-        setCaptionStyle(data.video.captionStyle || legacyStyle || { template: 'classic' });
+        setCaptionStyle(repairLegacyStyle(data.video.captionStyle) || legacyStyle || { template: 'classic' });
 
         setSubtitles(parsed);
         setSelectedId(parsed[0]?.id || null);
@@ -369,7 +362,7 @@ const VideoEditor = () => {
       // template already in use changes nothing, so customising it and then
       // clicking its card again does not wipe the customisation.
       const switching = patch.template && patch.template !== (prev.template || prev.theme || 'classic');
-      const base = switching ? keepAcrossTemplates(prev) : prev;
+      const base = switching ? clearTemplateOverrides(prev) : prev;
       const next = { ...base, ...patch };
       if (patch.position && patch.position !== 'custom') {
         delete next.xPct;

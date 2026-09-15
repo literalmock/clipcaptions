@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer } from '../src/index.js';
+import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides } from '../src/index.js';
 import { canvasLib, ensureFonts } from './helpers.js';
 
 ensureFonts();
@@ -81,6 +81,26 @@ test('resolveStyle maps legacy flat overrides', () => {
   assert.equal(resolveStyle({ theme: 'aliAbdaal', fontSize: 52, xPct: 0.4, yPct: 0.3 }) !== s, true);
   const same = { template: 'classic' };
   assert.equal(resolveStyle(same), resolveStyle(same), 'memoised by identity');
+});
+
+test('a style saved before template switching was fixed repairs itself', () => {
+  // Saved by the old editor: Viral's font and colour left behind under a
+  // template the user later picked, so Ali Abdaal drew in Anton at 72.
+  const stale = { theme: 'viral', fontFamily: 'Anton', fontSize: 72, color: '#FFE600', stroke: '#000000', template: 'aliAbdaal', xPct: 0.5, yPct: 0.66, position: 'custom' };
+  const broken = resolveStyle(stale);
+  assert.equal(broken.font.family, 'Anton');
+
+  const fixed = resolveStyle(repairLegacyStyle(stale));
+  assert.equal(fixed.font.family, 'Inter');
+  assert.equal(fixed.font.size, 42);
+  assert.equal(fixed.template, 'aliAbdaal');
+  assert.equal(fixed.position.y, 0.66, 'the placement the user chose is kept');
+
+  // A style genuinely customised on its own template is left alone.
+  const custom = { template: 'aliAbdaal', color: '#ff0000' };
+  assert.equal(repairLegacyStyle(custom), custom);
+  assert.equal(clearTemplateOverrides(custom).color, undefined);
+  assert.equal(clearTemplateOverrides(custom).template, 'aliAbdaal');
 });
 
 test('resolveFace snaps to shipped faces', () => {

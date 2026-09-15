@@ -3,7 +3,7 @@
 // no box controls and a new template gets the right controls for free.
 
 import { useMemo, useState } from 'react';
-import { resolveStyle, getTemplate } from '@caption-engine';
+import { resolveStyle, getTemplate, TEMPLATE_OWNED_KEYS } from '@caption-engine';
 
 const rgbaToHex = (color) => {
   if (!color) return '#000000';
@@ -107,16 +107,17 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
 
   const boxPad = resolved.box?.padding ?? { top: 12, left: 24 };
 
-  const dirtyKeys = ['color', 'spokenColor', 'highlightColor', 'secondaryColor', 'bgColor', 'bgOpacity', 'bgRadius',
-    'paddingVertical', 'paddingHorizontal', 'stroke', 'strokeWidth', 'emphasizeColor', 'spotlightColor'];
-  const isDirty = dirtyKeys.some((k) => style[k] !== undefined);
+  // Resetting clears everything the template owns, including the font and size
+  // set on the Text tab, so there is always a way back to the template's look.
+  const ownedKeys = TEMPLATE_OWNED_KEYS.filter((k) => k !== 'theme');
+  const isDirty = ownedKeys.some((k) => style[k] !== undefined);
 
   return (
     <div className="tpl-opts">
       <div className="tpl-opts-head">
         <span>{template.name} options</span>
         {isDirty && (
-          <button className="tpl-opts-reset-all" onClick={() => clear(...dirtyKeys)}>Reset all</button>
+          <button className="tpl-opts-reset-all" onClick={() => clear(...ownedKeys)}>Reset to template</button>
         )}
       </div>
 

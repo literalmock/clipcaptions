@@ -86,6 +86,41 @@ export function overridesToPatch(o) {
   return p;
 }
 
+// Override keys a template controls. Anything not listed here (placement,
+// alignment, safe zone) is the user's own choice and survives a template
+// change. One list, used both when switching template and when resetting back
+// to it, so the two can never disagree.
+export const TEMPLATE_OWNED_KEYS = [
+  'theme',
+  'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineSpacing',
+  'textTransform', 'textDecoration',
+  'color', 'spokenColor', 'highlightColor', 'secondaryColor', 'highlightMode',
+  'stroke', 'strokeWidth', 'textStroke', 'dropShadow',
+  'bgColor', 'bgOpacity', 'bgRadius', 'paddingVertical', 'paddingHorizontal', 'box',
+  'maxLines', 'wordsPerLine', 'maxWidth',
+  'emphasizeColor', 'spotlightColor',
+  'animation', 'animationDuration',
+];
+
+/** Drops every template-owned override, keeping the template id and the user's own choices. */
+export function clearTemplateOverrides(style) {
+  const out = { ...(style || {}) };
+  for (const key of TEMPLATE_OWNED_KEYS) delete out[key];
+  if (style?.template) out.template = style.template;
+  return out;
+}
+
+/**
+ * Repairs a style saved before template switching cleared the old template's
+ * look. Such a style still names the theme it came from, so when that theme
+ * disagrees with the current template the overrides belong to the old one and
+ * are dropped.
+ */
+export function repairLegacyStyle(style) {
+  if (!style?.theme || !style.template || style.theme === style.template) return style;
+  return clearTemplateOverrides(style);
+}
+
 const resolvedCache = new WeakMap();
 
 // resolveStyle(global) or resolveStyle(global, perCaptionOverride).
