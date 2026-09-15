@@ -380,6 +380,11 @@ const VideoEditor = () => {
     setCaptionStyle((prev) => ({ ...prev, position: 'custom', xPct: x, yPct: y }));
   }, []);
 
+  /* Pulling a grip on the preview resizes the captions for the whole video. */
+  const resizeCaptionStyle = useCallback((patch) => {
+    setCaptionStyle((prev) => ({ ...prev, ...patch }));
+  }, []);
+
   const addSubtitle = useCallback(() => {
     const last  = subtitles[subtitles.length - 1];
     const start = last ? Math.min(duration || 9999, last.end + 0.2) : 0;
@@ -940,6 +945,7 @@ const VideoEditor = () => {
                 onEnded={() => setIsPlaying(false)}
                 onTogglePlay={togglePlay}
                 onMovePosition={moveCaptionPosition}
+                onResizeStyle={resizeCaptionStyle}
                 showSafeZone={showSafeZone}
               />
             </div>

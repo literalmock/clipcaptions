@@ -12,6 +12,7 @@ const VideoCanvas = ({
   onEnded,
   onTogglePlay,
   onMovePosition,
+  onResizeStyle,
   showSafeZone,
 }) => {
   const containerRef = useRef(null);
@@ -72,6 +73,7 @@ const VideoCanvas = ({
             height={displayH}
             videoRef={videoRef}
             onMovePosition={onMovePosition}
+            onResizeStyle={onResizeStyle}
             onTogglePlay={onTogglePlay}
             showSafeZone={showSafeZone}
           />
