@@ -2,7 +2,7 @@
 // from the template's own resolved style, so a template that has no box shows
 // no box controls and a new template gets the right controls for free.
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { resolveStyle, getTemplate } from '@caption-engine';
 
 const rgbaToHex = (color) => {
@@ -18,21 +18,61 @@ const alphaOf = (color, fallback = 0.92) => {
   return m ? Number(m[1]) : fallback;
 };
 
+// Text fields keep a local draft while focused. Fully controlling them from the
+// resolved style meant every keystroke that was not yet a valid value snapped
+// back to the old one, so the field could not be typed into at all.
+const HexField = ({ value, onChange }) => {
+  const [draft, setDraft] = useState(null);
+  const commit = (raw) => {
+    const v = raw.startsWith('#') ? raw : `#${raw}`;
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange(v.toLowerCase());
+    setDraft(null);
+  };
+  return (
+    <input
+      type="text"
+      className="tpl-opt-hex"
+      maxLength={7}
+      value={draft ?? value.toUpperCase()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { commit(e.target.value); e.target.blur(); }
+        if (e.key === 'Escape') { setDraft(null); e.target.blur(); }
+      }}
+    />
+  );
+};
+
+const NumField = ({ value, onChange, min, max, step }) => {
+  const [draft, setDraft] = useState(null);
+  const commit = (raw) => {
+    const n = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+    setDraft(null);
+  };
+  return (
+    <input
+      type="number"
+      className="tpl-opt-num"
+      min={min} max={max} step={step}
+      value={draft ?? (Math.round(value * 100) / 100)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { commit(e.target.value); e.target.blur(); }
+        if (e.key === 'Escape') { setDraft(null); e.target.blur(); }
+      }}
+    />
+  );
+};
+
 const Swatch = ({ label, value, onChange, onReset, changed }) => (
   <div className="tpl-opt-row">
     <span className="tpl-opt-label">{label}</span>
     <div className="tpl-opt-color">
       <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="tpl-opt-swatch" />
-      <input
-        type="text"
-        value={value.toUpperCase()}
-        maxLength={7}
-        onChange={(e) => {
-          const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`;
-          if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange(v);
-        }}
-        className="tpl-opt-hex"
-      />
+      <HexField value={value} onChange={onChange} />
       <button className={`tpl-opt-reset ${changed ? 'on' : ''}`} onClick={onReset} title="Back to template default">⟳</button>
     </div>
   </div>
@@ -43,7 +83,7 @@ const Range = ({ label, value, onChange, onReset, min, max, step = 1, changed })
     <span className="tpl-opt-label">{label}</span>
     <div className="tpl-opt-color">
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="tpl-opt-range" />
-      <input type="number" min={min} max={max} step={step} value={Number(value.toFixed ? value.toFixed(2) : value)} onChange={(e) => onChange(Number(e.target.value))} className="tpl-opt-num" />
+      <NumField value={value} onChange={onChange} min={min} max={max} step={step} />
       <button className={`tpl-opt-reset ${changed ? 'on' : ''}`} onClick={onReset} title="Back to template default">⟳</button>
     </div>
   </div>

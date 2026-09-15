@@ -185,7 +185,10 @@ const TemplatesTab = ({ captionStyle, resolved, set }) => (
         const active = resolved.template === id;
         return (
           <div key={id}>
-            <button className={`template-card ${active ? 'active' : ''}`} onClick={() => set({ template: id })}>
+            <button
+              className={`template-card ${active ? 'active' : ''}`}
+              onClick={() => { if (!active) set({ template: id }); }}
+            >
               <div className="template-preview"><TemplateThumb style={{ template: id }} /></div>
               <div className="template-meta">
                 <span className="template-name">{tpl.name}</span>

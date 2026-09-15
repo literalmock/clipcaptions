@@ -3,7 +3,7 @@
 // full-size frame, then the drawn box is scaled to fit the swatch, which keeps
 // every template legible whatever font size it asks for.
 
-import { useEffect, useRef, memo } from 'react';
+import { useEffect, useRef, useState, memo } from 'react';
 import { CaptionRenderer, makeViewport } from '@caption-engine';
 import { ensureFonts, onFontsReady, setupCanvas } from '../../editor/engine';
 
@@ -19,14 +19,29 @@ const SAMPLE = [{
 
 const REF_W = 1080;
 const REF_H = 1920;
-const PAD = 6;
+const PAD = 10;
 
-const TemplateThumb = ({ style, width = 168, height = 62, time = 1.4 }) => {
-  const ref = useRef(null);
+const TemplateThumb = ({ style, height = 76, time = 1.4 }) => {
+  const wrapRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [width, setWidth] = useState(0);
+
+  // The swatch fills whatever width the card gives it, so the panel has no
+  // dead gap on the right and the drawing stays crisp at any panel size.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width);
+      if (w > 0) setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
+    const canvas = canvasRef.current;
+    if (!canvas || width <= 0) return;
     ensureFonts();
     let cancelled = false;
 
@@ -59,7 +74,11 @@ const TemplateThumb = ({ style, width = 168, height = 62, time = 1.4 }) => {
     return () => { cancelled = true; off(); };
   }, [style, width, height, time]);
 
-  return <canvas ref={ref} style={{ display: 'block', width, height }} />;
+  return (
+    <div ref={wrapRef} style={{ width: '100%', height }}>
+      <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height }} />
+    </div>
+  );
 };
 
 export default memo(TemplateThumb);

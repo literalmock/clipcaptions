@@ -818,6 +818,9 @@ body {
 /* ─── Template cards ─────────────────────────────────────────────────────── */
 .template-grid { display: flex; flex-direction: column; gap: 8px; }
 .template-card {
+  /* A button does not stretch in a flex column the way a div does, so it needs
+     the width spelled out or the panel shows a gap down the right. */
+  width: 100%;
   position: relative; display: flex; flex-direction: column; gap: 7px;
   padding: 10px; border-radius: var(--r-md);
   background: var(--bg-tertiary); border: 1.5px solid var(--border);
@@ -826,8 +829,13 @@ body {
 }
 .template-card:hover { border-color: var(--border-hover); background: var(--bg-elevated); transform: translateY(-1px); }
 .template-card.active { border-color: var(--accent); background: var(--accent-dim); }
+.template-card.active:has(+ .tpl-opts),
+.template-grid > div:has(> .tpl-opts) > .template-card {
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent;
+}
 .template-preview {
-  border-radius: var(--r-sm); overflow: hidden; display: flex; justify-content: center;
+  width: 100%;
+  border-radius: var(--r-sm); overflow: hidden;
   background: linear-gradient(135deg, #2f3550, #1d2130);
 }
 .template-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -929,6 +937,8 @@ body {
 .tpl-opts-note { font-size: 10px; color: var(--text-muted); margin: 2px 0 0; line-height: 1.5; }
 
 .tpl-opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tpl-opt-row > .tpl-opt-color { flex: 1; justify-content: flex-end; }
+.tpl-opt-hex { flex: 1; min-width: 0; max-width: 92px; }
 .tpl-opt-label { font-size: 11px; color: var(--text-secondary); flex-shrink: 0; }
 .tpl-opt-color { display: flex; align-items: center; gap: 5px; }
 .tpl-opt-swatch {
