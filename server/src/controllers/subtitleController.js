@@ -85,6 +85,18 @@ export const renderVideo = async (req, res, next) => {
       });
     }
 
+    // Exporting twice renders the same video twice and the second result simply
+    // overwrites the first, so a click while one is in flight is a no-op.
+    const inFlight = await videoQueue.getJobs(['waiting', 'active', 'delayed']);
+    const already = inFlight.find((job) => job?.data?.videoId === String(video._id));
+    if (already) {
+      return res.json({
+        success: true,
+        alreadyRendering: true,
+        video: serializeVideoForClient(req, video),
+      });
+    }
+
     video.status = 'processing';
     video.renderProgress = 0;
     video.errorMessage = null;
