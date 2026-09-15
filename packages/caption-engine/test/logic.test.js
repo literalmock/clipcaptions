@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, safeRect, visibleCaptionsAt, activeWordIndexAt } from '../src/index.js';
+import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer } from '../src/index.js';
+import { canvasLib, ensureFonts } from './helpers.js';
+
+ensureFonts();
+const measureCtx = () => canvasLib.createCanvas(8, 8).getContext('2d');
 
 const mkWords = (text, step = 0.3, gapAt = {}) => {
   let t = 0;
@@ -96,17 +100,40 @@ test('realignWords keeps timing on same-count edits and redistributes otherwise'
   assert.ok(more.every((w, i) => i === 0 || w.start >= more[i - 1].end - 1e-9));
 });
 
-test('placement keeps captions inside the safe zone across aspect ratios', () => {
+test('placement honours explicit positions and only holds captions in frame', () => {
   for (const [w, h] of [[1080, 1920], [1920, 1080], [1080, 1080]]) {
     const vp = makeViewport(w, h);
-    const safe = safeRect(vp, 'auto');
-    for (const preset of ['top', 'center', 'bottom']) {
-      const a = anchorFor({ preset, x: 0.5, y: 0.5, safeZone: 'auto' }, vp, 600, 120);
-      assert.ok(a.y - 60 >= safe.y - 1e-6 && a.y + 60 <= safe.y + safe.h + 1e-6, `${w}x${h} ${preset} y=${a.y}`);
-    }
-    const custom = anchorFor({ preset: 'custom', x: 0.99, y: 0.99, safeZone: 'auto' }, vp, 300, 120);
-    assert.ok(custom.x + 150 <= safe.x + safe.w + 1e-6, 'custom x clamped');
-    assert.ok(custom.y + 60 <= safe.y + safe.h + 1e-6, 'custom y clamped');
+    // A hand-placed caption is never moved by the safe zone: that silently
+    // overrode the user's own position and broke vertical dragging.
+    const placed = anchorFor({ preset: 'custom', x: 0.5, y: 0.836, safeZone: 'reels' }, vp, 400, 240);
+    assert.ok(Math.abs(placed.y / 1000 - 0.836) < 1e-6, `${w}x${h} custom y kept: ${placed.y / 1000}`);
+
+    // Off-frame values are still held inside the frame.
+    const off = anchorFor({ preset: 'custom', x: 1.6, y: 1.6, safeZone: 'none' }, vp, 300, 120);
+    assert.ok(off.x + 150 <= vp.refWidth + 1e-6 && off.y + 60 <= 1000 + 1e-6, 'held in frame');
+
+    // Presets sit near the frame edges when no safe zone is chosen.
+    const bottom = anchorFor({ preset: 'bottom', safeZone: 'none' }, vp, 600, 120);
+    assert.ok(bottom.y / 1000 > 0.85, `bottom preset near the bottom: ${bottom.y / 1000}`);
+    const top = anchorFor({ preset: 'top', safeZone: 'none' }, vp, 600, 120);
+    assert.ok(top.y / 1000 < 0.15, `top preset near the top: ${top.y / 1000}`);
+
+    // Choosing a platform safe zone moves the presets inward.
+    const reels = anchorFor({ preset: 'bottom', safeZone: 'reels' }, vp, 600, 120);
+    assert.ok(reels.y < bottom.y, 'reels bottom sits above the plain bottom');
+  }
+});
+
+test('wordsPerLine lays out lines without stranding a lone word', () => {
+  const words = ['jahan', 'log', 'raaste', 'ke', 'momos'];
+  const layout = layoutStack(new Measurer(measureCtx()), { start: 0, end: 2, text: words.join(' '), words: words.map((w, i) => ({ word: w, start: i * 0.4, end: i * 0.4 + 0.4 })) }, resolveStyle({ template: 'viral' }), makeViewport(1080, 1920));
+  const sizes = layout.lines.map((l) => l.words.length);
+  assert.equal(sizes.reduce((a, b) => a + b, 0), words.length);
+  assert.ok(!(sizes.includes(1) && sizes.some((n) => n >= 3)), `no stranded word: ${sizes}`);
+  // "ke" is a Hinglish postposition: it may neither end nor start a line.
+  for (const line of layout.lines) {
+    assert.notEqual(line.words[line.words.length - 1].text, 'KE');
+    assert.notEqual(line.words[0].text, 'KE');
   }
 });
 

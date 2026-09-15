@@ -31,12 +31,25 @@ export function safeRect(viewport, name) {
 }
 
 const PRESET_MARGIN = 0.03;
+const FRAME_MARGIN = 0.01;
+
+// Frame bounds a caption box may occupy. A caption placed by hand is only
+// ever held inside the frame; the safe zone is advice drawn on screen, not a
+// constraint, so it can never silently move a caption the user placed.
+function frameBounds(viewport, boxW, boxH) {
+  const W = viewport.refWidth, H = viewport.refHeight;
+  const mx = W * FRAME_MARGIN, my = H * FRAME_MARGIN;
+  return {
+    minX: Math.min(mx + boxW / 2, W / 2), maxX: Math.max(W - mx - boxW / 2, W / 2),
+    minY: Math.min(my + boxH / 2, H / 2), maxY: Math.max(H - my - boxH / 2, H / 2),
+  };
+}
 
 // Center point (cu) for a caption box of the given size.
 export function anchorFor(position, viewport, boxW, boxH) {
   const W = viewport.refWidth, H = viewport.refHeight;
   const safe = safeRect(viewport, position.safeZone);
-  const halfW = boxW / 2, halfH = boxH / 2;
+  const halfH = boxH / 2;
   const margin = H * PRESET_MARGIN;
   let x = W * 0.5;
   let y;
@@ -50,17 +63,15 @@ export function anchorFor(position, viewport, boxW, boxH) {
     case 'bottom':
     default: y = safe.y + safe.h - margin - halfH; break;
   }
-  const minX = Math.min(safe.x + halfW, W / 2), maxX = Math.max(safe.x + safe.w - halfW, W / 2);
-  const minY = Math.min(safe.y + halfH, H / 2), maxY = Math.max(safe.y + safe.h - halfH, H / 2);
-  return { x: clamp(x, minX, maxX), y: clamp(y, minY, maxY) };
+  const f = frameBounds(viewport, boxW, boxH);
+  return { x: clamp(x, f.minX, f.maxX), y: clamp(y, f.minY, f.maxY) };
 }
 
 // Converts a dragged position (fraction of frame) into a stored custom
-// position that respects the safe zone. Used by the editor, not the renderer.
-export function clampPositionToSafeZone(x, y, viewport, safeZone, boxW = 0, boxH = 0) {
+// position. Held inside the frame only, so dragging always goes where the
+// pointer goes. Used by the editor, not the renderer.
+export function clampPositionToFrame(x, y, viewport, boxW = 0, boxH = 0) {
   const W = viewport.refWidth, H = viewport.refHeight;
-  const safe = safeRect(viewport, safeZone);
-  const px = clamp(x * W, safe.x + boxW / 2, safe.x + safe.w - boxW / 2);
-  const py = clamp(y * H, safe.y + boxH / 2, safe.y + safe.h - boxH / 2);
-  return { x: px / W, y: py / H };
+  const f = frameBounds(viewport, boxW, boxH);
+  return { x: clamp(x * W, f.minX, f.maxX) / W, y: clamp(y * H, f.minY, f.maxY) / H };
 }

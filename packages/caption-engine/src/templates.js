@@ -24,13 +24,13 @@ export const BASE_STYLE = {
     maxWidth: 0.86,
     maxLines: 2,
     wordsPerLine: 0,
-    wordSpacing: 12,
+    wordSpacing: 0.26,
     autoShrink: true,
     minSize: 22,
     heroSize: 140,
     contextLines: 2,
   },
-  position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'auto' },
+  position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'none' },
   highlight: {
     mode: 'active',
     active: { color: null, weight: null, scale: 1, background: null, underline: false },
@@ -70,7 +70,7 @@ export const TEMPLATES = {
     color: '#FFFFFF',
     stroke: { color: '#000000', width: 5 },
     shadow: { color: 'rgba(0,0,0,0.9)', blur: 10, x: 2, y: 4 },
-    layout: { wordsPerLine: 2, wordSpacing: 16 },
+    layout: { wordsPerLine: 2, maxLines: 3, wordSpacing: 0.3 },
     highlight: { mode: 'active', active: { color: '#FFE600', scale: 1.1 }, transition: 0.08 },
     animation: {
       line: { in: 'pop', out: 'fade', duration: 0.16, easing: 'easeOutBack' },
@@ -83,7 +83,7 @@ export const TEMPLATES = {
     id: 'aliAbdaal',
     name: 'Ali Abdaal',
     tags: ['Box', 'Progressive'],
-    font: { family: 'Inter', weight: 600, size: 42, letterSpacing: 0.3, lineHeight: 1.15 },
+    font: { family: 'Inter', weight: 600, size: 42, letterSpacing: 0, lineHeight: 1.15 },
     color: '#9ca3af',
     box: {
       color: 'rgba(255,255,255,0.92)',
@@ -131,7 +131,7 @@ export const TEMPLATES = {
     color: '#FFFFFF',
     stroke: { color: '#000000', width: 6 },
     shadow: { color: 'rgba(0,0,0,0.9)', blur: 6, x: 0, y: 4 },
-    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 16 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.26 },
     highlight: { mode: 'karaoke', active: { color: '#FFE600', scale: 1.04 }, transition: 0.06 },
     animation: {
       line: { in: 'punch', out: 'fade', duration: 0.14, easing: 'easeOutCubic' },
@@ -147,7 +147,7 @@ export const TEMPLATES = {
     color: '#FFFFFF',
     stroke: { color: '#000000', width: 2.5 },
     shadow: { color: 'rgba(0,0,0,0.75)', blur: 8, x: 0, y: 3 },
-    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 18 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.4 },
     highlight: {
       mode: 'active',
       active: { color: '#111111', background: { color: '#FFE600', radius: 12, padding: { x: 14, y: 6 } }, scale: 1.02 },
@@ -179,7 +179,7 @@ export const TEMPLATES = {
     font: { family: 'DM Serif Display', weight: 400, italic: true, size: 58, letterSpacing: 0, lineHeight: 1.2 },
     color: '#FFFFFF',
     shadow: { color: 'rgba(0,0,0,0.7)', blur: 12, x: 0, y: 4 },
-    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 14 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.24 },
     highlight: { mode: 'active', active: { color: '#FFD23F', underline: true }, transition: 0.12 },
     animation: {
       line: { in: 'blur', out: 'fade', duration: 0.24, easing: 'easeOutCubic' },
@@ -198,7 +198,7 @@ export const TEMPLATES = {
     font: { family: 'Bebas Neue', weight: 400, size: 76, letterSpacing: 2, lineHeight: 1.05, transform: 'uppercase' },
     color: '#E7FBFF',
     shadow: { color: 'rgba(0,229,255,0.9)', blur: 18, x: 0, y: 0 },
-    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 18 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.32 },
     highlight: { mode: 'active', active: { color: '#FF3FA4', scale: 1.06 }, transition: 0.08 },
     animation: {
       line: { in: 'spring', out: 'fade', duration: 0.32, easing: 'spring' },

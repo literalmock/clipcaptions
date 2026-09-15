@@ -2,7 +2,7 @@
 // The same renderFrame() the worker runs, so what you see is what exports.
 
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
-import { CaptionRenderer, makeViewport, sortCaptions, resolveStyle, safeRect, clampPositionToSafeZone } from '@caption-engine';
+import { CaptionRenderer, makeViewport, sortCaptions, resolveStyle, safeRect, clampPositionToFrame } from '@caption-engine';
 import { ensureFonts, onFontsReady, setupCanvas } from '../../editor/engine';
 import { useFrame } from '../../editor/clock';
 
@@ -108,7 +108,7 @@ const CaptionOverlay = ({
     const ny = d.originY + (e.clientY - d.startY) / height;
     const boxW = d.box ? d.box.w / vp.scale : 0;
     const boxH = d.box ? d.box.h / vp.scale : 0;
-    const next = clampPositionToSafeZone(nx, ny, vp, d.safeZone, boxW, boxH);
+    const next = clampPositionToFrame(nx, ny, vp, boxW, boxH);
     onMovePosition?.(next);
   }, [width, height, onMovePosition]);
 

@@ -43,14 +43,24 @@ function lineBreaksFor(caption, words, style, maxLineWidth, fontSize) {
   if (Array.isArray(caption.manualBreaks) && caption.manualBreaks.length) {
     return caption.manualBreaks.filter((b) => b > 0 && b < words.length).sort((a, b) => a - b);
   }
-  const wpl = style.layout.wordsPerLine;
-  if (wpl > 0) {
-    const out = [];
-    for (let i = wpl; i < words.length; i += wpl) out.push(i);
-    return out;
-  }
   const maxLines = Math.max(1, style.layout.maxLines);
   if (maxLines === 1) return [];
+  const wpl = style.layout.wordsPerLine;
+  if (wpl > 0) {
+    // wordsPerLine is a target, not a fixed stride. A stride leaves a single
+    // orphan on the last line, and forcing the target count can strand a lone
+    // word when grammar blocks the even split, so drop a line when that happens.
+    const target = Math.max(1, Math.min(maxLines, Math.round(words.length / wpl) || 1));
+    for (let lines = target; lines >= 2; lines--) {
+      const breaks = balancedBreaks(words, lines, Infinity, lines);
+      const sizes = [];
+      let prev = 0;
+      for (const b of [...breaks, words.length]) { sizes.push(b - prev); prev = b; }
+      const lonely = sizes.some((n) => n === 1) && sizes.some((n) => n >= 3);
+      if (!lonely || lines === 2) return breaks;
+    }
+    return [];
+  }
   const avgAdvance = fontSize * (style.font.transform === 'uppercase' ? 0.62 : 0.52) + style.font.letterSpacing;
   const charsPerLine = Math.max(8, Math.floor(maxLineWidth / avgAdvance));
   return balancedBreaks(words, maxLines, charsPerLine);
@@ -78,7 +88,7 @@ export function layoutStack(measurer, caption, style, viewport) {
   const raw = wordsOf(caption);
   const texts = raw.map((w) => applyTextTransform(w.word, style.font.transform));
   const weight = heaviestWeight(style);
-  const spacingBase = style.layout.wordSpacing;
+  const spacingEm = style.layout.wordSpacing;
   const boxPad = style.box ? style.box.padding : { top: 0, right: 0, bottom: 0, left: 0 };
   const maxBoxW = viewport.refWidth * style.layout.maxWidth;
   const maxLineW = maxBoxW - boxPad.left - boxPad.right;
@@ -88,7 +98,7 @@ export function layoutStack(measurer, caption, style, viewport) {
 
   const measureAll = (size) => {
     const font = fontString({ family: style.font.family, weight, italic: style.font.italic, size });
-    const spacing = spacingBase * (size / style.font.size);
+    const spacing = spacingEm * size;
     const items = texts.map((text, idx) => ({ idx, text, w: measurer.width(text, font, style.font.letterSpacing * (size / style.font.size)) }));
     const lines = splitByBreaks(items, breaks);
     const widest = Math.max(...lines.map((l) => lineWidth(l, spacing)));
@@ -152,7 +162,7 @@ export function layoutHero(measurer, caption, style, viewport, revealedCount) {
   const texts = raw.map((w) => applyTextTransform(w.word, style.font.transform));
   const smallSize = style.font.size;
   const smallFont = fontString({ family: style.font.family, weight: style.font.weight, italic: style.font.italic, size: smallSize });
-  const spacing = style.layout.wordSpacing;
+  const spacing = style.layout.wordSpacing * smallSize;
   const maxW = viewport.refWidth * style.layout.maxWidth;
   const curIdx = count - 1;
   const cur = raw[curIdx];

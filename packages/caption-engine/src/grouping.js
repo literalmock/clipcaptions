@@ -161,13 +161,13 @@ export function extendForReading(captions, options = {}) {
 // Chooses break indices (word index that starts a new line) that balance line
 // lengths by visual character count. Never measures pixels, so browser and
 // worker agree.
-export function balancedBreaks(words, maxLines = 2, maxCharsPerLine = 24) {
+export function balancedBreaks(words, maxLines = 2, maxCharsPerLine = 24, exactLines = 0) {
   const texts = words.map((w) => (typeof w === 'string' ? w : w.word));
   const n = texts.length;
   if (n < 2 || maxLines < 2) return [];
   const lens = texts.map(visualLength);
   const total = lens.reduce((a, b) => a + b, 0) + (n - 1);
-  if (total <= maxCharsPerLine) return [];
+  if (!exactLines && total <= maxCharsPerLine) return [];
 
   const lineLen = (from, to) => {
     let s = 0;
@@ -183,20 +183,22 @@ export function balancedBreaks(words, maxLines = 2, maxCharsPerLine = 24) {
     return p;
   };
 
-  const lines = Math.min(maxLines, Math.ceil(total / maxCharsPerLine), n);
+  const lines = exactLines
+    ? Math.min(exactLines, n)
+    : Math.min(maxLines, Math.ceil(total / maxCharsPerLine), n);
   if (lines <= 1) return [];
 
   let best = null;
   const search = (from, remaining, acc, cost) => {
     if (remaining === 1) {
       const len = lineLen(from, n);
-      const c = cost + Math.abs(len - total / lines) + (n - from === 1 ? 25 : 0) + (len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
+      const c = cost + Math.abs(len - total / lines) + (n - from === 1 ? 25 : 0) + (Number.isFinite(maxCharsPerLine) && len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
       if (!best || c < best.cost) best = { cost: c, breaks: acc };
       return;
     }
     for (let i = from + 1; i <= n - (remaining - 1); i++) {
       const len = lineLen(from, i);
-      const c = cost + Math.abs(len - total / lines) + breakPenalty(i) + (i - from === 1 && from === 0 ? 8 : 0) + (len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
+      const c = cost + Math.abs(len - total / lines) + breakPenalty(i) + (i - from === 1 && from === 0 ? 8 : 0) + (Number.isFinite(maxCharsPerLine) && len > maxCharsPerLine ? (len - maxCharsPerLine) * 3 : 0);
       if (best && c > best.cost) continue;
       search(i, remaining - 1, [...acc, i], c);
     }

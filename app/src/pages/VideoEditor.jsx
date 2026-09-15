@@ -54,6 +54,15 @@ import { forceDownloadVideo } from '../utils/download';
 
 const SEED_DURATION = 14;
 
+/* Style keys a template owns. Everything else survives a template switch. */
+const CARRIED_OVER = ['position', 'xPct', 'yPct', 'safeZone', 'textAlign', 'emphasizeColor', 'spotlightColor'];
+
+const keepAcrossTemplates = (style) => {
+  const kept = {};
+  for (const key of CARRIED_OVER) if (style[key] !== undefined) kept[key] = style[key];
+  return kept;
+};
+
 const fmt = (s) => {
   const m   = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
@@ -354,7 +363,12 @@ const VideoEditor = () => {
   /* Style is project-wide: one object drives every caption. */
   const updateCaptionStyle = useCallback((patch) => {
     setCaptionStyle((prev) => {
-      const next = { ...prev, ...patch };
+      // Picking a template has to clear the previous template's look, or the
+      // old font, colour and outline survive the switch and every template
+      // renders as the first one. Placement and emphasis colours are the
+      // user's own choices, so they carry over.
+      const base = patch.template ? keepAcrossTemplates(prev) : prev;
+      const next = { ...base, ...patch };
       if (patch.position && patch.position !== 'custom') {
         delete next.xPct;
         delete next.yPct;

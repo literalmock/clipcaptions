@@ -6,7 +6,7 @@ export { tokenize, fallbackWords, wordsOf, textMatchesWords, realignWords, apply
 export { GROUPING_DEFAULTS, NO_BREAK_AFTER, NO_BREAK_BEFORE, visualLength, groupWords, extendForReading, balancedBreaks, captionsToSrt } from './grouping.js';
 export { BASE_STYLE, TEMPLATES, TEMPLATE_IDS, getTemplate } from './templates.js';
 export { deepMerge, overridesToPatch, resolveStyle, exitTail } from './style.js';
-export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToSafeZone } from './placement.js';
+export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToFrame } from './placement.js';
 export { IDENTITY, PRIMITIVE_NAMES, transformAt, activeEffectAt, combine, ANIMATION_PRESETS, ANIMATION_PRESET_IDS } from './animation.js';
 export { Measurer, layoutStack, layoutHero } from './layout.js';
 export { CaptionRenderer, roundRect } from './renderer.js';
