@@ -80,3 +80,54 @@ test('render cost stays flat with hundreds of captions', () => {
   const perFrame = (performance.now() - t0) / 60;
   assert.ok(perFrame < 40, `per-frame ${perFrame.toFixed(1)}ms`);
 });
+
+// The editor draws its frame on the box the renderer reports, and the worker
+// crops the overlay to it, so a highlight panel that reaches outside that box
+// is either framed wrong or cut off. The panel is the piece that reaches
+// furthest, and it is the one with a colour worth searching the pixels for.
+function panelBounds(buf, w, h, [r, g, b]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < buf.length; i += 4) {
+    // node-canvas hands back premultiplied BGRA.
+    if (buf[i + 3] < 250) continue;
+    if (Math.abs(buf[i + 2] - r) > 10 || Math.abs(buf[i + 1] - g) > 10 || Math.abs(buf[i] - b) > 10) continue;
+    const px = (i / 4) % w, py = Math.floor(i / 4 / w);
+    if (px < x0) x0 = px;
+    if (px > x1) x1 = px;
+    if (py < y0) y0 = py;
+    if (py > y1) y1 = py;
+  }
+  return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+}
+
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+for (const template of TEMPLATE_IDS) {
+  const panel = resolveStyle({ template }).highlight.active.background;
+  if (!panel) continue;
+
+  test(`${template}: the reported box contains the highlight panel`, () => {
+    const scene = { captions: SAMPLE_CAPTIONS, style: { template } };
+    const renderer = new CaptionRenderer();
+    const rgb = hexRgb(panel.color);
+    let checked = 0;
+
+    for (const t of [0.6, 1.0, 1.25, 1.6, 2.0, 2.5, 2.9, 3.4, 3.8]) {
+      const { buf, bounds } = renderBuffer(renderer, scene, t, 540, 960);
+      const lit = panelBounds(buf, 540, 960, rgb);
+      if (!lit || !bounds.length) continue;
+      checked++;
+      const box = {
+        x0: Math.min(...bounds.map((b) => b.x)),
+        y0: Math.min(...bounds.map((b) => b.y)),
+        x1: Math.max(...bounds.map((b) => b.x + b.w)),
+        y1: Math.max(...bounds.map((b) => b.y + b.h)),
+      };
+      assert.ok(
+        lit.x0 >= box.x0 - 1 && lit.x1 <= box.x1 + 1 && lit.y0 >= box.y0 - 1 && lit.y1 <= box.y1 + 1,
+        `t=${t}: panel ${JSON.stringify(lit)} escapes box ${JSON.stringify(box)}`,
+      );
+    }
+    assert.ok(checked > 0, 'no frame drew a highlight panel to check');
+  });
+}

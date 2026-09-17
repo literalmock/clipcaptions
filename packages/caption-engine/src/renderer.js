@@ -88,6 +88,53 @@ export class CaptionRenderer {
     return bounds;
   }
 
+  /**
+   * The layout box covers the glyphs. The highlight paints a padded panel
+   * behind the word it is on and draws that word scaled up, and either can be
+   * the word at the end of a line — so the painted caption reaches outside its
+   * layout box. Callers that frame or crop the captions (the editor's handles,
+   * the worker's overlay band) need that reach, or they cut through a highlight.
+   *
+   * Measured for every word at the style's full highlight scale rather than for
+   * whichever word is lit right now: the box a caption occupies then holds
+   * still while it is spoken, instead of breathing word by word.
+   */
+  paintedBox(layout, style) {
+    const box = layout.box;
+    if (!box || !layout.words.length) return box;
+    const h = style.highlight || {};
+    const lit = h.mode && h.mode !== 'none';
+    const bg = lit ? h.active?.background : null;
+    const px = bg ? (bg.padding?.x ?? 12) : 0;
+    const py = bg ? (bg.padding?.y ?? 6) : 0;
+    const look = Math.max(
+      1,
+      lit ? (h.active?.scale || 1) : 1,
+      style.emphasis?.emphasize?.scale || 1,
+      style.emphasis?.spotlight?.scale || 1,
+    );
+    // The active-word effect multiplies that scale while the word is spoken,
+    // and shake pushes it sideways. Both are on top of the highlight, on the
+    // same word, so the reach has to carry them as well.
+    const act = style.animation?.active || {};
+    const amount = act.amount ?? 0.06;
+    const pulse = act.effect === 'pulse' ? 1 + amount : act.effect === 'wobble' ? 1 + amount * 0.5 : 1;
+    const shake = act.effect === 'shake' ? amount * 0.5 : 0;
+    // A scaled word grows about its own centre, so it reaches half the growth
+    // each way.
+    const g = (look * pulse - 1) / 2;
+    let x0 = box.x, y0 = box.y, x1 = box.x + box.w, y1 = box.y + box.h;
+    for (const w of layout.words) {
+      const half = w.fontSize / 2;
+      const sx = w.fontSize * shake;
+      x0 = Math.min(x0, w.x - px - w.w * g - sx);
+      x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx);
+      y0 = Math.min(y0, w.y - half - py - w.fontSize * g);
+      y1 = Math.max(y1, w.y + half + py + w.fontSize * g);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
   drawCaption(ctx, caption, style, t, viewport, visibleEnd) {
     const words = wordsOf(caption);
     const activeIdx = activeWordIndexAt(words, t);
@@ -98,7 +145,7 @@ export class CaptionRenderer {
     // The exit plays inside the window the caption actually owns, so it is
     // finished by the time the next caption appears instead of being cut off.
     const lineT = transformAt(style.animation.line, caption.start, visibleEnd ?? caption.end, t, layout.fontSize);
-    if (lineT.alpha <= 0.001) return layout.box;
+    if (lineT.alpha <= 0.001) return this.paintedBox(layout, style);
 
     const box = layout.box;
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
@@ -125,7 +172,7 @@ export class CaptionRenderer {
       ctx.restore();
     }
     ctx.restore();
-    return box;
+    return this.paintedBox(layout, style);
   }
 
   drawBox(ctx, style, box, viewport) {

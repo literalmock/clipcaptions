@@ -13,7 +13,7 @@ import { useFrame } from '../../editor/clock';
 // the canvas they are six more circles in a pass that is already happening.
 const GRIP_R = 6;      // drawn radius, css px
 const GRIP_HIT = 15;   // how near a press has to land, css px
-const FRAME_PAD = 4;   // gap between the text and the frame around it, css px
+const FRAME_PAD = 2;   // gap between the painted captions and their frame, css px
 const REACH = 16;      // how far outside the frame still counts as the caption
 const GRIP_FILL = '#ffffff';
 const GRIP_LINE = '#6c5ce7';
