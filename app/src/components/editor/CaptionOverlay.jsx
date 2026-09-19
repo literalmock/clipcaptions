@@ -16,9 +16,11 @@ const GRIP_HIT = 15;   // how near a press has to land, css px
 const FRAME_PAD = 2;   // gap between the painted captions and their frame, css px
 const REACH = 16;      // how far outside the frame still counts as the caption
 const GRIP_FILL = '#ffffff';
-const GRIP_LINE = '#6c5ce7';
-const FRAME_LINE = 'rgba(108, 92, 231, 0.95)';
-const FRAME_FILL = 'rgba(108, 92, 231, 0.07)';
+// Chroma blue, the selection colour everywhere in the app. The canvas cannot
+// read CSS variables, so the token is repeated here.
+const GRIP_LINE = '#2F66F5';
+const FRAME_LINE = 'rgba(47, 102, 245, 0.95)';
+const FRAME_FILL = 'rgba(47, 102, 245, 0.07)';
 
 // The frame sits a little outside the glyphs, so the grips hug a border rather
 // than the letters. Everything — drawing, hit testing, the hit area in the DOM
@@ -374,7 +376,8 @@ const CaptionOverlay = ({
             top: safe.y * viewport.scale,
             width: safe.w * viewport.scale,
             height: safe.h * viewport.scale,
-            border: '1px dashed rgba(108,92,231,0.75)',
+            border: '1px dashed rgba(255,255,255,0.85)',
+            outline: '1px solid rgba(0,0,0,0.3)',
             borderRadius: 6,
             pointerEvents: 'none',
             boxShadow: '0 0 0 9999px rgba(0,0,0,0.28)',

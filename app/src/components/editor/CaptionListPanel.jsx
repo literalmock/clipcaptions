@@ -10,22 +10,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Search, Settings2, ChevronDown, Pencil, Plus, RefreshCw,
+  Settings2, ChevronDown, Pencil, Plus, RefreshCw,
   Trash2, PanelLeftClose, PanelLeftOpen, Zap, Sparkles,
   Scissors, ChevronUp, ChevronDown as ChevronDn, Edit3,
 } from 'lucide-react';
+import { splitCaptionAt } from '../../utils/subtitles';
 
+// Caption timing is edited to the hundredth, so it is shown to the hundredth.
 const fmt = (s) => {
-  const m   = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${String(sec).padStart(2, '0')}`;
+  const t   = Math.max(0, s || 0);
+  const m   = Math.floor(t / 60);
+  const sec = (t % 60).toFixed(2).padStart(5, '0');
+  return `${m}:${sec}`;
 };
 
-/* ── Word effect color map ── */
-const EFFECT_STYLE = {
-  emphasize: { bg: 'rgba(163,255,18,0.18)', border: '1.5px solid #a3ff12', color: '#a3ff12', dot: '#a3ff12' },
-  spotlight: { bg: 'rgba(251,191,36,0.18)', border: '1.5px solid #fbbf24', color: '#fbbf24', dot: '#fbbf24' },
-};
 
 /* ════════════════════════════════════════════════════════════
    CONTEXT MENU
@@ -59,15 +57,8 @@ const ContextMenu = ({
 
   /* Split caption at wordIdx */
   const handleSplit = useCallback(() => {
-    if (!sub.words || wordIdx <= 0) { onClose(); return; }
-    const wordsA = sub.words.slice(0, wordIdx);
-    const wordsB = sub.words.slice(wordIdx);
-    onUpdateSubtitle(sub.id, {
-      _replaceSplit: [
-        { ...sub, end: wordsA[wordsA.length - 1].end, text: wordsA.map(w => w.word).join(' '), words: wordsA },
-        { ...sub, id: `${sub.id}_split_${Date.now()}`, start: wordsB[0].start, text: wordsB.map(w => w.word).join(' '), words: wordsB },
-      ],
-    });
+    const halves = splitCaptionAt(sub, wordIdx);
+    if (halves) onUpdateSubtitle(sub.id, { _replaceSplit: halves });
     onClose();
   }, [sub, wordIdx, onUpdateSubtitle, onClose]);
 
@@ -345,34 +336,29 @@ const CaptionListPanel = ({
 
       {/* ── Header ── */}
       <div className="caption-list-header">
-        <button className="icon-btn" title={collapsed ? 'Expand' : 'Collapse'} onClick={onToggleCollapse} style={{ flexShrink: 0 }}>
-          {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+        <button className="icon-btn" title={collapsed ? 'Show captions' : 'Hide captions'} aria-label={collapsed ? 'Show captions' : 'Hide captions'} onClick={onToggleCollapse} style={{ flexShrink: 0 }}>
+          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
         </button>
 
         {!collapsed && (
           <>
             <h2 style={{ flex: 1 }}>Captions</h2>
             <div className="caption-list-actions">
-              <button className="icon-btn" title="Search captions"><Search size={14} /></button>
-
-              {/* ── Tools button ── */}
               <button
                 ref={toolsBtnRef}
-                className={`caption-tools-btn ${toolsOpen ? 'active' : ''}`}
-                title="Caption tools"
+                className={`caption-tools-btn${toolsOpen ? ' is-open' : ''}`}
+                aria-expanded={toolsOpen}
                 onClick={openTools}
-                style={toolsOpen ? { background: 'rgba(139,92,246,0.15)', borderColor: 'rgba(139,92,246,0.5)', color: '#a78bfa' } : undefined}
               >
-                <Settings2 size={12} /><span>Tools</span>
-                <ChevronDown size={11} style={{ transform: toolsOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+                <Settings2 size={13} /><span>Tools</span>
+                <ChevronDown size={12} className="caption-tools-chevron" />
               </button>
 
-              <button className="icon-btn" title="Re-transcribe" onClick={onRetranscribe} disabled={retranscribing}
-                style={{ color: retranscribing ? 'var(--accent)' : undefined }}>
-                <RefreshCw size={13} style={retranscribing ? { animation: 'spin 1s linear infinite' } : undefined} />
+              <button className="icon-btn" title="Transcribe again" aria-label="Transcribe again" onClick={onRetranscribe} disabled={retranscribing}>
+                <RefreshCw size={14} className={retranscribing ? 'ui-spin' : undefined} />
               </button>
-              <button className="icon-btn" title="Add caption" onClick={onAddSubtitle} style={{ color: 'var(--accent)' }}>
-                <Plus size={15} />
+              <button className="icon-btn" title="Add caption at the end" aria-label="Add caption" onClick={onAddSubtitle}>
+                <Plus size={16} />
               </button>
             </div>
           </>
@@ -381,29 +367,20 @@ const CaptionListPanel = ({
 
       {/* ── Hint strip ── */}
       {!collapsed && (
-        <div style={{ display: 'flex', gap: 8, padding: '5px 10px', borderBottom: '1px solid var(--border)', flexShrink: 0, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 10, color: '#6b7280' }}>Hover a word to select · Right-click for effects</span>
-          <span style={{ fontSize: 10, color: '#a3ff12', display: 'flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#a3ff12', display: 'inline-block' }} /> Emphasize
-          </span>
-          <span style={{ fontSize: 10, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#fbbf24', display: 'inline-block' }} /> Spotlight
-          </span>
+        <div className="caption-hint">
+          <span>Right-click a word for effects · double-click to edit</span>
+          <span className="caption-hint-fx fx-emphasize"><i />Emphasize</span>
+          <span className="caption-hint-fx fx-spotlight"><i />Spotlight</span>
         </div>
       )}
 
       {/* ── Scrollable list ── */}
       <div className="caption-list-scroll" ref={listRef}>
         {subtitles.length === 0 && (
-          <div style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            justifyContent: 'center', height: '100%', gap: 10, padding: 32,
-            color: 'var(--text-muted)', textAlign: 'center',
-          }}>
-            <Settings2 size={28} strokeWidth={1.25} />
-            <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-              No captions yet.<br />Upload a video or add a block.
-            </p>
+          <div className="caption-empty">
+            <span className="caption-empty-icon"><Plus size={18} /></span>
+            <b>No captions yet</b>
+            <span>Add one with the + button, or transcribe the video again.</span>
           </div>
         )}
 
@@ -415,18 +392,14 @@ const CaptionListPanel = ({
           return (
             <div
               key={sub.id || idx}
-              className={`caption-item ${isActive ? 'active' : ''}`}
-              style={isSelected && !isActive ? { background: 'var(--bg-tertiary)' } : undefined}
+              className={`caption-item${isActive ? ' active' : ''}${isSelected && !isActive ? ' selected' : ''}`}
               onClick={() => {
                 onSelectSubtitle(sub.id);
                 if (videoRef?.current) videoRef.current.currentTime = sub.start;
               }}
             >
               {/* Number badge */}
-              <div className={`caption-number ${isActive ? 'active' : ''}`} style={{ width: 22, height: 22, fontSize: 10 }}>
-                {isActive && <span className="active-dot" />}
-                {idx + 1}
-              </div>
+              <div className={`caption-number ${isActive ? 'active' : ''}`}>{idx + 1}</div>
 
               {/* Text + timing */}
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -445,73 +418,36 @@ const CaptionListPanel = ({
                     }}
                   />
                 ) : (
-                <div className="caption-text-body" style={{ flexWrap: 'wrap', gap: '2px 0', userSelect: 'none' }}
+                <div className="caption-text-body"
                      onDoubleClick={(e) => { e.stopPropagation(); beginEdit(sub); }}>
                   {words
                     ? words.map((w, wi) => {
                         const isCurrent  = isActive && wi === activeWordIndex;
                         const isSpoken   = isActive && wi < activeWordIndex;
                         const eff        = w.effect;
-                        const effStyle   = eff ? EFFECT_STYLE[eff] : null;
                         const isHovered  = hoveredWord?.subId === sub.id && hoveredWord?.wordIdx === wi;
 
                         return (
                           <span
                             key={wi}
+                            className={[
+                              'cw',
+                              isCurrent && 'is-current',
+                              isSpoken && 'is-spoken',
+                              isActive && !isCurrent && !isSpoken && 'is-next',
+                              isHovered && !eff && 'is-hover',
+                              eff && `fx-${eff}`,
+                            ].filter(Boolean).join(' ')}
                             title="Right-click for effects"
                             onMouseEnter={() => handleWordMouseEnter(wi, sub)}
                             onMouseLeave={handleWordMouseLeave}
                             onContextMenu={(e) => handleWordRightClick(e, w, wi, sub)}
-                            style={{
-                              display: 'inline-block',
-                              cursor: 'context-menu',
-                              borderRadius: 4,
-                              padding: (effStyle || isHovered) ? '0px 4px' : '0 1px',
-                              marginRight: 2,
-                              fontSize: 12,
-                              lineHeight: '20px',
-                              fontWeight: isCurrent ? 700 : effStyle ? 600 : 400,
-                              color: isCurrent
-                                ? 'var(--accent)'
-                                : isSpoken
-                                ? 'var(--text-secondary)'
-                                : effStyle
-                                ? effStyle.color
-                                : isHovered
-                                ? '#60a5fa'
-                                : 'var(--text-primary)',
-                              background: isHovered && !effStyle
-                                ? 'rgba(96,165,250,0.12)'
-                                : effStyle
-                                ? effStyle.bg
-                                : 'none',
-                              border: isHovered && !effStyle
-                                ? '1.5px solid rgba(96,165,250,0.5)'
-                                : effStyle
-                                ? effStyle.border
-                                : '1.5px solid transparent',
-                              boxShadow: isHovered && !effStyle
-                                ? '0 0 6px rgba(96,165,250,0.25)'
-                                : 'none',
-                              transition: 'all 0.1s',
-                              position: 'relative',
-                            }}
                           >
-                            {/* Effect dot */}
-                            {effStyle && (
-                              <span style={{
-                                position: 'absolute', top: -3, right: -3,
-                                width: 5, height: 5, borderRadius: '50%',
-                                background: effStyle.dot,
-                                boxShadow: `0 0 4px ${effStyle.dot}`,
-                              }} />
-                            )}
-
                             {w.word}
                           </span>
                         );
                       })
-                    : <span style={{ fontSize: 12 }}>{sub.text}</span>
+                    : <span>{sub.text}</span>
                   }
                 </div>
                 )}
@@ -523,18 +459,17 @@ const CaptionListPanel = ({
                 <button
                   className="caption-edit-btn"
                   title="Edit text (or double-click)"
+                  aria-label="Edit text"
                   onClick={(e) => { e.stopPropagation(); onSelectSubtitle(sub.id); onEditClick?.(); beginEdit(sub); }}
                 >
                   <Pencil size={12} />
                 </button>
                 {typeof onDelete === 'function' && (
                   <button
-                    className="caption-edit-btn"
+                    className="caption-edit-btn danger"
                     title="Delete caption"
+                    aria-label="Delete caption"
                     onClick={(e) => { e.stopPropagation(); onDelete(sub.id); }}
-                    style={{ color: 'var(--text-muted)' }}
-                    onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
-                    onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
                   >
                     <Trash2 size={12} />
                   </button>

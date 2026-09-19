@@ -72,3 +72,19 @@ export const generateSeedSubtitles = (text, duration = 12) => {
   });
   return extendForReading(seeded);
 };
+
+/**
+ * Splits a caption before word `wordIdx`, returning the two halves, or null
+ * when there is nothing on one side of the split. Used by the word menu and
+ * by the timeline's Split at playhead.
+ */
+export const splitCaptionAt = (sub, wordIdx) => {
+  const words = Array.isArray(sub?.words) ? sub.words : [];
+  if (wordIdx <= 0 || wordIdx >= words.length) return null;
+  const a = words.slice(0, wordIdx);
+  const b = words.slice(wordIdx);
+  return [
+    { ...sub, end: a[a.length - 1].end, text: a.map((w) => w.word).join(' '), words: a },
+    { ...sub, id: `${sub.id}_split_${Date.now()}`, start: b[0].start, text: b.map((w) => w.word).join(' '), words: b },
+  ];
+};

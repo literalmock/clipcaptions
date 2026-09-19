@@ -1,9 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 
 const MIN_LEN = 0.15;
+const SNAP_PX = 8;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubtitle, syncOffset = 0 }) => {
+// The nearest target within `range` seconds of `t`, or `t` itself.
+const snapTo = (t, targets, range) => {
+  let best = t;
+  let bestD = range;
+  for (const x of targets) {
+    const d = Math.abs(x - t);
+    if (d < bestD) { best = x; bestD = d; }
+  }
+  return best;
+};
+
+/**
+ * Caption clips on the timeline: drag the body to move, an edge to trim.
+ * With `snap` on, an edge that comes within SNAP_PX of a neighbouring
+ * caption's edge or the playhead lands on it exactly.
+ */
+const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubtitle, syncOffset = 0, snap = true, getPlayhead }) => {
   const laneRef = useRef(null);
   const [drag, setDrag] = useState(null);
 
@@ -16,16 +33,23 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
 
       const w = lane.clientWidth || 1;
       const delta = ((e.clientX - drag.sx) / w) * duration;
+      const range = snap && !e.altKey ? (SNAP_PX / w) * duration : 0;
+      const targets = drag.targets;
+      const s = (t) => (range ? snapTo(t, targets, range) : t);
 
-      // Note: delta is purely relative, so we add it directly to original start/end natively
       if (drag.mode === 'move') {
         const len = drag.oe - drag.os;
-        const s = clamp(drag.os + delta, 0, Math.max(0, duration - len));
-        onUpdateSubtitle(drag.id, { start: s, end: s + len });
+        let start = drag.os + delta;
+        // Whichever edge is closer to a target decides where the clip lands.
+        const byStart = s(start) - start;
+        const byEnd = s(start + len) - (start + len);
+        if (byStart || byEnd) start += Math.abs(byStart) <= Math.abs(byEnd) && byStart ? byStart : byEnd;
+        start = clamp(start, 0, Math.max(0, duration - len));
+        onUpdateSubtitle(drag.id, { start, end: start + len });
       } else if (drag.mode === 'left') {
-        onUpdateSubtitle(drag.id, { start: clamp(drag.os + delta, 0, drag.oe - MIN_LEN) });
+        onUpdateSubtitle(drag.id, { start: clamp(s(drag.os + delta), 0, drag.oe - MIN_LEN) });
       } else {
-        onUpdateSubtitle(drag.id, { end: clamp(drag.oe + delta, drag.os + MIN_LEN, duration) });
+        onUpdateSubtitle(drag.id, { end: clamp(s(drag.oe + delta), drag.os + MIN_LEN, duration) });
       }
     };
 
@@ -36,20 +60,22 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [drag, duration, onUpdateSubtitle]);
+  }, [drag, duration, onUpdateSubtitle, snap]);
 
   const begin = (e, id, mode, sub) => {
     e.stopPropagation();
     e.preventDefault();
     onSelect(id);
-    setDrag({ id, mode, sx: e.clientX, os: sub.start, oe: sub.end });
+    // Snap targets are fixed for the length of the drag: the other captions'
+    // edges, and the playhead where it stood when the drag began.
+    const targets = subtitles.filter((o) => o.id !== id).flatMap((o) => [o.start, o.end]);
+    const ph = getPlayhead?.();
+    if (Number.isFinite(ph)) targets.push(ph);
+    setDrag({ id, mode, sx: e.clientX, os: sub.start, oe: sub.end, targets });
   };
 
   return (
-    <div
-      ref={laneRef}
-      className="relative h-10 mx-2 mb-1 select-none"
-    >
+    <div ref={laneRef} className="tl-lane tl-lane--captions">
       {subtitles.map((sub) => {
         if (!duration) return null;
         const visualStart = Math.max(0, sub.start + syncOffset);
@@ -57,31 +83,26 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
         const left = (visualStart / duration) * 100;
         const w = ((visualEnd - visualStart) / duration) * 100;
         const active = selectedId === sub.id;
+        const words = Array.isArray(sub.words) ? sub.words : [];
+        const len = Math.max(visualEnd - visualStart, 0.001);
 
         return (
           <div
             key={sub.id}
-            className={`absolute top-1 h-8 rounded flex items-center group cursor-grab active:cursor-grabbing transition-colors
-              ${active ? 'bg-primary-500/90 ring-1 ring-primary-400' : 'bg-surface-500/70 hover:bg-surface-500'}`}
-            style={{ left: `${left}%`, width: `${Math.max(1.5, w)}%` }}
+            className={`tl-clip${active ? ' is-selected' : ''}${drag?.id === sub.id ? ' is-dragging' : ''}`}
+            style={{ left: `${left}%`, width: `${Math.max(0.6, w)}%` }}
             onMouseDown={(e) => begin(e, sub.id, 'move', sub)}
-            title={`${visualStart.toFixed(2)}s – ${visualEnd.toFixed(2)}s`}
+            title={`${sub.text}\n${visualStart.toFixed(2)}s – ${visualEnd.toFixed(2)}s`}
           >
-            {/* Left resize handle */}
-            <div
-              className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize rounded-l bg-white/20 hover:bg-white/40"
-              onMouseDown={(e) => begin(e, sub.id, 'left', sub)}
-            />
-
-            <span className="truncate text-[9px] font-medium text-white/90 px-2.5 pointer-events-none">
-              {sub.text}
+            <span className="tl-clip-label">{sub.text}</span>
+            {/* A tick where each word after the first begins. */}
+            <span className="tl-clip-ticks" aria-hidden>
+              {words.slice(1).map((wd, i) => (
+                <i key={i} style={{ left: `${((wd.start + syncOffset - visualStart) / len) * 100}%` }} />
+              ))}
             </span>
-
-            {/* Right resize handle */}
-            <div
-              className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize rounded-r bg-white/20 hover:bg-white/40"
-              onMouseDown={(e) => begin(e, sub.id, 'right', sub)}
-            />
+            <span className="tl-clip-handle l" onMouseDown={(e) => begin(e, sub.id, 'left', sub)} />
+            <span className="tl-clip-handle r" onMouseDown={(e) => begin(e, sub.id, 'right', sub)} />
           </div>
         );
       })}

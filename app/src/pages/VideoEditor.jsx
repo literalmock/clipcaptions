@@ -18,31 +18,25 @@ import CaptionPropertiesPanel from '../components/editor/CaptionPropertiesPanel'
 import CaptionListPanel from '../components/editor/CaptionListPanel';
 import Timeline from '../components/editor/Timeline';
 import ExportOverlay from '../components/editor/ExportOverlay';
+import Transport from '../components/editor/Transport';
+import ExportMenu from '../components/editor/ExportMenu';
+import RenderChip from '../components/editor/RenderChip';
+import { Button, IconButton } from '../components/ui/Button';
+import { Dialog } from '../components/ui/Dialog';
+import { Skeleton } from '../components/ui/Status';
+import { useToast } from '../components/ui/toastContext';
 import { createEta } from '../editor/eta';
 import { useAutosave } from '../editor/persistence';
 import { useHistory } from '../editor/history';
 
-import {
-  Captions,
-  Type,
-  Music2,
-  ArrowLeft,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Keyboard,
-  Frame,
-  X,
-  Undo2,
-  Redo2,
-} from 'lucide-react';
+import { Captions, SlidersHorizontal, ChevronLeft, Keyboard, Undo2, Redo2, Info } from 'lucide-react';
 
 import {
   generateSeedSubtitles,
   normalizeSubtitle,
   normalizeToLatin,
   parseSrtToSubtitles,
+  splitCaptionAt,
 } from '../utils/subtitles';
 import {
   findCaptionAt,
@@ -60,12 +54,6 @@ import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
 
 const SEED_DURATION = 14;
-
-const fmt = (s) => {
-  const m   = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${String(sec).padStart(2, '0')}`;
-};
 
 /* ─── Active word index tracker ────────────────────────────────────────────
    We need this in the VideoEditor level so we can pass it to CaptionListPanel.
@@ -108,10 +96,16 @@ const VideoEditor = () => {
   const [needsDurationSync, setNeedsDurationSync] = useState(false);
   const [isVertical,     setIsVertical]     = useState(false);
   const [loading,        setLoading]        = useState(true);
-  const [saving,         setSaving]         = useState(false);
   const [retranscribing, setRetranscribing] = useState(false);
   const [exportPhase,    setExportPhase]    = useState('');
-  const [error,          setError]          = useState('');
+  const { toast } = useToast();
+  // Failures are announced as toasts; the old inline strips are gone.
+  const setError = useCallback((msg) => {
+    if (msg) toast({ tone: 'error', title: msg });
+  }, [toast]);
+  const [speed,          setSpeed]          = useState(1);
+  const [leaveOpen,      setLeaveOpen]      = useState(false);
+  const [retranscribeOpen, setRetranscribeOpen] = useState(false);
   const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportEta,      setExportEta]      = useState(null);
@@ -208,7 +202,7 @@ const VideoEditor = () => {
         setLoading(false);
       }
     })();
-  }, [id]);
+  }, [id, setError]);
 
   /* ── Web Audio waveform fallback (for videos without server-side peaks) ── */
   useEffect(() => {
@@ -280,7 +274,8 @@ const VideoEditor = () => {
   /* Back waits for the last change to reach the server. */
   const leaveEditor = useCallback(async () => {
     const saved = await flushSave();
-    if (saved || window.confirm("Your latest changes couldn't be saved. Leave anyway?")) navigate('/dashboard');
+    if (saved) navigate('/dashboard');
+    else setLeaveOpen(true);
   }, [flushSave, navigate]);
 
   /* Adjust active word start timing ±ms */
@@ -325,10 +320,10 @@ const VideoEditor = () => {
         case 'KeyJ':        if (v) cb.seek(Math.max(0, v.currentTime - 10)); break;
         case 'KeyK':        cb.togglePlay(); break;
         case 'KeyL':        if (v) cb.seek(Math.min(cb.duration, v.currentTime + 10)); break;
-        case 'KeyS':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickSave?.(); } break;
+        case 'KeyS':        e.preventDefault(); if (e.metaKey || e.ctrlKey) cb.handleQuickSave?.(); else cb.splitAtPlayhead?.(); break;
         case 'KeyZ':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); if (e.shiftKey) cb.redo(); else cb.undo(); } break;
         case 'KeyY':        if (e.ctrlKey) { e.preventDefault(); cb.redo(); } break;
-        case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickExport?.(); } break;
+        case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleHDExport?.(); } break;
         case 'BracketLeft':  cb.adjustActiveWordTiming?.(-0.05); break;
         case 'BracketRight': cb.adjustActiveWordTiming?.(0.05);  break;
         default: break;
@@ -596,10 +591,8 @@ const VideoEditor = () => {
   /* ── Re-transcribe ───────────────────────────────────────────────────── */
   const handleRetranscribe = useCallback(async () => {
     if (!video?._id || retranscribing) return;
-    if (!window.confirm('Re-generate captions? This will overwrite your current captions.')) return;
     try {
       setRetranscribing(true);
-      setError('');
       await api.post(`/video/${video._id}/retranscribe`, {});
       const poll = setInterval(async () => {
         try {
@@ -621,7 +614,7 @@ const VideoEditor = () => {
       setRetranscribing(false);
       setError(err.response?.data?.message || 'Failed to start re-transcription');
     }
-  }, [video, retranscribing]);
+  }, [video, retranscribing, setError]);
 
   /* ── Exports ─────────────────────────────────────────────────────────── */
   const handleExportSRT = useCallback(() => {
@@ -630,8 +623,7 @@ const VideoEditor = () => {
       .map((s, i) => normalizeSubtitle({ ...s, id: i + 1 }, i))
       .sort((a, b) => a.start - b.start);
     downloadSRT(normalized, video?.title ? `${video.title}.srt` : 'subtitles.srt');
-    setError('');
-  }, [subtitles, video]);
+  }, [subtitles, video, setError]);
 
   const handleQuickExport = useCallback(async () => {
     if (!subtitles.length) return;
@@ -641,7 +633,6 @@ const VideoEditor = () => {
     setExportProgress(0);
     setExportEta(null);
     setExportPhase('recording');
-    setError('');
     v.pause(); setIsPlaying(false);
     try {
       const normalized = subtitles
@@ -669,7 +660,7 @@ const VideoEditor = () => {
       videoRef.current?.pause();
       setIsPlaying(false);
     }
-  }, [subtitles, video, captionStyle]);
+  }, [subtitles, video, captionStyle, setError]);
 
   const pollRef = useRef(null);
   useEffect(() => () => clearInterval(pollRef.current), []);
@@ -677,12 +668,10 @@ const VideoEditor = () => {
   const handleHDExport = useCallback(async () => {
     if (!video?._id || !subtitles.length) return;
     try {
-      setSaving(true);
       setExportPhase('saving');
       setExportProgress(0);
       setExportEta(null);
       etaRef.current.reset();
-      setError('');
       // The render reads what the server holds, so it has to hold the latest.
       if (!(await flushSave())) throw new Error("Couldn't save your captions, so the export didn't start. Check your connection and try again.");
       setExportPhase('queued');
@@ -698,35 +687,92 @@ const VideoEditor = () => {
           if (pollData.video.status === 'completed') {
             clearInterval(pollRef.current);
             setExportProgress(100); setExportEta(0);
-            setExportPhase('done'); setSaving(false);
+            setExportPhase('');
+            const url = pollData.video.outputUrl;
+            const name = pollData.video.title ? `${pollData.video.title}-captioned.mp4` : 'captioned_video.mp4';
+            toast({
+              tone: 'success',
+              title: 'Export ready',
+              description: name,
+              duration: 0,
+              action: url ? { label: 'Download', onClick: () => forceDownloadVideo(url, name) } : undefined,
+            });
           } else if (pollData.video.status === 'failed') {
             clearInterval(pollRef.current); setExportPhase('');
-            setError(pollData.video.errorMessage || 'Render failed'); setSaving(false);
+            toast({
+              tone: 'error',
+              title: "The export didn't finish",
+              description: pollData.video.errorMessage || 'The renderer stopped with an error.',
+              action: { label: 'Try again', onClick: () => exportAgainRef.current?.() },
+            });
           } else if (pct >= 90) setExportPhase('uploading');
           else if (pct > 0) setExportPhase('rendering');
         } catch { /* keep polling */ }
       }, 1200);
     } catch (err) {
-      setExportPhase(''); setError(err.response?.data?.message || err.message || 'Export failed'); setSaving(false);
+      setExportPhase(''); setError(err.response?.data?.message || err.message || 'Export failed');
     }
-  }, [video, subtitles, flushSave]);
+  }, [video, subtitles, flushSave, toast, setError]);
+  const exportAgainRef = useRef(null);
+  useEffect(() => { exportAgainRef.current = handleHDExport; }, [handleHDExport]);
 
   const canExport = subtitles.length > 0;
+  const rendering = ['saving', 'queued', 'rendering', 'uploading'].includes(exportPhase);
+
+  /* ── Split at the playhead ───────────────────────────────────────────────
+     Splits the caption under the playhead before the first word that starts
+     at or after it. Needs a word on each side. */
+  const splitTarget = useMemo(() => {
+    const sub = activeSubtitle;
+    const words = Array.isArray(sub?.words) ? sub.words : [];
+    const idx = words.findIndex((w) => w.start >= currentTime);
+    return idx > 0 ? { sub, idx } : null;
+  }, [activeSubtitle, currentTime]);
+
+  const splitAtPlayhead = useCallback(() => {
+    if (!splitTarget) return;
+    const halves = splitCaptionAt(splitTarget.sub, splitTarget.idx);
+    if (halves) updateSubtitle(splitTarget.sub.id, { _replaceSplit: halves });
+  }, [splitTarget, updateSubtitle]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  }, [speed, video]);
 
   // Populate the keyboard callback ref every render (all useCallbacks now defined)
   keyCbRef.current = {
-    togglePlay, seek, handleQuickSave, handleQuickExport, adjustActiveWordTiming, duration, undo, redo,
+    togglePlay, seek, handleQuickSave, handleHDExport, adjustActiveWordTiming, duration, undo, redo, splitAtPlayhead,
   };
 
-  /* ── Loading / error states ──────────────────────────────────────────── */
+  /* ── Loading / not found ─────────────────────────────────────────────── */
   if (loading) return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
-      <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading editor…</p>
+    <div className="editor-root studio" aria-busy="true" aria-label="Loading the editor">
+      <header className="ed-topbar">
+        <Skeleton width={30} height={30} radius={6} />
+        <Skeleton width={180} height={14} />
+      </header>
+      <div className="ed-body">
+        <section className="ed-captions ed-skel">
+          {[70, 90, 60, 85, 75, 55].map((w, i) => (
+            <div key={i} className="ed-skel-row"><Skeleton width={16} height={10} /><div><Skeleton width={`${w}%`} height={12} /><Skeleton width={90} height={9} /></div></div>
+          ))}
+        </section>
+        <section className="ed-stage"><div className="ed-canvas"><Skeleton width={240} height={420} radius={6} /></div><div className="tp-bar" /></section>
+        <aside className="ed-inspector ed-skel">
+          <Skeleton width="60%" height={12} />
+          <div className="ed-skel-grid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={92} radius={8} />)}</div>
+        </aside>
+        <section className="ed-timeline"><div className="ed-skel" style={{ padding: 12 }}><Skeleton height={28} radius={5} /><Skeleton height={40} radius={5} /></div></section>
+      </div>
     </div>
   );
   if (!video) return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
-      <p style={{ color:'#fc8181', fontSize:13 }}>Video not found.</p>
+    <div className="editor-root studio ed-missing">
+      <div className="ed-missing-card">
+        <b>This project couldn't be opened</b>
+        <span>It may have been deleted, or the link is wrong.</span>
+        <Button variant="primary" onClick={() => navigate('/dashboard')}>Back to projects</Button>
+      </div>
     </div>
   );
 
@@ -734,158 +780,57 @@ const VideoEditor = () => {
     ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview`
     : video.previewUrl || video.originalUrl;
 
+  const saveLabel = { saved: 'Saved', unsaved: 'Unsaved changes', saving: 'Saving…', error: 'Not saved, retrying' }[saveStatus];
+
   /* ═══════════════════════════════════════════════════════════════════════
      RENDER
+     [top bar                                              ]
+     [captions | canvas + transport           | inspector ]
+     [timeline                                | inspector ]
   ═══════════════════════════════════════════════════════════════════════ */
   return (
     <div className="editor-root studio">
 
-      {/* ═══ HEADER BAR ════════════════════════════════════════════════════ */}
-      <header className="editor-header">
-        {/* Left */}
-        <div className="header-left">
-          <button className="header-back-btn" onClick={leaveEditor}>
-            <ArrowLeft size={15} />
-            Back
-          </button>
-          <div className="header-divider" />
-          <span className="header-logo">Clip Captions</span>
-          {video?.title && (
-            <span className="header-project-name">{video.title}</span>
-          )}
-          <span className={`header-save-state is-${saveStatus}`} role="status" aria-live="polite">
-            <i />
-            {{ saved: 'Saved', unsaved: 'Unsaved changes', saving: 'Saving…', error: 'Not saved, retrying' }[saveStatus]}
-          </span>
-          <div className="header-divider" />
-          <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
-            <Undo2 size={15} />
-          </button>
-          <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
-            <Redo2 size={15} />
-          </button>
-        </div>
+      {/* ═══ TOP BAR ══════════════════════════════════════════════════════ */}
+      <header className="ed-topbar">
+        <IconButton icon={ChevronLeft} label="Back to projects" onClick={leaveEditor} />
+        <span className="ed-title" title={video.title}>{video.title || 'Untitled project'}</span>
+        <span className={`header-save-state is-${saveStatus}`} role="status" aria-live="polite">
+          <i />{saveLabel}
+        </span>
+        <span className="ed-sep" />
+        <IconButton icon={Undo2} label="Undo" shortcut="⌘Z" onClick={undo} disabled={!canUndo} />
+        <IconButton icon={Redo2} label="Redo" shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo} />
 
-        {/* Center — playback controls */}
-        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-          <button
-            className="header-btn"
-            onClick={() => seek(Math.max(0, currentTime - 5))}
-            title="Back 5s"
-          >
-            <SkipBack size={13} />
-          </button>
+        <span className="ed-spacer" />
 
-          <button
-            className="header-btn"
-            onClick={togglePlay}
-            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-            style={{
-              background: isPlaying ? 'var(--accent-dim)' : undefined,
-              color: isPlaying ? 'var(--accent)' : undefined,
-              borderColor: isPlaying ? 'var(--accent-border)' : undefined,
-              minWidth: 36,
-            }}
-          >
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-          </button>
-
-          <button
-            className="header-btn"
-            onClick={() => seek(Math.min(duration, currentTime + 5))}
-            title="Forward 5s"
-          >
-            <SkipForward size={13} />
-          </button>
-
-          <span className="header-time">
-            <span>{fmt(currentTime)}</span>
-            <span style={{ color:'var(--text-muted)', margin:'0 2px' }}>/</span>
-            <span>{fmt(duration)}</span>
-          </span>
-        </div>
-
-        {/* Right — exports */}
-        <div className="header-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            onClick={() => setShowSafeZone((v) => !v)}
-            className="header-btn"
-            style={showSafeZone ? { background: 'var(--accent-dim)', color: 'var(--accent)', borderColor: 'var(--accent-border)' } : undefined}
-            title="Toggle safe zone guides"
-          >
-            <Frame size={13} />
-            Safe zone
-          </button>
-          <button
-            onClick={() => setShowShortcuts(true)}
-            className="header-btn"
-            title="Keyboard shortcuts (?)"
-          >
-            <Keyboard size={13} />
-          </button>
-        </div>
+        <RenderChip phase={exportPhase} progress={exportProgress} etaSeconds={exportEta} />
+        <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onClick={() => setShowShortcuts(true)} />
+        <ExportMenu
+          disabled={!canExport}
+          busy={rendering || exporting}
+          onExportVideo={handleHDExport}
+          onExportSrt={handleExportSRT}
+          onRecord={handleQuickExport}
+        />
       </header>
 
-      {/* ═══ NOTIFICATION STRIP ════════════════════════════════════════════ */}
-      {error && (
-        <div style={{
-          display:'flex', alignItems:'center', justifyContent:'space-between',
-          padding:'7px 16px', background:'rgba(239,68,68,0.1)',
-          borderBottom:'1px solid rgba(239,68,68,0.25)',
-          fontSize:12, color:'#fca5a5', flexShrink:0,
-        }}>
-          <span>{error}</span>
-          <button onClick={() => setError('')}
-            style={{ background:'none', border:'none', color:'#fca5a5', cursor:'pointer', fontSize:14 }}>
-            ×
-          </button>
-        </div>
-      )}
-      {exportPhase === 'done' && !error && (
-        <div style={{
-          display:'flex', alignItems:'center', gap:8,
-          padding:'7px 16px', background:'rgba(74,222,128,0.1)',
-          borderBottom:'1px solid rgba(74,222,128,0.25)',
-          fontSize:12, color:'#86efac', flexShrink:0,
-        }}>
-          <span>✓ Export complete.</span>
-          {video?.outputUrl && (
-            <button
-              onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
-              style={{ background: 'none', border: 'none', padding: 0, margin: 0, color:'#4ade80', textDecoration:'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' }}>
-              Download video
-            </button>
-          )}
-          <button onClick={() => setExportPhase('')}
-            style={{ marginLeft:'auto', background:'none', border:'none', color:'#86efac', cursor:'pointer' }}>
-            ×
-          </button>
-        </div>
-      )}
+      {/* ═══ BODY ═════════════════════════════════════════════════════════ */}
+      <div className={`ed-body${captionsCollapsed ? ' captions-collapsed' : ''}${isVertical ? ' is-vertical' : ''}`}>
 
-      {/* ═══ BODY ══════════════════════════════════════════════════════════ */}
-      <div className="editor-body">
-
-        {/* ── Icon sidebar ─────────────────────────────────────────────── */}
-        <nav className="icon-sidebar">
+        {/* Phones and small tablets: one panel at a time. */}
+        <nav className="ed-mobile-tabs" aria-label="Editor panels">
           {[
             { id: 'captions', Icon: Captions, label: 'Captions' },
-            { id: 'design', Icon: Type, label: 'Style' },
+            { id: 'design', Icon: SlidersHorizontal, label: 'Style' },
           ].map(({ id: pid, Icon, label }) => (
-            <button
-              key={pid}
-              className={`sidebar-icon-btn ${activePanel === pid ? 'active' : ''}`}
-              onClick={() => setActivePanel(pid)}
-              title={label}
-            >
-              <Icon size={18} strokeWidth={activePanel === pid ? 2 : 1.75} />
-              {label}
+            <button key={pid} className={activePanel === pid ? 'is-on' : ''} aria-pressed={activePanel === pid} onClick={() => setActivePanel(pid)}>
+              <Icon size={16} />{label}
             </button>
           ))}
         </nav>
 
-        {/* ── Left column (Captions + Timeline) ───────────────────────── */}
-        <div className={`editor-left${captionsCollapsed ? ' collapsed' : ''}${isVertical && !captionsCollapsed ? ' vertical-mode' : ''} ${activePanel !== 'captions' ? 'mobile-hidden' : ''}`}>
+        <section className={`ed-captions${activePanel !== 'captions' ? ' mobile-hidden' : ''}`} aria-label="Captions">
           <CaptionListPanel
             subtitles={subtitles}
             selectedId={selectedId}
@@ -898,9 +843,9 @@ const VideoEditor = () => {
             onSelectSubtitle={(uid) => setSelectedId(uid)}
             onAddSubtitle={addSubtitle}
             onDelete={deleteSubtitle}
-            onRetranscribe={handleRetranscribe}
+            onRetranscribe={() => setRetranscribeOpen(true)}
             retranscribing={retranscribing}
-            onEditClick={() => setPropertiesTab('text')}
+            onEditClick={() => setPropertiesTab('style')}
             onUpdateSubtitle={updateSubtitle}
             onMergeToPrev={handleMergeToPrev}
             onMergeToNext={handleMergeToNext}
@@ -909,227 +854,145 @@ const VideoEditor = () => {
             onRemoveGaps={handleToggleRemoveGaps}
             onRechunk={handleRechunk}
           />
+        </section>
 
-          {!captionsCollapsed && (
-            <Timeline
-              subtitles={subtitles}
-              selectedId={selectedId}
-              currentTime={currentTime}
-              duration={duration}
-              isPlaying={isPlaying}
-              waveformPeaks={waveformPeaks}
-              onSelect={(uid) => {
-                setSelectedId(uid);
-                const found = subtitles.find((s) => s.id === uid);
-                if (found) seek(found.start);
-              }}
-              onSeek={seek}
-              onUpdateSubtitle={updateSubtitle}
+        <section className="ed-stage" aria-label="Preview">
+          <div className="ed-canvas">
+            <span
+              className="ed-preview-note"
+              title="The editor plays a lighter 540-pixel-wide copy so it loads fast. Exports use your original file."
+            >
+              <Info size={12} aria-hidden /> Preview copy
+            </span>
+            <VideoCanvas
+              videoSrc={videoSrc}
+              videoRef={videoRef}
+              captions={sortedSubtitles}
+              captionStyle={captionStyle}
+              onLoadedMetadata={handleLoadedMetadata}
+              onPause={() => setIsPlaying(false)}
+              onPlay={() => setIsPlaying(true)}
+              onEnded={() => setIsPlaying(false)}
+              onTogglePlay={togglePlay}
+              onMovePosition={moveCaptionPosition}
+              onResizeStyle={resizeCaptionStyle}
+              showSafeZone={showSafeZone}
             />
-          )}
-        </div>
-
-        {/* ── Center column (Video ONLY) ─────────────────────────────── */}
-        <div className="editor-center">
-          {/* Video preview:
-              • Portrait (9:16): fixed width = available_height × (9/16).
-                This eliminates black letterbox bars — video fills the panel exactly.
-                available_height = 100vh − header(48px) − padding(8px) (Timeline is gone!)
-              • Landscape: flex:1, fills remaining center space. */}
-          <div
-            className="video-preview-area"
-            style={isVertical ? {
-              flex: 1, /* Fixes missing height! The element now fills vertical space instead of collapsing to 0 */
-              width: 'calc((100vh - 48px - 8px) * 9 / 16)',
-              alignSelf: 'center', /* Center horizontally inside editor-center column */
-              minWidth: 180,
-            } : undefined}
-          >
-            <span className="preview-badge">Low Res Preview</span>
-
-            <div style={{ width: '100%', height: '100%', minHeight: 0 }}>
-              <VideoCanvas
-                videoSrc={videoSrc}
-                videoRef={videoRef}
-                captions={sortedSubtitles}
-                captionStyle={captionStyle}
-                onLoadedMetadata={handleLoadedMetadata}
-                onPause={() => setIsPlaying(false)}
-                onPlay={() => setIsPlaying(true)}
-                onEnded={() => setIsPlaying(false)}
-                onTogglePlay={togglePlay}
-                onMovePosition={moveCaptionPosition}
-                onResizeStyle={resizeCaptionStyle}
-                showSafeZone={showSafeZone}
-              />
-            </div>
           </div>
-        </div>
+          <Transport
+            videoRef={videoRef}
+            duration={duration}
+            isPlaying={isPlaying}
+            onTogglePlay={togglePlay}
+            onSeek={seek}
+            speed={speed}
+            onSpeed={setSpeed}
+            showSafeZone={showSafeZone}
+            onToggleSafeZone={() => setShowSafeZone((v) => !v)}
+          />
+        </section>
 
-        {/* ── Properties panel ─────────────────────────────────────────── */}
-        <div className={`properties-panel ${activePanel !== 'design' ? 'mobile-hidden' : ''}`}>
+        <aside className={`ed-inspector${activePanel !== 'design' ? ' mobile-hidden' : ''}`} aria-label="Caption settings">
           <CaptionPropertiesPanel
             captionStyle={captionStyle}
             onUpdateStyle={updateCaptionStyle}
             activeTab={propertiesTab}
             onTabChange={setPropertiesTab}
           />
+        </aside>
 
-          {/* Export footer */}
-          <div className="properties-footer">
-            <button
-              className="export-main-btn"
-              onClick={handleQuickExport}
-              disabled={exporting || saving || !canExport}
-            >
-              {exporting ? `Exporting ${exportProgress}%` : '⬇ Quick Export'}
-            </button>
-            <div style={{ display:'flex', gap:6 }}>
-              <button
-                className="export-secondary-btn"
-                onClick={handleExportSRT}
-                disabled={!canExport}
-              >
-                Export SRT
-              </button>
-              {exportPhase === 'done' && video?.outputUrl ? (
-                <button
-                  onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
-                  className="export-secondary-btn"
-                  style={{ flex: 1, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--accent)', color: 'var(--bg-primary)', fontWeight: 600, border: 'none' }}
-                >
-                  Download HD
-                </button>
-              ) : (
-                <button
-                  className="export-secondary-btn"
-                  onClick={handleHDExport}
-                  disabled={saving || exporting || !canExport}
-                  style={{ flex: 1 }}
-                >
-                  {saving ? `Rendering ${Math.round(exportProgress)}%` : 'HD Export'}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <section className={`ed-timeline${activePanel !== 'captions' ? ' mobile-hidden' : ''}`} aria-label="Timeline">
+          <Timeline
+            subtitles={subtitles}
+            selectedId={selectedId}
+            currentTime={currentTime}
+            duration={duration}
+            isPlaying={isPlaying}
+            waveformPeaks={waveformPeaks}
+            videoRef={videoRef}
+            onSelect={(uid) => {
+              setSelectedId(uid);
+              const found = subtitles.find((s) => s.id === uid);
+              if (found) seek(found.start);
+            }}
+            onSeek={seek}
+            onUpdateSubtitle={updateSubtitle}
+            onSplit={splitAtPlayhead}
+            canSplit={Boolean(splitTarget)}
+          />
+        </section>
       </div>
 
+      {/* Recording in the browser plays the video through in this tab, so it
+          is the one export that holds the screen. */}
       <ExportOverlay
-        phase={exporting ? 'recording' : exportPhase}
+        phase={exporting ? 'recording' : ''}
         progress={exportProgress}
         etaSeconds={exportEta}
-        note={exporting ? 'The video plays through in real time. Keep this tab open.' : null}
-        onCancel={() => { setExportPhase(''); setExportEta(null); }}
-        onDownload={video?.outputUrl
-          ? () => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')
-          : null}
+        note="The video plays through once in real time. Keep this tab open."
       />
 
-      {/* ═══ KEYBOARD SHORTCUTS MODAL ═══════════════════════════════════════ */}
-      {showShortcuts && (
-        <div
-          onClick={() => setShowShortcuts(false)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 300,
-            background: 'rgba(0,0,0,0.65)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border)',
-              borderRadius: 16,
-              padding: '28px 32px',
-              width: 440,
-              maxHeight: '80vh',
-              overflowY: 'auto',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Keyboard size={18} style={{ color: 'var(--accent)' }} />
-                <span style={{ fontWeight: 700, fontSize: 16 }}>Keyboard Shortcuts</span>
+      <Dialog
+        open={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        title="Your latest changes aren't saved"
+        description="We couldn't reach the server. If you leave now, edits since the last save are lost. We'll keep retrying while you stay."
+        actions={<>
+          <Button variant="secondary" onClick={() => navigate('/dashboard')}>Leave anyway</Button>
+          <Button variant="primary" data-autofocus onClick={() => setLeaveOpen(false)}>Stay and keep trying</Button>
+        </>}
+      />
+
+      <Dialog
+        open={retranscribeOpen}
+        onClose={() => setRetranscribeOpen(false)}
+        title="Transcribe this video again?"
+        description="New captions replace the current ones, including your text edits and word effects. You can undo this afterwards."
+        actions={<>
+          <Button variant="secondary" data-autofocus onClick={() => setRetranscribeOpen(false)}>Keep my captions</Button>
+          <Button variant="primary" onClick={() => { setRetranscribeOpen(false); handleRetranscribe(); }}>Transcribe again</Button>
+        </>}
+      />
+
+      <Dialog
+        open={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+        title="Keyboard shortcuts"
+        size="md"
+        actions={<Button variant="primary" onClick={() => setShowShortcuts(false)}>Done</Button>}
+      >
+        <div className="kb-list">
+          {[
+            { section: 'Playback' },
+            { keys: ['Space'], desc: 'Play or pause' },
+            { keys: ['K'], desc: 'Play or pause' },
+            { keys: ['J'], desc: 'Back 10 seconds' },
+            { keys: ['L'], desc: 'Forward 10 seconds' },
+            { keys: ['←'], desc: 'Back 5 seconds' },
+            { keys: ['→'], desc: 'Forward 5 seconds' },
+            { keys: ['Shift', '←'], desc: 'Back 1 second' },
+            { keys: ['Shift', '→'], desc: 'Forward 1 second' },
+            { section: 'Editing' },
+            { keys: ['⌘', 'Z'], desc: 'Undo' },
+            { keys: ['⌘', 'Shift', 'Z'], desc: 'Redo' },
+            { keys: ['S'], desc: 'Split the caption at the playhead' },
+            { keys: ['['], desc: 'Start the current word 50 ms earlier' },
+            { keys: [']'], desc: 'Start the current word 50 ms later' },
+            { section: 'Project' },
+            { keys: ['⌘', 'S'], desc: 'Save now (edits also save on their own)' },
+            { keys: ['⌘', 'E'], desc: 'Export the video' },
+            { keys: ['?'], desc: 'Show this list' },
+          ].map((item, i) => item.section
+            ? <div key={i} className="kb-section">{item.section}</div>
+            : (
+              <div key={i} className="kb-row">
+                <span>{item.desc}</span>
+                <span className="kb-keys">{item.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>
               </div>
-              <button
-                onClick={() => setShowShortcuts(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex', padding: 4, borderRadius: 6 }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {[
-              { section: 'Playback' },
-              { keys: ['Space'], desc: 'Play / Pause' },
-              { keys: ['K'], desc: 'Play / Pause' },
-              { keys: ['J'], desc: 'Back 10 seconds' },
-              { keys: ['L'], desc: 'Forward 10 seconds' },
-              { keys: ['←'], desc: 'Back 5 seconds' },
-              { keys: ['→'], desc: 'Forward 5 seconds' },
-              { keys: ['Shift', '←'], desc: 'Back 1 second' },
-              { keys: ['Shift', '→'], desc: 'Forward 1 second' },
-              { section: 'Caption Timing' },
-              { keys: ['['], desc: 'Move active word start −50ms' },
-              { keys: [']'], desc: 'Move active word start +50ms' },
-              { section: 'File' },
-              { keys: ['⌘/Ctrl', 'Z'], desc: 'Undo' },
-              { keys: ['⌘/Ctrl', 'Shift', 'Z'], desc: 'Redo' },
-              { keys: ['⌘/Ctrl', 'S'], desc: 'Save now (edits also save on their own)' },
-              { keys: ['⌘/Ctrl', 'E'], desc: 'Quick export video' },
-              { section: 'UI' },
-              { keys: ['?'], desc: 'Toggle shortcuts panel' },
-              { keys: ['Esc'], desc: 'Close modal' },
-            ].map((item, i) => {
-              if (item.section) {
-                return (
-                  <div key={i} style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginTop: i === 0 ? 0 : 16, marginBottom: 8 }}>
-                    {item.section}
-                  </div>
-                );
-              }
-              return (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)' }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{item.desc}</span>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    {item.keys.map((k, ki) => (
-                      <kbd key={ki} style={{
-                        background: 'var(--bg-tertiary)',
-                        border: '1px solid var(--border)',
-                        borderRadius: 5,
-                        padding: '2px 7px',
-                        fontSize: 11,
-                        fontFamily: 'var(--font-mono)',
-                        color: 'var(--text-secondary)',
-                        minWidth: 28,
-                        textAlign: 'center',
-                      }}>
-                        {k}
-                      </kbd>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-
-            <button
-              onClick={() => setShowShortcuts(false)}
-              style={{
-                marginTop: 20, width: '100%', padding: '10px',
-                background: 'var(--accent)', color: 'var(--text-inverse)',
-                border: 'none', borderRadius: 8,
-                fontWeight: 700, fontSize: 14, cursor: 'pointer',
-              }}
-            >
-              Got it
-            </button>
-          </div>
+            ))}
+          <p className="kb-note">On Windows and Linux, use Ctrl where it says ⌘.</p>
         </div>
-      )}
+      </Dialog>
     </div>
   );
 };

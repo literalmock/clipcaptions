@@ -49,7 +49,7 @@ const VideoCanvas = ({
   const offsetY = Math.round((container.height - displayH) / 2);
 
   return (
-    <div ref={containerRef} className="relative w-full h-full bg-black rounded-xl overflow-hidden">
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden">
       <video
         ref={videoRef}
         src={videoSrc}
