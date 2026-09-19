@@ -283,6 +283,29 @@ body {
 .header-btn-primary:active { transform: scale(0.97); }
 .header-btn-primary:disabled { background: var(--bg-elevated); color: var(--text-muted); cursor: not-allowed; }
 
+/* Save state next to the project name: quiet when saved, visible when not. */
+.header-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.header-save-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  transition: background var(--ease-fast);
+}
+.header-save-state.is-unsaved i,
+.header-save-state.is-saving i { background: var(--warning); }
+.header-save-state.is-error { color: var(--error); }
+.header-save-state.is-error i { background: var(--error); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn:disabled:hover { background: none; color: var(--text-muted); }
+
 .header-time {
   font-family: var(--font-mono);
   font-size: 12px;

@@ -19,6 +19,8 @@ import CaptionListPanel from '../components/editor/CaptionListPanel';
 import Timeline from '../components/editor/Timeline';
 import ExportOverlay from '../components/editor/ExportOverlay';
 import { createEta } from '../editor/eta';
+import { useAutosave } from '../editor/persistence';
+import { useHistory } from '../editor/history';
 
 import {
   Captions,
@@ -32,6 +34,8 @@ import {
   Keyboard,
   Frame,
   X,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 
 import {
@@ -39,7 +43,6 @@ import {
   normalizeSubtitle,
   normalizeToLatin,
   parseSrtToSubtitles,
-  subtitlesToSrt,
 } from '../utils/subtitles';
 import {
   findCaptionAt,
@@ -140,6 +143,17 @@ const VideoEditor = () => {
 
   /* Active word index (for caption list highlighting) */
   const activeWordIndex = useActiveWordIndex(activeSubtitle, videoRef);
+
+  /* ── Saving and undo ─────────────────────────────────────────────────────
+     Both start from the document as it loaded, once any legacy duration
+     fix-up has run, so opening a project is neither an edit nor a save. */
+  const docReady = !loading && Boolean(video) && video.status !== 'failed' && !needsDurationSync;
+  const { status: saveStatus, flush: flushSave } = useAutosave({
+    videoId: video?._id, subtitles, captionStyle, ready: docReady,
+  });
+  const { undo, redo, canUndo, canRedo } = useHistory({
+    subtitles, captionStyle, setSubtitles, setCaptionStyle, ready: docReady,
+  });
 
   /* ── Data load ───────────────────────────────────────────────────────── */
   useEffect(() => {
@@ -260,21 +274,14 @@ const VideoEditor = () => {
     if (v) { v.currentTime = t; setCurrentTime(t); }
   }, []);
 
-  /* Quick save (Cmd+S) — just saves SRT silently */
-  const handleQuickSave = useCallback(async () => {
-    if (!video?._id || !subtitles.length) return;
-    try {
-      const normalized = subtitles
-        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
-        .sort((a, b) => a.start - b.start);
-      await api.post('/video/save-subtitles', {
-        videoId: video._id,
-        subtitles: normalized,
-        srt: subtitlesToSrt(normalized),
-        captionStyle,
-      });
-    } catch { /* silent save */ }
-  }, [video, subtitles, captionStyle]);
+  /* ⌘S saves now instead of waiting for the edit to settle. */
+  const handleQuickSave = useCallback(() => { flushSave(); }, [flushSave]);
+
+  /* Back waits for the last change to reach the server. */
+  const leaveEditor = useCallback(async () => {
+    const saved = await flushSave();
+    if (saved || window.confirm("Your latest changes couldn't be saved. Leave anyway?")) navigate('/dashboard');
+  }, [flushSave, navigate]);
 
   /* Adjust active word start timing ±ms */
   const adjustActiveWordTiming = useCallback((delta) => {
@@ -319,6 +326,8 @@ const VideoEditor = () => {
         case 'KeyK':        cb.togglePlay(); break;
         case 'KeyL':        if (v) cb.seek(Math.min(cb.duration, v.currentTime + 10)); break;
         case 'KeyS':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickSave?.(); } break;
+        case 'KeyZ':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); if (e.shiftKey) cb.redo(); else cb.undo(); } break;
+        case 'KeyY':        if (e.ctrlKey) { e.preventDefault(); cb.redo(); } break;
         case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickExport?.(); } break;
         case 'BracketLeft':  cb.adjustActiveWordTiming?.(-0.05); break;
         case 'BracketRight': cb.adjustActiveWordTiming?.(0.05);  break;
@@ -674,14 +683,8 @@ const VideoEditor = () => {
       setExportEta(null);
       etaRef.current.reset();
       setError('');
-      const normalized = subtitles
-        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
-        .sort((a, b) => a.start - b.start);
-      const srt = subtitlesToSrt(normalized);
-      const { data: saveData } = await api.post('/video/save-subtitles', {
-        videoId: video._id, subtitles: normalized, srt, captionStyle,
-      });
-      setVideo(saveData.video);
+      // The render reads what the server holds, so it has to hold the latest.
+      if (!(await flushSave())) throw new Error("Couldn't save your captions, so the export didn't start. Check your connection and try again.");
       setExportPhase('queued');
       await api.post('/video/render', { videoId: video._id });
       clearInterval(pollRef.current);
@@ -704,15 +707,15 @@ const VideoEditor = () => {
         } catch { /* keep polling */ }
       }, 1200);
     } catch (err) {
-      setExportPhase(''); setError(err.response?.data?.message || 'Export failed'); setSaving(false);
+      setExportPhase(''); setError(err.response?.data?.message || err.message || 'Export failed'); setSaving(false);
     }
-  }, [video, subtitles, captionStyle]);
+  }, [video, subtitles, flushSave]);
 
   const canExport = subtitles.length > 0;
 
   // Populate the keyboard callback ref every render (all useCallbacks now defined)
   keyCbRef.current = {
-    togglePlay, seek, handleQuickSave, handleQuickExport, adjustActiveWordTiming, duration,
+    togglePlay, seek, handleQuickSave, handleQuickExport, adjustActiveWordTiming, duration, undo, redo,
   };
 
   /* ── Loading / error states ──────────────────────────────────────────── */
@@ -741,7 +744,7 @@ const VideoEditor = () => {
       <header className="editor-header">
         {/* Left */}
         <div className="header-left">
-          <button className="header-back-btn" onClick={() => navigate('/dashboard')}>
+          <button className="header-back-btn" onClick={leaveEditor}>
             <ArrowLeft size={15} />
             Back
           </button>
@@ -750,6 +753,17 @@ const VideoEditor = () => {
           {video?.title && (
             <span className="header-project-name">{video.title}</span>
           )}
+          <span className={`header-save-state is-${saveStatus}`} role="status" aria-live="polite">
+            <i />
+            {{ saved: 'Saved', unsaved: 'Unsaved changes', saving: 'Saving…', error: 'Not saved, retrying' }[saveStatus]}
+          </span>
+          <div className="header-divider" />
+          <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
+            <Undo2 size={15} />
+          </button>
+          <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
+            <Redo2 size={15} />
+          </button>
         </div>
 
         {/* Center — playback controls */}
@@ -1063,7 +1077,9 @@ const VideoEditor = () => {
               { keys: ['['], desc: 'Move active word start −50ms' },
               { keys: [']'], desc: 'Move active word start +50ms' },
               { section: 'File' },
-              { keys: ['⌘/Ctrl', 'S'], desc: 'Quick save captions' },
+              { keys: ['⌘/Ctrl', 'Z'], desc: 'Undo' },
+              { keys: ['⌘/Ctrl', 'Shift', 'Z'], desc: 'Redo' },
+              { keys: ['⌘/Ctrl', 'S'], desc: 'Save now (edits also save on their own)' },
               { keys: ['⌘/Ctrl', 'E'], desc: 'Quick export video' },
               { section: 'UI' },
               { keys: ['?'], desc: 'Toggle shortcuts panel' },
