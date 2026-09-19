@@ -54,7 +54,7 @@ const FloatingInput = ({ id, label, type: initialType, value, onChange, error, a
           transition={{ duration: 0.2, ease: 'easeOut' }}
           style={{
             position: 'absolute', left: 16, pointerEvents: 'none',
-            fontFamily: 'Inter, sans-serif', fontWeight: 500, zIndex: 1, lineHeight: 1,
+            fontFamily: 'inherit', fontWeight: 500, zIndex: 1, lineHeight: 1,
           }}
         >
           {label}
@@ -77,7 +77,7 @@ const FloatingInput = ({ id, label, type: initialType, value, onChange, error, a
             paddingRight: isPassword ? 48 : 16,
             background: 'transparent', border: 'none', outline: 'none',
             color: 'white', fontSize: 14,
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: 'inherit',
             boxSizing: 'border-box',
           }}
         />
@@ -116,7 +116,7 @@ const FloatingInput = ({ id, label, type: initialType, value, onChange, error, a
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            style={{ color: 'rgb(239,68,68)', fontSize: 11, marginTop: 4, marginLeft: 4, fontFamily: 'Inter, sans-serif' }}
+            style={{ color: 'rgb(239,68,68)', fontSize: 11, marginTop: 4, marginLeft: 4, fontFamily: 'inherit' }}
           >
             {error}
           </motion.p>
@@ -209,7 +209,7 @@ const Login = () => {
         minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
         position: 'relative', overflow: 'hidden',
         background: 'radial-gradient(ellipse at 20% 50%, #0d0f1a 0%, #060810 50%, #000005 100%)',
-        fontFamily: 'Inter, sans-serif',
+        fontFamily: 'inherit',
       }}
     >
       {/* Cursor glow */}
@@ -371,7 +371,7 @@ const Login = () => {
                   ? 'rgba(99,102,241,0.4)'
                   : 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
                 color: 'white', fontSize: 15, fontWeight: 600,
-                fontFamily: 'Inter, sans-serif',
+                fontFamily: 'inherit',
                 cursor: loading ? 'not-allowed' : 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 boxShadow: loading ? 'none' : '0 4px 20px rgba(99,102,241,0.3)',
@@ -404,7 +404,7 @@ const Login = () => {
            style={{ display: 'flex', alignItems: 'center', margin: '24px 0', gap: 12 }}
         >
           <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.08)' }} />
-          <span style={{ fontSize: 12, color: 'rgba(156,163,175,0.8)', fontFamily: 'Inter, sans-serif' }}>OR</span>
+          <span style={{ fontSize: 12, color: 'rgba(156,163,175,0.8)', fontFamily: 'inherit' }}>OR</span>
           <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.08)' }} />
         </motion.div>
 
@@ -422,7 +422,7 @@ const Login = () => {
             borderRadius: 13, border: '1px solid rgba(255,255,255,0.1)',
             background: 'rgba(255,255,255,0.03)',
             color: 'white', fontSize: 14, fontWeight: 500,
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: 'inherit',
             cursor: googleLoading ? 'not-allowed' : 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
             transition: 'all 0.3s',

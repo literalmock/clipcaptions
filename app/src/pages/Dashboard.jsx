@@ -3,6 +3,7 @@ import api from '../api/axios';
 import VideoCard from '../components/VideoCard';
 import UploadZone from '../components/UploadZone';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/ui/toastContext';
 
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -16,6 +17,7 @@ const Blob = ({ style, animate, transition }) => (
 
 const Dashboard = () => {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -99,7 +101,7 @@ const Dashboard = () => {
       setVideos((prev) => prev.filter((v) => v._id !== deletingId));
       setDeletingId(null);
     } catch (err) {
-      alert('Failed to delete video: ' + (err.response?.data?.message || err.message));
+      toast({ tone: 'error', title: "Couldn't delete the project", description: err.response?.data?.message || err.message });
       setDeletingId(null);
     }
   };

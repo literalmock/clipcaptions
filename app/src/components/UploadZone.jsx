@@ -364,10 +364,10 @@ const UploadZone = ({ onUploadComplete }) => {
     if (fileRejections && fileRejections.length > 0) {
       const error = fileRejections[0].errors[0];
       if (error.code === 'file-too-large') {
-        window.alert('File too large. Maximum size is 250 MB.');
-        setError('File too large. Maximum size is 250 MB.');
+        setError(`This file is ${formatFileSize(fileRejections[0].file.size)}. The limit is 250 MB.`);
+      } else if (error.code === 'file-invalid-type') {
+        setError('That file isn\'t a video we can read. Use MP4, MOV, MKV, WebM or AVI.');
       } else {
-        window.alert(error.message);
         setError(error.message);
       }
       return;
@@ -379,8 +379,9 @@ const UploadZone = ({ onUploadComplete }) => {
     try {
       const duration = await getVideoDuration(file);
       if (duration > 300) { // 5 minutes = 300 seconds
-        window.alert('Video is too long. Maximum duration is 5 minutes.');
-        setError('Video is too long. Maximum duration is 5 minutes.');
+        const m = Math.floor(duration / 60);
+        const sec = String(Math.round(duration % 60)).padStart(2, '0');
+        setError(`This video is ${m}:${sec} long. The limit is 5:00.`);
         return;
       }
     } catch (err) {

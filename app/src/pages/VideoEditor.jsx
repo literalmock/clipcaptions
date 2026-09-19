@@ -738,7 +738,7 @@ const VideoEditor = () => {
      RENDER
   ═══════════════════════════════════════════════════════════════════════ */
   return (
-    <div className="editor-root">
+    <div className="editor-root studio">
 
       {/* ═══ HEADER BAR ════════════════════════════════════════════════════ */}
       <header className="editor-header">
