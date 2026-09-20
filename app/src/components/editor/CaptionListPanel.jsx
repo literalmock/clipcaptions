@@ -137,56 +137,27 @@ const ContextMenu = ({
   const top  = Math.min(y, window.innerHeight - 360);
 
   return (
-    <div
-      ref={ref}
-      style={{
-        position: 'fixed', left, top, width: 210,
-        background: '#1a1a1f',
-        border: '1px solid rgba(255,255,255,0.1)',
-        borderRadius: 10,
-        boxShadow: '0 16px 48px rgba(0,0,0,0.7)',
-        zIndex: 9999, overflow: 'hidden', padding: '4px 0',
-      }}
-    >
-      {/* Word chip header */}
-      <div style={{ padding: '8px 12px 6px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <span style={{ fontSize: 11, color: '#9ca3af' }}>Word</span>
-        <span style={{
-          marginLeft: 6, fontSize: 12, fontWeight: 600, color: '#fff',
-          background: 'rgba(255,255,255,0.08)', padding: '1px 8px', borderRadius: 4,
-        }}>
-          {word?.word}
-        </span>
+    <div ref={ref} className="cm-menu" style={{ left, top }} role="menu">
+      <div className="cm-head">
+        <span>Word</span>
+        <b>{word?.word}</b>
       </div>
 
       {menuItems.map((item, i) => {
-        if (item.divider) return (
-          <div key={i} style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '3px 0' }} />
-        );
+        if (item.divider) return <div key={i} className="cm-divider" />;
         return (
           <button
             key={i}
+            role="menuitem"
+            className={`cm-item${item.active ? ' is-on' : ''}`}
             onClick={item.disabled ? undefined : item.onClick}
             disabled={item.disabled}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 10,
-              width: '100%', padding: '7px 12px',
-              background: item.active ? 'rgba(255,255,255,0.06)' : 'none',
-              border: 'none', cursor: item.disabled ? 'not-allowed' : 'pointer',
-              color: item.disabled ? '#4b5563' : (item.color || '#e5e7eb'),
-              fontSize: 12, textAlign: 'left', transition: 'background 0.12s',
-            }}
-            onMouseEnter={e => { if (!item.disabled) e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; }}
-            onMouseLeave={e => { e.currentTarget.style.background = item.active ? 'rgba(255,255,255,0.06)' : 'none'; }}
+            style={item.color ? { '--cm-accent': item.color } : undefined}
           >
-            <span style={{ opacity: item.disabled ? 0.35 : 1 }}>{item.icon}</span>
-            <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontWeight: 500 }}>{item.label}</span>
-              {item.sublabel && (
-                <span style={{ fontSize: 10, color: '#6b7280', display: 'block', marginTop: 1 }}>
-                  {item.sublabel}
-                </span>
-              )}
+            <span className="cm-icon">{item.icon}</span>
+            <span className="cm-text">
+              <b>{item.label}</b>
+              {item.sublabel && <span>{item.sublabel}</span>}
             </span>
           </button>
         );
@@ -500,104 +471,71 @@ const CaptionListPanel = ({
 
       {/* ── Tools dropdown (fixed position — escapes overflow:hidden) ── */}
       {toolsOpen && (
-        <div
-          ref={toolsDropRef}
-          style={{
-            position: 'fixed',
-            top: toolsPos.top,
-            left: toolsPos.left,
-            width: 280,
-            zIndex: 9000,
-            background: '#18181c',
-            border: '1px solid rgba(255,255,255,0.12)',
-            borderRadius: 12,
-            boxShadow: '0 20px 60px rgba(0,0,0,0.8)',
-            overflow: 'hidden',
-          }}
-        >
-          {/* DISPLAY SETTINGS */}
-          <div style={{ padding: '8px 14px 6px', fontSize: 9, fontWeight: 700, color: '#6b7280', letterSpacing: '0.08em', textTransform: 'uppercase', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            Display Settings
-          </div>
-          <div style={{ padding: '10px 14px 14px', display: 'flex', gap: 10, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            {/* Words per line */}
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 10, color: '#9ca3af', marginBottom: 5 }}>Words</div>
+        <div ref={toolsDropRef} className="tm-menu" style={{ top: toolsPos.top, left: toolsPos.left }}>
+          <div className="tm-section">How captions are split</div>
+          <div className="tm-grid">
+            <label className="tm-field">
+              <span>Words a line</span>
               <select
+                className="prop-select"
                 value={maxWords}
                 onChange={e => { const v = Number(e.target.value); setMaxWords(v); triggerRechunk({ maxWords: v }); }}
-                style={{ width: '100%', background: '#0f0f13', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 6, padding: '5px 6px', color: '#fff', fontSize: 12 }}
               >
-                {[2, 3, 4, 5, 6, 8, 10].map(n => <option key={n} value={n}>{n} Words</option>)}
+                {[2, 3, 4, 5, 6, 8, 10].map(n => <option key={n} value={n}>{n}</option>)}
               </select>
-            </div>
-            {/* Max Chars */}
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 10, color: '#9ca3af', marginBottom: 5 }}>Max Chars</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <input
-                  type="number" min={0} max={120} value={maxChars}
-                  onChange={e => { const v = Number(e.target.value); setMaxChars(v); triggerRechunk({ maxChars: v }); }}
-                  style={{ width: '100%', background: '#0f0f13', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 6, padding: '5px 6px', color: '#fff', fontSize: 12, textAlign: 'center' }}
-                />
-                <button onClick={() => { setMaxChars(24); triggerRechunk({ maxChars: 24 }); }} style={{ color: '#6b7280', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}>⟳</button>
-              </div>
-            </div>
-            {/* Lines per block */}
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 10, color: '#9ca3af', marginBottom: 5 }}>Lines</div>
+            </label>
+
+            <label className="tm-field">
+              <span>Characters</span>
+              <input
+                className="prop-select"
+                type="number" min={0} max={120} value={maxChars}
+                onChange={e => { const v = Number(e.target.value); setMaxChars(v); triggerRechunk({ maxChars: v }); }}
+              />
+            </label>
+
+            <label className="tm-field">
+              <span>Lines a caption</span>
               <select
+                className="prop-select"
                 value={linesPerBlock}
                 onChange={e => { const v = Number(e.target.value); setLinesPerBlock(v); triggerRechunk({ linesPerBlock: v }); }}
-                style={{ width: '100%', background: '#0f0f13', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 6, padding: '5px 6px', color: '#fff', fontSize: 12 }}
               >
-                <option value={1}>1 Line</option>
-                <option value={2}>2 Lines</option>
-                <option value={3}>3 Lines</option>
+                <option value={1}>1</option>
+                <option value={2}>2</option>
+                <option value={3}>3</option>
               </select>
-            </div>
+            </label>
           </div>
 
-          {/* ACTIONS */}
-          <div style={{ padding: '8px 14px 4px', fontSize: 9, fontWeight: 700, color: '#6b7280', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-            Actions
-          </div>
+          <div className="tm-section">Apply to every caption</div>
           {[
-            { key: 'punctuation', label: 'Remove Punctuation',     sublabel: 'Strip all punctuation for a cleaner, minimal look',        fn: onRemovePunctuation },
-            { key: 'emphasis',    label: 'Remove Emphasis',         sublabel: 'Remove all text emphasis for uniform appearance',           fn: onRemoveEmphasis },
-            { key: 'gaps',        label: 'Remove Gaps in Captions', sublabel: 'Eliminate gaps between captions for seamless flow',         fn: onRemoveGaps },
-          ].map(({ key, label, sublabel, fn }) => {
+            { key: 'punctuation', label: 'Remove punctuation', sublabel: 'Cleaner, the way most short-form captions are set' },
+            { key: 'emphasis', label: 'Remove emphasis', sublabel: 'Clears every Emphasize and Spotlight' },
+            { key: 'gaps', label: 'Close the gaps', sublabel: 'Each caption runs until the next one starts' },
+          ].map(({ key, label, sublabel }) => {
+            const fn = { punctuation: onRemovePunctuation, emphasis: onRemoveEmphasis, gaps: onRemoveGaps }[key];
             const isOn = activeTools[key];
             return (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: isOn ? '#e5e7eb' : '#e5e7eb', fontWeight: 500 }}>{label}</div>
-                  <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2, lineHeight: 1.4 }}>{sublabel}</div>
-                </div>
-                {/* Toggle pill */}
-                <button
-                  onClick={() => toggleTool(key, fn)}
-                  title={isOn ? `Undo: ${label}` : `Apply: ${label}`}
-                  style={{
-                    flexShrink: 0, width: 42, height: 24, borderRadius: 12,
-                    background: isOn ? '#7c3aed' : 'rgba(255,255,255,0.08)',
-                    border: isOn ? '1px solid #7c3aed' : '1px solid rgba(255,255,255,0.14)',
-                    cursor: 'pointer', position: 'relative', transition: 'all 0.2s',
-                  }}
-                >
-                  <span style={{
-                    position: 'absolute', top: 4, left: isOn ? 21 : 4,
-                    width: 14, height: 14, borderRadius: '50%', background: '#fff',
-                    transition: 'left 0.22s', boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
-                  }} />
-                </button>
-              </div>
+              <button
+                key={key}
+                type="button"
+                className="tm-toggle"
+                role="switch"
+                aria-checked={isOn}
+                onClick={() => toggleTool(key, fn)}
+                title={isOn ? `Undo: ${label}` : `Apply: ${label}`}
+              >
+                <span className="tm-toggle-text">
+                  <b>{label}</b>
+                  <span>{sublabel}</span>
+                </span>
+                <span className="prop-toggle-track"><span className="prop-toggle-thumb" /></span>
+              </button>
             );
           })}
 
-          <div style={{ padding: '7px 12px', borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: 10, color: '#4b5563', fontStyle: 'italic' }}>
-            Actions are applied to all captions immediately.
-          </div>
+          <p className="tm-note">Applied straight away. ⌘Z undoes it.</p>
         </div>
       )}
     </div>
