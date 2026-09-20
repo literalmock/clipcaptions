@@ -127,7 +127,7 @@ const ContextMenu = ({
       icon: <Trash2 size={13} />,
       label: 'Delete',
       sublabel: 'Remove this caption block',
-      color: '#f87171',
+      color: 'var(--error)',
       onClick: () => { onDelete(sub.id); onClose(); },
     },
   ];
