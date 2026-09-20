@@ -1,627 +1,410 @@
-import { useState, useCallback, useEffect } from 'react';
-import { useDropzone } from 'react-dropzone';
-import api from '../api/axios';
+// Upload, in the four states it really has: choose a file, send it, wait for
+// the transcript, open the editor. Each one replaces the last in the same
+// card, so the flow reads as one thing happening.
+//
+// The language is chosen before the drop and remembered, rather than in a
+// modal that interrupts it. Sending can be cancelled. Nothing here invents a
+// percentage the server does not report.
 
-const LANGUAGE_OPTIONS = [
-  {
-    value: 'hinglish',
-    label: 'Hinglish',
-    desc: 'Hindi + English mixed (Roman script)',
-    flag: '🇮🇳🇬🇧',
-  },
-  {
-    value: 'english',
-    label: 'English',
-    desc: 'English only',
-    flag: '🇬🇧',
-  },
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDropzone } from 'react-dropzone';
+import { useNavigate } from 'react-router-dom';
+import { Upload, FileVideo, AlertCircle, Check, Settings2 } from 'lucide-react';
+import api from '../api/axios';
+import { Button } from './ui/Button';
+import { Progress } from './ui/Status';
+import ProcessingStages from './ProcessingStages';
+import { useVideoStatus } from '../lib/useVideoStatus';
+import { formatDuration } from '../editor/eta';
+
+const LANGUAGES = [
+  { value: 'hinglish', label: 'Hinglish', desc: 'Hindi and English mixed, in Roman script' },
+  { value: 'english', label: 'English', desc: 'English only' },
 ];
 
-const MAX_FILE_SIZE = 250 * 1024 * 1024; // 250 MB
-const CLOUDINARY_DIRECT_LIMIT = 100 * 1024 * 1024; // 100 MB account cap on current plan
-const CHUNK_SIZE = 20 * 1024 * 1024; // 20 MB chunks
-const R2_MULTIPART_CHUNK_SIZE = 16 * 1024 * 1024; // 16 MB parts
+const MAX_FILE_SIZE = 250 * 1024 * 1024;       // 250 MB
+const MAX_DURATION = 300;                       // 5 minutes
+const CLOUDINARY_DIRECT_LIMIT = 100 * 1024 * 1024;
+const CHUNK_SIZE = 20 * 1024 * 1024;
+const R2_MULTIPART_CHUNK_SIZE = 16 * 1024 * 1024;
 const R2_MULTIPART_CONCURRENCY = 4;
+const LANGUAGE_KEY = 'clipcaptions.language';
 
-const formatFileSize = (size) => {
+const formatSize = (size) => {
   if (!size) return '0 MB';
   const mb = size / (1024 * 1024);
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
 };
 
-const getLanguageLabel = (value) =>
-  LANGUAGE_OPTIONS.find((option) => option.value === value)?.label || 'Hinglish';
+const formatClock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
-/**
- * Upload a single chunk to Cloudinary with Content-Range header.
- * Returns parsed JSON response (final chunk returns full upload result).
- */
-const uploadChunk = (url, formData, chunk, start, end, total, uniqueId) =>
+const wasCancelled = (err) => err?.name === 'AbortError' || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED';
+
+/** XHR as a promise, abortable through `signal`, reporting bytes sent. */
+const send = ({ url, method = 'POST', body, headers, signal, onProgress, parse = true }) =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.setRequestHeader('X-Unique-Upload-Id', uniqueId);
-    xhr.setRequestHeader('Content-Range', `bytes ${start}-${end - 1}/${total}`);
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
 
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener('abort', onAbort);
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded); };
+    xhr.onabort = () => { cleanup(); reject(new DOMException('Upload cancelled', 'AbortError')); };
+    xhr.onerror = () => { cleanup(); reject(new Error('The connection dropped while uploading.')); };
     xhr.onload = () => {
+      cleanup();
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText));
-      } else {
-        try {
-          const errBody = JSON.parse(xhr.responseText);
-          reject(new Error(errBody.error?.message || 'Chunk upload failed'));
-        } catch {
-          reject(new Error('Chunk upload failed'));
-        }
+        if (!parse) return resolve(xhr);
+        try { return resolve(JSON.parse(xhr.responseText)); } catch { return resolve({}); }
       }
+      let message = `The upload was refused (${xhr.status}).`;
+      try { message = JSON.parse(xhr.responseText)?.error?.message || message; } catch { /* keep the status */ }
+      reject(new Error(message));
     };
-    xhr.onerror = () => reject(new Error('Network error during upload'));
-
-    const data = new FormData();
-    for (const [key, val] of formData.entries()) data.append(key, val);
-    data.append('file', chunk);
-    xhr.send(data);
+    xhr.send(body);
   });
 
-const uploadR2Part = (url, chunk, onProgress) =>
-  new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded);
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        const etag = xhr.getResponseHeader('ETag') || xhr.getResponseHeader('etag');
-        if (!etag) {
-          reject(new Error('R2 upload completed without an ETag header. Check the bucket CORS exposed headers.'));
-          return;
-        }
-        resolve(etag.replace(/^"|"$/g, ''));
-      } else {
-        reject(new Error(`R2 part upload failed with status ${xhr.status}`));
-      }
-    };
-
-    xhr.onerror = () => reject(new Error('Network error during R2 upload'));
-    xhr.send(chunk);
-  });
-
-const uploadFileToR2 = async ({ file, selectedLanguage, selectedProvider, setProgress }) => {
+/** Big files: straight to storage in parts, four at a time. */
+const uploadToR2 = async ({ file, language, provider, signal, onBytes }) => {
   const { data: created } = await api.post('/video/r2/multipart/create', {
-    fileName: file.name,
-    mimeType: file.type || 'video/mp4',
-    sizeBytes: file.size,
-  });
+    fileName: file.name, mimeType: file.type || 'video/mp4', sizeBytes: file.size,
+  }, { signal });
 
   const totalParts = Math.ceil(file.size / R2_MULTIPART_CHUNK_SIZE);
-  const partProgress = new Array(totalParts).fill(0);
+  const partLoaded = new Array(totalParts).fill(0);
   const parts = new Array(totalParts);
-  let nextPartIndex = 0;
+  let next = 0;
+  const report = () => onBytes(partLoaded.reduce((a, b) => a + b, 0));
 
-  const updateProgress = () => {
-    const loaded = partProgress.reduce((sum, value) => sum + value, 0);
-    setProgress(Math.min(99, Math.round((loaded * 100) / file.size)));
-  };
-
-  const uploadNext = async () => {
-    while (nextPartIndex < totalParts) {
-      const partIndex = nextPartIndex;
-      nextPartIndex += 1;
-
-      const partNumber = partIndex + 1;
-      const start = partIndex * R2_MULTIPART_CHUNK_SIZE;
+  const worker = async () => {
+    while (next < totalParts) {
+      const i = next++;
+      const start = i * R2_MULTIPART_CHUNK_SIZE;
       const end = Math.min(start + R2_MULTIPART_CHUNK_SIZE, file.size);
-      const chunk = file.slice(start, end);
 
       const { data: signed } = await api.post('/video/r2/multipart/part-url', {
-        key: created.key,
-        uploadId: created.uploadId,
-        partNumber,
-      });
+        key: created.key, uploadId: created.uploadId, partNumber: i + 1,
+      }, { signal });
 
-      const etag = await uploadR2Part(signed.url, chunk, (loaded) => {
-        partProgress[partIndex] = loaded;
-        updateProgress();
+      const xhr = await send({
+        url: signed.url, method: 'PUT', body: file.slice(start, end), signal, parse: false,
+        onProgress: (loaded) => { partLoaded[i] = loaded; report(); },
       });
-
-      partProgress[partIndex] = end - start;
-      parts[partIndex] = { partNumber, etag };
-      updateProgress();
+      const etag = xhr.getResponseHeader('ETag') || xhr.getResponseHeader('etag');
+      if (!etag) throw new Error('Storage did not confirm the upload. Check the bucket CORS settings.');
+      parts[i] = { partNumber: i + 1, etag: etag.replace(/^"|"$/g, '') };
+      partLoaded[i] = end - start;
+      report();
     }
   };
 
   try {
-    await Promise.all(
-      Array.from(
-        { length: Math.min(R2_MULTIPART_CONCURRENCY, totalParts) },
-        () => uploadNext(),
-      ),
-    );
-
+    await Promise.all(Array.from({ length: Math.min(R2_MULTIPART_CONCURRENCY, totalParts) }, worker));
     const { data } = await api.post('/video/r2/multipart/complete', {
-      key: created.key,
-      uploadId: created.uploadId,
-      parts,
-      title: file.name,
-      language: selectedLanguage,
-      provider: selectedProvider || undefined,
-      sizeBytes: file.size,
+      key: created.key, uploadId: created.uploadId, parts,
+      title: file.name, language, provider: provider || undefined, sizeBytes: file.size,
     });
-
-    return data;
+    return data.video;
   } catch (err) {
-    try {
-      await api.post('/video/r2/multipart/abort', {
-        key: created.key,
-        uploadId: created.uploadId,
-      });
-    } catch {
-      // best-effort cleanup; surface the original upload error
-    }
+    // Leave no half-finished upload behind, cancelled or failed.
+    api.post('/video/r2/multipart/abort', { key: created.key, uploadId: created.uploadId }).catch(() => {});
     throw err;
   }
 };
 
-const getVideoDuration = (file) =>
-  new Promise((resolve, reject) => {
-    const video = document.createElement('video');
-    video.preload = 'metadata';
-    video.onloadedmetadata = () => {
-      URL.revokeObjectURL(video.src);
-      resolve(video.duration);
-    };
-    video.onerror = () => {
-      URL.revokeObjectURL(video.src);
-      reject(new Error('Invalid video file'));
-    };
-    video.src = URL.createObjectURL(file);
+/** Smaller files: Cloudinary, in one request or in chunks, then registered. */
+const uploadToCloudinary = async ({ file, language, provider, signal, onBytes }) => {
+  const { data: sig } = await api.get(`/video/upload-signature?sizeBytes=${file.size}`, { signal });
+  const url = `https://api.cloudinary.com/v1_1/${sig.cloudName}/video/upload`;
+  const fields = {
+    api_key: sig.apiKey, timestamp: sig.timestamp, signature: sig.signature,
+    folder: sig.folder, resource_type: 'video',
+  };
+  const form = (blob) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    fd.append('file', blob);
+    return fd;
+  };
+
+  let result;
+  if (file.size <= CHUNK_SIZE) {
+    result = await send({ url, body: form(file), signal, onProgress: onBytes });
+  } else {
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let done = 0;
+    for (let start = 0; start < file.size; start += CHUNK_SIZE) {
+      const end = Math.min(start + CHUNK_SIZE, file.size);
+      const base = done;
+      result = await send({
+        url, body: form(file.slice(start, end)), signal,
+        headers: { 'X-Unique-Upload-Id': uniqueId, 'Content-Range': `bytes ${start}-${end - 1}/${file.size}` },
+        onProgress: (loaded) => onBytes(base + loaded),
+      });
+      done = end;
+      onBytes(done);
+    }
+  }
+
+  const { data } = await api.post('/video/register', {
+    cloudinaryUrl: result.secure_url,
+    cloudinaryPublicId: result.public_id,
+    sizeBytes: file.size,
+    title: file.name,
+    language,
+    provider: provider || undefined,
   });
+  return data.video;
+};
+
+const readDuration = (file) => new Promise((resolve, reject) => {
+  const el = document.createElement('video');
+  el.preload = 'metadata';
+  el.onloadedmetadata = () => { URL.revokeObjectURL(el.src); resolve(el.duration); };
+  el.onerror = () => { URL.revokeObjectURL(el.src); reject(new Error('unreadable')); };
+  el.src = URL.createObjectURL(file);
+});
 
 const UploadZone = ({ onUploadComplete }) => {
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [phase, setPhase] = useState('');
+  const navigate = useNavigate();
+  const [stage, setStage] = useState('idle'); // idle | uploading | processing | ready
+  const [file, setFile] = useState(null);
+  const [sent, setSent] = useState(0);
+  const [videoId, setVideoId] = useState(null);
   const [error, setError] = useState(null);
-
-  const [language, setLanguage] = useState('hinglish');
+  const [language, setLanguage] = useState(() => localStorage.getItem(LANGUAGE_KEY) || 'hinglish');
   const [provider, setProvider] = useState('');
   const [providers, setProviders] = useState([]);
-  const [pendingFile, setPendingFile] = useState(null);
-  const [showLanguagePopup, setShowLanguagePopup] = useState(false);
-  const [activeUpload, setActiveUpload] = useState(null);
+  const startedAt = useRef(0);
+  const abortRef = useRef(null);
 
-  // Load available providers from the server on mount
+  useEffect(() => { localStorage.setItem(LANGUAGE_KEY, language); }, [language]);
+
+  // Which transcription engines this server can actually reach.
   useEffect(() => {
+    let live = true;
     api.get('/video/transcription/providers')
       .then(({ data }) => {
+        if (!live) return;
         const available = (data.providers || []).filter((p) => p.hasKey);
         setProviders(available);
-        // Default: prefer 'hinglish' provider for Indian languages, otherwise first available
-        if (available.length > 0) {
-          const hinglish = available.find((p) => p.id === 'hinglish');
-          const sarvam   = available.find((p) => p.id === 'sarvam');
-          setProvider((hinglish || sarvam || available[0]).id);
-        }
+        setProvider((p) => p || available[0]?.id || '');
       })
       .catch(() => setProviders([]));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => { live = false; };
   }, []);
 
-  // Auto-switch provider when language changes
+  // Hinglish and English are read best by different engines.
   useEffect(() => {
     if (!providers.length) return;
-    if (language === 'hinglish' || language === 'hindi') {
-      // Prefer hinglish > sarvam for Indian-language content
-      const hinglish = providers.find((p) => p.id === 'hinglish');
-      const sarvam   = providers.find((p) => p.id === 'sarvam');
-      if (hinglish) setProvider(hinglish.id);
-      else if (sarvam) setProvider(sarvam.id);
-    } else if (language === 'english') {
-      // Prefer groq > openai for English
-      const groq   = providers.find((p) => p.id === 'groq');
-      const openai = providers.find((p) => p.id === 'openai');
-      if (groq) setProvider(groq.id);
-      else if (openai) setProvider(openai.id);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const order = language === 'english' ? ['groq', 'openai'] : ['hinglish', 'sarvam'];
+    const found = order.map((id) => providers.find((p) => p.id === id)).find(Boolean);
+    if (found) setProvider(found.id);
   }, [language, providers]);
 
-  const closeLanguagePopup = () => {
-    if (uploading) return;
-    setShowLanguagePopup(false);
-    setPendingFile(null);
-  };
+  const { video: polled } = useVideoStatus(videoId, {
+    enabled: stage === 'processing',
+    onDone: () => setStage('ready'),
+  });
 
-  const startUpload = useCallback(async (file, selectedLanguage, selectedProvider) => {
-    if (!file) return;
-
-    if (file.size > MAX_FILE_SIZE) {
-      setError('File too large. Maximum size is 250 MB.');
-      return;
-    }
-
-    try {
-      const duration = await getVideoDuration(file);
-      if (duration > 300) { // 5 minutes = 300 seconds
-        setError('Video is too long. Maximum duration is 5 minutes.');
-        return;
-      }
-    } catch (err) {
-      console.warn('Could not read video duration before upload:', err);
-    }
-
-    setActiveUpload({
-      name: file.name,
-      size: file.size,
-      language: selectedLanguage,
-    });
-    setUploading(true);
-    setProgress(0);
-    setPhase('uploading');
-    setError(null);
-
-    try {
-      let cloudData;
-
-      if (file.size > CLOUDINARY_DIRECT_LIMIT) {
-        const data = await uploadFileToR2({
-          file,
-          selectedLanguage,
-          selectedProvider,
-          setProgress,
-        });
-        setPhase('registering');
-        setProgress(100);
-        onUploadComplete?.(data.video);
-        return;
-      }
-
-      const { data: sig } = await api.get(`/video/upload-signature?sizeBytes=${file.size}`);
-      const uploadUrl = `https://api.cloudinary.com/v1_1/${sig.cloudName}/video/upload`;
-
-      const baseParams = new FormData();
-      baseParams.append('api_key', sig.apiKey);
-      baseParams.append('timestamp', sig.timestamp);
-      baseParams.append('signature', sig.signature);
-      baseParams.append('folder', sig.folder);
-      baseParams.append('resource_type', 'video');
-
-      if (file.size <= CHUNK_SIZE) {
-        const formData = new FormData();
-        for (const [key, val] of baseParams.entries()) formData.append(key, val);
-        formData.append('file', file);
-
-        cloudData = await new Promise((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open('POST', uploadUrl);
-
-          xhr.upload.onprogress = (e) => {
-            if (e.lengthComputable) setProgress(Math.round((e.loaded * 100) / e.total));
-          };
-
-          xhr.onload = () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve(JSON.parse(xhr.responseText));
-            } else {
-              try {
-                const errBody = JSON.parse(xhr.responseText);
-                reject(new Error(errBody.error?.message || 'Cloudinary upload failed'));
-              } catch {
-                reject(new Error('Cloudinary upload failed'));
-              }
-            }
-          };
-
-          xhr.onerror = () => reject(new Error('Network error during upload'));
-          xhr.send(formData);
-        });
-      } else {
-        const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-        const totalSize = file.size;
-        const totalChunks = Math.ceil(totalSize / CHUNK_SIZE);
-        let uploaded = 0;
-
-        for (let i = 0; i < totalChunks; i++) {
-          const start = i * CHUNK_SIZE;
-          const end = Math.min(start + CHUNK_SIZE, totalSize);
-          const chunk = file.slice(start, end);
-
-          const result = await uploadChunk(uploadUrl, baseParams, chunk, start, end, totalSize, uniqueId);
-          uploaded += end - start;
-          setProgress(Math.round((uploaded * 100) / totalSize));
-
-          if (i === totalChunks - 1) cloudData = result;
-        }
-      }
-
-      setPhase('registering');
-      setProgress(100);
-      const { data } = await api.post('/video/register', {
-        cloudinaryUrl: cloudData.secure_url,
-        cloudinaryPublicId: cloudData.public_id,
-        sizeBytes: file.size,
-        title: file.name,
-        language: selectedLanguage,
-        provider: selectedProvider || undefined,
-      });
-
-      onUploadComplete?.(data.video);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Upload failed');
-    } finally {
-      setUploading(false);
-      setPhase('');
-      setPendingFile(null);
-      setShowLanguagePopup(false);
-      setActiveUpload(null);
-    }
-  }, [onUploadComplete]);
-
-  const onDrop = useCallback(async (acceptedFiles, fileRejections) => {
-    if (fileRejections && fileRejections.length > 0) {
-      const error = fileRejections[0].errors[0];
-      if (error.code === 'file-too-large') {
-        setError(`This file is ${formatFileSize(fileRejections[0].file.size)}. The limit is 250 MB.`);
-      } else if (error.code === 'file-invalid-type') {
-        setError('That file isn\'t a video we can read. Use MP4, MOV, MKV, WebM or AVI.');
-      } else {
-        setError(error.message);
-      }
-      return;
-    }
-
-    const file = acceptedFiles[0];
-    if (!file) return;
-
-    try {
-      const duration = await getVideoDuration(file);
-      if (duration > 300) { // 5 minutes = 300 seconds
-        const m = Math.floor(duration / 60);
-        const sec = String(Math.round(duration % 60)).padStart(2, '0');
-        setError(`This video is ${m}:${sec} long. The limit is 5:00.`);
-        return;
-      }
-    } catch (err) {
-      console.warn('Could not read video duration on drop:', err);
-    }
-
-    setError(null);
-    setPendingFile(file);
-    setShowLanguagePopup(true);
+  const reset = useCallback(() => {
+    setStage('idle'); setFile(null); setSent(0); setVideoId(null); setError(null);
   }, []);
 
-  const confirmLanguageAndUpload = async () => {
-    if (!pendingFile || uploading) return;
-    const file             = pendingFile;
-    const selectedLanguage = language;
-    const selectedProvider = provider;
-    setShowLanguagePopup(false);
-    await startUpload(file, selectedLanguage, selectedProvider);
-  };
+  const startUpload = useCallback(async (picked) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setFile({ name: picked.name, size: picked.size });
+    setSent(0);
+    setError(null);
+    setStage('uploading');
+    startedAt.current = Date.now();
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    try {
+      const opts = { file: picked, language, provider, signal: controller.signal, onBytes: setSent };
+      const video = picked.size > CLOUDINARY_DIRECT_LIMIT
+        ? await uploadToR2(opts)
+        : await uploadToCloudinary(opts);
+      setVideoId(video._id);
+      setStage('processing');
+      onUploadComplete?.(video);
+    } catch (err) {
+      if (wasCancelled(err)) { reset(); return; }
+      setError(err.response?.data?.message || err.message || 'The upload failed.');
+      setStage('idle');
+    } finally {
+      abortRef.current = null;
+    }
+  }, [language, provider, onUploadComplete, reset]);
+
+  const onDrop = useCallback(async (accepted, rejections) => {
+    if (rejections?.length) {
+      const reason = rejections[0].errors[0];
+      setError(
+        reason.code === 'file-too-large'
+          ? `That file is ${formatSize(rejections[0].file.size)}. The limit is 250 MB.`
+          : reason.code === 'file-invalid-type'
+            ? "That isn't a video we can read. Use MP4, MOV, MKV, WebM or AVI."
+            : reason.message,
+      );
+      return;
+    }
+    const picked = accepted[0];
+    if (!picked) return;
+
+    try {
+      const duration = await readDuration(picked);
+      if (duration > MAX_DURATION) {
+        setError(`That video is ${formatClock(duration)} long. The limit is 5:00.`);
+        return;
+      }
+    } catch {
+      // Some containers hide their duration from the browser. The server
+      // checks again, so let it through rather than block a good file.
+    }
+    startUpload(picked);
+  }, [startUpload]);
+
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     accept: { 'video/*': ['.mp4', '.mov', '.avi', '.mkv', '.webm'] },
     maxFiles: 1,
     maxSize: MAX_FILE_SIZE,
-    disabled: uploading,
+    noClick: true,
+    noKeyboard: true,
+    disabled: stage !== 'idle',
   });
 
-  return (
-    <>
-      <div
-        {...getRootProps()}
-        className={`relative border-2 border-dashed rounded-[20px] p-10 text-center cursor-pointer transition-[var(--transition-normal)] flex flex-col items-center justify-center overflow-hidden w-full ${
-          isDragActive
-            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] scale-[1.01] shadow-[0_0_30px_var(--accent-glow)] backdrop-blur-xl'
-            : uploading
-              ? 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 backdrop-blur-xl cursor-wait'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 backdrop-blur-xl hover:border-[var(--accent-primary)] hover:bg-[var(--bg-card-hover)]/60 hover:shadow-[0_0_20px_var(--accent-glow)]'
-        }`}
-        style={{ minHeight: '220px' }}
-      >
-        <input {...getInputProps()} />
+  const pct = file?.size ? Math.min(100, (sent / file.size) * 100) : 0;
+  const eta = useMemo(() => {
+    if (!file?.size || sent < 256 * 1024) return null;
+    const rate = sent / Math.max(0.001, (Date.now() - startedAt.current) / 1000);
+    return formatDuration((file.size - sent) / rate);
+  }, [sent, file]);
 
-        {/* Subtle radial gradient background effect for premium feel */}
-        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(108, 92, 231, 0.04) 0%, transparent 70%)' }} />
+  const captions = Array.isArray(polled?.captionsJson) ? polled.captionsJson : [];
+  const wordCount = captions.reduce((n, c) => n + (Array.isArray(c.words) ? c.words.length : 0), 0);
 
-        {uploading ? (
-          <div className="space-y-6 relative z-10 w-full max-w-sm mx-auto">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-[var(--shadow-md)]">
-              <div className="w-8 h-8 border-[3px] border-[var(--accent-primary)] border-t-transparent rounded-full animate-spin" />
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                {phase === 'registering' ? 'Finalizing your video...' : 'Uploading video...'}
-              </p>
-              {activeUpload && (
-                <p className="text-[13px] text-[var(--text-secondary)] font-mono truncate px-4">
-                  {activeUpload.name} • {formatFileSize(activeUpload.size)}
-                </p>
-              )}
-            </div>
-            
-            <div className="w-full relative">
-              <div className="w-full bg-[var(--bg-input)] rounded-full h-[6px] overflow-hidden shadow-inner">
-                <div
-                  className="h-full rounded-full transition-all duration-300 ease-out shadow-[0_0_10px_var(--accent-glow)]"
-                  style={{ width: `${progress}%`, background: 'var(--accent-gradient)' }}
-                />
-              </div>
-              <p className="text-[11px] font-bold text-[var(--accent-primary)] absolute -bottom-5 right-0 tracking-wider">
-                {progress}%
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4 relative z-10">
-            <div className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center transition-colors ${isDragActive ? 'bg-[var(--accent-primary)] text-white shadow-lg shadow-[var(--accent-glow)]' : 'bg-[var(--bg-input)] text-[var(--text-tertiary)] border border-[var(--border-subtle)]'}`}>
-              {isDragActive ? (
-                <svg className="w-6 h-6 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                </svg>
-              ) : (
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-              )}
-            </div>
-            
-            <div>
-              <p className="text-[15px] font-semibold text-[var(--text-primary)] mb-1">
-                {isDragActive ? 'Drop to start uploading' : 'Drop your video here or click to upload'}
-              </p>
-              <div className="flex items-center justify-center gap-2 text-[12px] font-medium text-[var(--text-tertiary)] tracking-wide">
-                <span>Max: 5:00 minutes, 250MB</span>
-                <span className="w-1 h-1 bg-[var(--border-subtle)] rounded-full"></span>
-                <span>Supports: MP4, MOV, MKV, WebM</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--error)]/10 text-[var(--error)] text-[13px] font-medium border border-[var(--error)]/20 shadow-sm relative z-10">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            {error}
-          </div>
-        )}
-      </div>
-
-      {showLanguagePopup && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0f0f17]/80 backdrop-blur-[8px] p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-[0_20px_50px_rgba(0,0,0,0.5)] overflow-hidden transform transition-all">
-            
-            {/* Header */}
-            <div className="px-6 py-5 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]/50">
-              <h3 className="text-xl font-bold text-[var(--text-primary)]">Ready to transcribe</h3>
-              <p className="text-[13px] text-[var(--text-secondary)] mt-1.5 flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
-                </svg>
-                <span className="font-mono text-[var(--text-primary)] bg-[var(--bg-input)] px-2 py-0.5 rounded border border-[var(--border-light)]">{pendingFile?.name}</span>
-              </p>
-            </div>
-
-            <div className="p-7 space-y-6">
-              
-              {/* Language Settings */}
-              <div>
-                <p className="text-[12px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-3">Target Language</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {LANGUAGE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      disabled={uploading}
-                      onClick={() => setLanguage(opt.value)}
-                      className={`relative rounded-xl border p-4 text-left transition-[var(--transition-fast)] flex items-start gap-3 ${
-                        language === opt.value
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] ring-1 ring-[var(--accent-primary)] shadow-sm'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]'
-                      } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                    >
-                      <span className="text-2xl mt-0.5">{opt.flag}</span>
-                      <div>
-                        <span className={`text-[14px] font-bold block ${language === opt.value ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{opt.label}</span>
-                        <span className="text-[12px] text-[var(--text-tertiary)] mt-0.5 block">{opt.desc}</span>
-                      </div>
-                      
-                      {language === opt.value && (
-                        <div className="absolute top-4 right-4 text-[var(--accent-primary)]">
-                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Provider selector */}
-              {providers.length > 1 && (
-                <div className="pt-2">
-                  <p className="text-[12px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-3">AI Engine</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {providers.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        disabled={uploading}
-                        onClick={() => setProvider(p.id)}
-                        className={`rounded-xl border px-4 py-3 text-left transition-[var(--transition-fast)] flex items-center gap-3 relative ${
-                          provider === p.id
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-glow)] ring-1 ring-[var(--accent-primary)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-hover)]'
-                        } ${uploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                      >
-                        <span className="text-xl shrink-0">{p.emoji || '🤖'}</span>
-                        <div className="flex-1 min-w-0 pr-6">
-                          <span className={`text-[14px] font-bold block truncate ${provider === p.id ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{p.label || p.id}</span>
-                        </div>
-                        
-                        {p.id === 'hinglish' && (
-                          <span className="absolute top-0 right-3 -translate-y-1/2 text-[9px] font-bold px-2 py-0.5 rounded border border-[var(--accent-border)] bg-[var(--bg-card)] text-[var(--accent-primary)] uppercase tracking-wide">
-                            Optimized
-                          </span>
-                        )}
-                        
-                        {provider === p.id && (
-                          <div className="absolute right-4 text-[var(--accent-primary)]">
-                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                             </svg>
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Footer Actions */}
-              <div className="mt-8 pt-6 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeLanguagePopup}
-                  disabled={uploading}
-                  className="px-5 py-2.5 rounded-[10px] text-[14px] font-medium bg-transparent border border-[var(--border-subtle)] hover:bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmLanguageAndUpload}
-                  disabled={uploading || !pendingFile}
-                  className="px-6 py-2.5 rounded-[10px] text-[14px] font-bold shadow-[0_4px_14px_var(--accent-glow)] text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 flex items-center gap-2"
-                  style={{ background: 'var(--accent-gradient)' }}
-                >
-                  {uploading ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Starting...
-                    </>
-                  ) : (
-                    <>
-                      Generate Captions
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                      </svg>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
+  /* ── Sending ───────────────────────────────────────────────────────────── */
+  if (stage === 'uploading') {
+    return (
+      <div className="uz-card">
+        <div className="uz-file">
+          <span className="uz-file-icon"><FileVideo size={18} /></span>
+          <div className="uz-file-meta">
+            <b>{file?.name}</b>
+            <span>{formatSize(file?.size)} · {LANGUAGES.find((l) => l.value === language)?.label}</span>
           </div>
         </div>
+        <div className="uz-progress">
+          <div className="uz-progress-head">
+            <span>Uploading</span>
+            <span className="uz-mono">{Math.round(pct)}%</span>
+          </div>
+          <Progress value={pct} label="Upload progress" />
+          <div className="uz-progress-foot">
+            <span className="uz-mono">{formatSize(sent)} of {formatSize(file?.size)}</span>
+            {eta && <span className="uz-mono">{eta} left</span>}
+          </div>
+        </div>
+        <div className="uz-actions">
+          <span className="uz-hint">Keep this tab open until the upload finishes.</span>
+          <Button variant="secondary" onClick={() => abortRef.current?.abort()}>Cancel</Button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Transcribing, then ready ──────────────────────────────────────────── */
+  if (stage === 'processing' || stage === 'ready') {
+    const status = polled?.status || 'queued';
+    const failed = status === 'failed';
+    const done = status === 'completed';
+    return (
+      <div className="uz-card">
+        <div className="uz-file">
+          <span className={`uz-file-icon${done ? ' is-done' : ''}${failed ? ' is-failed' : ''}`}>
+            {done ? <Check size={18} strokeWidth={3} /> : failed ? <AlertCircle size={18} /> : <FileVideo size={18} />}
+          </span>
+          <div className="uz-file-meta">
+            <b>{polled?.title || file?.name}</b>
+            <span>
+              {done
+                ? `${captions.length} captions · ${wordCount} words`
+                : failed ? 'Transcription stopped' : 'Uploaded · transcribing now'}
+            </span>
+          </div>
+        </div>
+
+        <ProcessingStages
+          status={status}
+          errorMessage={polled?.errorMessage}
+          language={LANGUAGES.find((l) => l.value === (polled?.language || language))?.label}
+        />
+
+        <div className="uz-actions">
+          <Button variant="ghost" onClick={reset}>Upload another</Button>
+          {done && <Button variant="primary" onClick={() => navigate(`/editor/${videoId}`)}>Open in editor</Button>}
+          {failed && <Button variant="secondary" onClick={reset}>Try another file</Button>}
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Choosing ──────────────────────────────────────────────────────────── */
+  return (
+    <div className="uz-card" {...getRootProps()}>
+      <input {...getInputProps()} />
+
+      <div className={`uz-drop${isDragActive ? ' is-over' : ''}`}>
+        <span className="uz-drop-icon"><Upload size={20} /></span>
+        <b>{isDragActive ? 'Drop it to start' : 'Drop a video to caption it'}</b>
+        <Button variant="secondary" onClick={open}>Choose a file</Button>
+      </div>
+
+      <div className="uz-lang">
+        <span className="uz-label">Spoken language</span>
+        <div className="uz-lang-grid" role="radiogroup" aria-label="Spoken language">
+          {LANGUAGES.map((l) => (
+            <button
+              key={l.value}
+              type="button"
+              role="radio"
+              aria-checked={language === l.value}
+              className={`uz-lang-opt${language === l.value ? ' is-on' : ''}`}
+              onClick={() => setLanguage(l.value)}
+            >
+              <b>{l.label}</b>
+              <span>{l.desc}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {providers.length > 1 && (
+        <details className="uz-advanced">
+          <summary><Settings2 size={13} /> Transcription engine</summary>
+          <label className="uz-engine">
+            <span>Engine</span>
+            <select className="prop-select" value={provider} onChange={(e) => setProvider(e.target.value)}>
+              {providers.map((p) => <option key={p.id} value={p.id}>{p.label || p.id}</option>)}
+            </select>
+          </label>
+          <p className="uz-hint">We pick the engine that reads your language best. Change it only if you are comparing results.</p>
+        </details>
       )}
-    </>
+
+      <p className="uz-limits">MP4, MOV, MKV, WebM or AVI · up to 5 minutes and 250 MB</p>
+
+      {error && (
+        <p className="uz-error" role="alert">
+          <AlertCircle size={14} aria-hidden /> {error}
+        </p>
+      )}
+    </div>
   );
 };
 

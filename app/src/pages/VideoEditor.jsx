@@ -25,6 +25,8 @@ import { Button, IconButton } from '../components/ui/Button';
 import { Dialog } from '../components/ui/Dialog';
 import { Skeleton } from '../components/ui/Status';
 import { useToast } from '../components/ui/toastContext';
+import ProcessingStages from '../components/ProcessingStages';
+import { useVideoStatus } from '../lib/useVideoStatus';
 import { createEta } from '../editor/eta';
 import { useAutosave } from '../editor/persistence';
 import { useHistory } from '../editor/history';
@@ -150,10 +152,9 @@ const VideoEditor = () => {
   });
 
   /* ── Data load ───────────────────────────────────────────────────────── */
-  useEffect(() => {
-    (async () => {
+  const loadProject = useCallback(async () => {
+    {
       try {
-        setLoading(true);
         const { data } = await api.get(`/video/status/${id}`);
         setVideo(data.video);
 
@@ -201,8 +202,21 @@ const VideoEditor = () => {
       } finally {
         setLoading(false);
       }
-    })();
+    }
   }, [id, setError]);
+
+  useEffect(() => { loadProject(); }, [loadProject]);
+
+  /* A project can be opened while it is still being transcribed: there are no
+     captions to edit yet, so show what is happening and load when it lands.
+     A render sets the same 'processing' status, so captions decide. */
+  const transcribing = Boolean(video)
+    && subtitles.length === 0
+    && (video.status === 'queued' || video.status === 'uploading' || (video.status === 'processing' && !video.captionsJson));
+  const { video: watched } = useVideoStatus(video?._id, {
+    enabled: transcribing,
+    onDone: (v) => { if (v?.status === 'completed') loadProject(); else setVideo(v); },
+  });
 
   /* ── Web Audio waveform fallback (for videos without server-side peaks) ── */
   useEffect(() => {
@@ -775,6 +789,34 @@ const VideoEditor = () => {
       </div>
     </div>
   );
+
+  /* ── Still transcribing ───────────────────────────────────────────────── */
+  if (transcribing || (video.status === 'failed' && subtitles.length === 0)) {
+    const status = watched?.status || video.status;
+    const failed = status === 'failed';
+    return (
+      <div className="editor-root studio">
+        <header className="ed-topbar">
+          <IconButton icon={ChevronLeft} label="Back to projects" onClick={() => navigate('/dashboard')} />
+          <span className="ed-title" title={video.title}>{video.title || 'Untitled project'}</span>
+        </header>
+        <div className="ed-waiting">
+          <div className="ed-waiting-card">
+            <b>{failed ? "This video couldn't be transcribed" : 'Getting your captions ready'}</b>
+            <ProcessingStages
+              status={status}
+              errorMessage={watched?.errorMessage || video.errorMessage}
+              language={video.language === 'english' ? 'English' : 'Hinglish'}
+            />
+            <div className="ed-waiting-actions">
+              <Button variant="secondary" onClick={() => navigate('/dashboard')}>Back to projects</Button>
+              {failed && <Button variant="primary" onClick={handleRetranscribe} loading={retranscribing}>Try again</Button>}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const videoSrc = video?._id
     ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview`
