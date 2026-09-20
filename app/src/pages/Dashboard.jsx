@@ -14,7 +14,7 @@ import UploadZone from '../components/UploadZone';
 import { Button } from '../components/ui/Button';
 import { Dialog } from '../components/ui/Dialog';
 import { Skeleton } from '../components/ui/Status';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { useToast } from '../components/ui/toastContext';
 
 const POLL_MS = 5000;

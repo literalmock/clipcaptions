@@ -1,9 +1,5 @@
-import { createContext, useContext } from 'react';
 import { authClient } from '../lib/auth-client';
-
-const AuthContext = createContext(null);
-
-export const useAuth = () => useContext(AuthContext);
+import { AuthContext } from './useAuth';
 
 export const AuthProvider = ({ children }) => {
   // BetterAuth's built-in session hook — reactive, auto-updates on sign-in/out
