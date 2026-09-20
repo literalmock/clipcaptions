@@ -21,7 +21,7 @@ const REF_W = 1080;
 const REF_H = 1920;
 const PAD = 10;
 
-const TemplateThumb = ({ style, height = 76, time = 1.4 }) => {
+const TemplateThumb = ({ style, height = 76, time = 1.4, captions = SAMPLE }) => {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const [width, setWidth] = useState(0);
@@ -50,7 +50,7 @@ const TemplateThumb = ({ style, height = 76, time = 1.4 }) => {
       const ctx = setupCanvas(canvas, width, height);
       const renderer = new CaptionRenderer();
       const vp = makeViewport(REF_W, REF_H);
-      const scene = { captions: SAMPLE, style };
+      const scene = { captions, style };
 
       // Pass 1 measures where the caption lands in a real frame.
       ctx.save();
@@ -72,7 +72,7 @@ const TemplateThumb = ({ style, height = 76, time = 1.4 }) => {
     draw();
     const off = onFontsReady(draw);
     return () => { cancelled = true; off(); };
-  }, [style, width, height, time]);
+  }, [style, width, height, time, captions]);
 
   return (
     <div ref={wrapRef} style={{ width: '100%', height }}>
