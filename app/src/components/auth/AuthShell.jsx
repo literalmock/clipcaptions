@@ -10,7 +10,7 @@ const SAMPLE = [{
     { word: 'sabse', start: 0, end: 0.55 },
     { word: 'pehle', start: 0.55, end: 1.1 },
     { word: 'ye', start: 1.1, end: 1.4 },
-    { word: 'samjho', start: 1.4, end: 2.6, effect: 'emphasize' },
+    { word: 'samjho', start: 1.4, end: 2.6 },
   ],
 }];
 

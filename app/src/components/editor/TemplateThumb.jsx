@@ -7,12 +7,16 @@ import { useEffect, useRef, useState, memo } from 'react';
 import { CaptionRenderer, makeViewport } from '@caption-engine';
 import { ensureFonts, onFontsReady, setupCanvas } from '../../editor/engine';
 
+// No word effects here. Emphasize and Spotlight are choices someone makes on
+// a word, and they paint every template the same lime or amber — which hid
+// what actually separates the templates: their own highlight. The swatch
+// shows the template doing what it does on its own, with 'brown' being spoken.
 const SAMPLE = [{
   id: 's', start: 0, end: 2.4, text: 'the quick brown fox',
   words: [
     { word: 'the', start: 0, end: 0.5 },
     { word: 'quick', start: 0.5, end: 1.1 },
-    { word: 'brown', start: 1.1, end: 1.7, effect: 'emphasize' },
+    { word: 'brown', start: 1.1, end: 1.7 },
     { word: 'fox', start: 1.7, end: 2.4 },
   ],
 }];
