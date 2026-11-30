@@ -109,6 +109,29 @@ export const TEMPLATES = {
     animation: { line: { in: 'scale', out: 'fade', duration: 0.15, easing: 'easeOutCubic' } },
   },
 
+  // Fitted against references/imanGadzhi with tools/compare.js: 0.968
+  // within-1px match (0.77 IoU) over 6 frames. Re-run it after any change.
+  imanGadzhi: {
+    id: 'imanGadzhi',
+    name: 'Iman Gadzhi',
+    tags: ['Clean', 'Centered'],
+    font: { family: 'Montserrat', weight: 800, size: 23.2, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.2 },
+    color: '#FFFFFF',
+    stroke: null,
+    shadow: { color: 'rgba(0,0,0,0.3)', blur: 8, x: 0, y: 0 },
+    layout: { maxWidth: 0.86, maxLines: 1, autoShrink: true },
+    position: { preset: 'custom', x: 0.5, y: 0.5 },
+    highlight: { mode: 'none' },
+    animation: {
+      // Measured at 30 fps: ~12 frames of blur sharpening in at an even
+      // rate, then ~4 frames of plain fade out.
+      line: { in: 'blur', out: 'fade', duration: 0.4, outDuration: 0.12, easing: 'linear' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    // 2 to 4 words, at most 17 characters, across every reference caption.
+    grouping: { maxWords: 4, minWords: 2, maxChars: 18 },
+  },
+
   glowCaption: {
     id: 'glowCaption',
     name: 'Glow',

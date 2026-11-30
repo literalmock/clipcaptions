@@ -40,9 +40,12 @@ export function transformAt(spec, start, end, t, fs) {
   const hasOut = spec.out && spec.out !== 'none';
   if (!hasIn && !hasOut) return IDENTITY;
   const span = Math.max(end - start, 0.001);
+  // outDuration lets a style enter slowly and leave fast (or the reverse);
+  // without it both use duration.
   const dur = Math.max(0.001, Math.min(spec.duration || 0.15, span / 2));
+  const outDur = Math.max(0.001, Math.min(spec.outDuration ?? spec.duration ?? 0.15, span / 2));
   if (hasIn && t < start + dur) return evalPrimitive(spec.in, (t - start) / dur, spec.easing, fs);
-  if (hasOut && t > end - dur) return evalPrimitive(spec.out, (end - t) / dur, spec.easing, fs);
+  if (hasOut && t > end - outDur) return evalPrimitive(spec.out, (end - t) / outDur, spec.easing, fs);
   return IDENTITY;
 }
 

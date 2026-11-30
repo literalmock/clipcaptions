@@ -174,5 +174,5 @@ export function sameGrouping(a, b) {
 
 export function exitTail(style) {
   const line = style.animation.line;
-  return line.out && line.out !== 'none' ? line.duration : 0;
+  return line.out && line.out !== 'none' ? (line.outDuration ?? line.duration) : 0;
 }

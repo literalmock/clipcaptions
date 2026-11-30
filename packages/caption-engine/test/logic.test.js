@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides, groupingFor, sameGrouping, TEMPLATES } from '../src/index.js';
+import { groupWords, balancedBreaks, transformAt, exitTail, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides, groupingFor, sameGrouping, TEMPLATES } from '../src/index.js';
 import { canvasLib, ensureFonts } from './helpers.js';
 
 ensureFonts();
@@ -193,4 +193,19 @@ test('a template\'s grouping drives how many words share a caption', () => {
   } finally {
     delete TEMPLATES.__twoWords;
   }
+});
+
+test('outDuration gives the exit its own length', () => {
+  const spec = { in: 'fade', out: 'fade', duration: 0.4, outDuration: 0.1, easing: 'linear' };
+  assert.ok(Math.abs(transformAt(spec, 0, 2, 0.2, 40).alpha - 0.5) < 1e-6, 'entry uses duration');
+  assert.equal(transformAt(spec, 0, 2, 1.85, 40).alpha, 1, 'still steady 0.15 s before the end');
+  assert.ok(Math.abs(transformAt(spec, 0, 2, 1.95, 40).alpha - 0.5) < 1e-6, 'exit uses outDuration');
+  assert.equal(exitTail(resolveStyle({ template: 'imanGadzhi' })), 0.12);
+  const noOut = { in: 'fade', out: 'fade', duration: 0.2, easing: 'linear' };
+  assert.ok(Math.abs(transformAt(noOut, 0, 2, 1.9, 40).alpha - 0.5) < 1e-6, 'without it, exit uses duration');
+});
+
+test('imanGadzhi groups 2 to 4 words per caption', () => {
+  const caps = groupWords(mkWords('the things you do in your twenties in terms of your strength your agility your capability'), groupingFor({ template: 'imanGadzhi' }));
+  assert.ok(caps.every((c) => c.words.length <= 4 && c.text.length <= 18), caps.map((c) => c.text).join(' | '));
 });

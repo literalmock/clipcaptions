@@ -1,5 +1,17 @@
 # Creator caption templates
 
+## Status (2026-12-01)
+
+| Step | State |
+|---|---|
+| Template-driven grouping | done |
+| Reference diff harness (`tools/compare.js`) | done |
+| Iman Gadzhi (`imanGadzhi`) | done: 0.968 within-1px over 6 frames, see `references/imanGadzhi/README.md` |
+| Palette cycling + auto-emphasis | next |
+| MrBeast | after that |
+| Weight crossfade, `imanClassic` | later |
+| Template gallery UI | later |
+
 Date: 2026-12-01. Branch: `feat/caption-engine`.
 
 Goal: templates that reproduce a creator's caption style closely enough that a

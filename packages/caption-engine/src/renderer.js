@@ -31,7 +31,10 @@ function withAlpha(color, alpha) {
   return `rgba(${c.r},${c.g},${c.b},${(c.a * alpha).toFixed(3)})`;
 }
 
-const BLUR_TAPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]];
+const BLUR_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, -0.7071], [0.7071, -0.7071], [-0.7071, 0.7071]];
+const BLUR_TAPS = [0.33, 0.66, 1].flatMap((r) => BLUR_DIRECTIONS.map(([x, y]) => [x * r, y * r]));
+// 25 copies at this alpha cover 1 - 0.88^25 = 96% where they all overlap.
+const BLUR_TAP_ALPHA = 0.12;
 
 export class CaptionRenderer {
   constructor() {
@@ -158,16 +161,16 @@ export class CaptionRenderer {
 
     if (style.box && layout.mode === 'stack') this.drawBox(ctx, style, box, viewport);
 
+    // Blur is emulated (node-canvas has no ctx.filter) by stacking faint
+    // copies on three rings. Every copy overlaps in the glyph cores, so they
+    // stay near full strength while the edges spread out, which reads as a
+    // soft Gaussian rather than a doubled outline.
     const passes = lineT.blur > 0.3 ? BLUR_TAPS.length + 1 : 1;
     for (let pass = 0; pass < passes; pass++) {
       const tap = pass === 0 ? null : BLUR_TAPS[pass - 1];
       ctx.save();
-      if (tap) {
-        ctx.globalAlpha *= 0.35;
-        ctx.translate(tap[0] * lineT.blur, tap[1] * lineT.blur);
-      } else if (passes > 1) {
-        ctx.globalAlpha *= 0.6;
-      }
+      if (passes > 1) ctx.globalAlpha *= BLUR_TAP_ALPHA;
+      if (tap) ctx.translate(tap[0] * lineT.blur, tap[1] * lineT.blur);
       for (const w of layout.words) this.drawWord(ctx, w, words[w.idx], caption, style, layout, activeIdx, t, viewport);
       ctx.restore();
     }
