@@ -49,6 +49,8 @@ import {
   wordsOf,
   clearTemplateOverrides,
   repairLegacyStyle,
+  groupingFor,
+  sameGrouping,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
@@ -56,6 +58,15 @@ import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
 
 const SEED_DURATION = 14;
+
+// Rebuilds caption blocks from the words' own timings. Word text edits and
+// emphasis travel with the words; manual caption splits and line breaks don't.
+function regroupSubtitles(subs, options) {
+  const allWords = sortCaptions(subs).flatMap((s) => s.words || []).filter((w) => w && typeof w.start === 'number');
+  if (!allWords.length) return subs;
+  const stamp = Date.now();
+  return groupWords(allWords, options).map((b, i) => normalizeSubtitle({ ...b, id: `chunk_${stamp}_${i}` }));
+}
 
 /* ─── Active word index tracker ────────────────────────────────────────────
    We need this in the VideoEditor level so we can pass it to CaptionListPanel.
@@ -115,6 +126,8 @@ const VideoEditor = () => {
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
   const [propertiesTab,  setPropertiesTab]  = useState('templates');
   const [captionStyle,   setCaptionStyle]   = useState({ template: 'classic' });
+  const captionStyleRef = useRef(captionStyle);
+  captionStyleRef.current = captionStyle;
   const [showSafeZone,   setShowSafeZone]   = useState(false);
   const [waveformPeaks,  setWaveformPeaks]  = useState([]);
   const [showShortcuts,  setShowShortcuts]  = useState(false);
@@ -377,6 +390,14 @@ const VideoEditor = () => {
 
   /* Style is project-wide: one object drives every caption. */
   const updateCaptionStyle = useCallback((patch) => {
+    // A template that shows a different number of words per caption regroups
+    // the captions, so a two-words-at-a-time style doesn't get six-word blocks.
+    const current = captionStyleRef.current;
+    const switchingTemplate = patch.template && patch.template !== (current.template || current.theme || 'classic');
+    if (switchingTemplate && !sameGrouping(current, { template: patch.template })) {
+      const grouping = groupingFor({ template: patch.template });
+      setSubtitles((prev) => regroupSubtitles(prev, grouping));
+    }
     setCaptionStyle((prev) => {
       // Switching template clears the previous template's look, or the old
       // font, colour and outline survive the switch and every template renders
@@ -576,16 +597,11 @@ const VideoEditor = () => {
    * maxChars  = max chars per block (0 = no limit)
    */
   const handleRechunk = useCallback(({ maxWords, maxChars, linesPerBlock }) => {
-    setSubtitles((prev) => {
-      const allWords = sortCaptions(prev).flatMap((s) => s.words || []).filter((w) => w && typeof w.start === 'number');
-      if (!allWords.length) return prev;
-      const blocks = groupWords(allWords, {
-        maxWords: Math.max(1, maxWords) * Math.max(1, linesPerBlock),
-        maxChars: maxChars > 0 ? maxChars * Math.max(1, linesPerBlock) : 999,
-        maxLines: Math.max(1, linesPerBlock),
-      });
-      return blocks.map((b, i) => normalizeSubtitle({ ...b, id: `chunk_${Date.now()}_${i}` }));
-    });
+    setSubtitles((prev) => regroupSubtitles(prev, {
+      maxWords: Math.max(1, maxWords) * Math.max(1, linesPerBlock),
+      maxChars: maxChars > 0 ? maxChars * Math.max(1, linesPerBlock) : 999,
+      maxLines: Math.max(1, linesPerBlock),
+    }));
   }, []);
 
   const handleLoadedMetadata = useCallback((nativeW, nativeH) => {

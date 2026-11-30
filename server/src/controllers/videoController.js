@@ -13,7 +13,7 @@ import {
   uploadOriginalToR2,
 } from '../config/r2.js';
 import { incrementVideoUsage } from '../middleware/betaLimits.js';
-import { groupWords, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
+import { groupWords, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
@@ -463,7 +463,8 @@ export const regroupCaptions = async (req, res, next) => {
     }
 
     allWords.sort((a, b) => a.start - b.start);
-    const newBlocks = groupWords(allWords, req.body?.options || {});
+    // The template's grouping is the default; explicit options win.
+    const newBlocks = groupWords(allWords, { ...groupingFor(video.captionStyle), ...(req.body?.options || {}) });
     const newSrt = captionsToSrt(newBlocks);
 
     await redisConnection.del(`video:${video._id}:${req.user._id}`);

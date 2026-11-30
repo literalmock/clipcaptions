@@ -26,7 +26,7 @@ import { cleanup } from '../utils/cleanup.js';
 import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
 import ffmpegStatic from 'ffmpeg-static';
-import { groupWords, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
+import { groupWords, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const MAX_RETRIES = 3;
 const execFile = promisify(execFileCb);
@@ -450,7 +450,9 @@ export const processTranscribeJob = async (job) => {
 
     // 4. Build captions from word-level timestamps
     console.log('✂️  Building captions from word timestamps…');
-    const captions = groupWords(transcription.words);
+    // Group the way the project's template shows captions (a re-transcribe
+    // keeps the template the user already picked).
+    const captions = groupWords(transcription.words, groupingFor(videoDoc.captionStyle));
     console.log(`[GROUPING] ${transcription.words?.length || 0} words → ${captions.length} caption blocks`);
 
     if (!captions.length) {

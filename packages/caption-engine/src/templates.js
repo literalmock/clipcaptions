@@ -47,6 +47,12 @@ export const BASE_STYLE = {
     emphasize: { color: '#a3ff12', weight: 800, glow: 0.28, scale: 1.06, italic: false },
     spotlight: { color: '#fbbf24', weight: 800, glow: 0.32, scale: 1, italic: false },
   },
+  // How many words share one caption. Keys are groupWords() options
+  // (maxWords, minWords, maxChars, maxDuration, maxLines, maxCharsPerLine);
+  // anything left out uses GROUPING_DEFAULTS. A creator style that shows two
+  // words at a time sets it here, and the worker, the regroup endpoint and the
+  // editor's template switch all group by it. Read it with groupingFor().
+  grouping: {},
 };
 
 export const TEMPLATES = {

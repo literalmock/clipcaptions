@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides } from '../src/index.js';
+import { groupWords, balancedBreaks, transformAt, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides, groupingFor, sameGrouping, TEMPLATES } from '../src/index.js';
 import { canvasLib, ensureFonts } from './helpers.js';
 
 ensureFonts();
@@ -173,4 +173,24 @@ test('an exit tail never runs into the next caption', () => {
   const atEnd = visibleCaptionsAt(caps, 1.02, 0.2);
   assert.equal(atEnd.length, 1);
   assert.equal(atEnd[0].end, 1.05, 'visible window is cut at the next start');
+});
+
+test('templates without grouping rules keep the default grouping', () => {
+  assert.deepEqual(groupingFor({ template: 'classic' }), {});
+  assert.deepEqual(groupingFor(null), {});
+  assert.ok(sameGrouping({ template: 'classic' }, { template: 'aliAbdaal' }));
+});
+
+test('a template\'s grouping drives how many words share a caption', () => {
+  TEMPLATES.__twoWords = { id: '__twoWords', name: 'Two words', grouping: { maxWords: 2, minWords: 1, bogus: 9, maxChars: -1 } };
+  try {
+    const style = { template: '__twoWords', fontSize: 80 };
+    assert.deepEqual(groupingFor(style), { maxWords: 2, minWords: 1 }, 'only known, positive keys pass through');
+    assert.ok(!sameGrouping({ template: 'classic' }, style));
+    const caps = groupWords(mkWords('you need to stop wasting your twenties on things that do not matter'), groupingFor(style));
+    assert.ok(caps.length >= 6, `got ${caps.length} captions`);
+    assert.ok(caps.every((c) => c.words.length <= 2), caps.map((c) => c.text).join(' | '));
+  } finally {
+    delete TEMPLATES.__twoWords;
+  }
 });

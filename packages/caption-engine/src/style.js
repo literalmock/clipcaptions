@@ -149,6 +149,29 @@ export function resolveStyle(global, captionOverride) {
   return style;
 }
 
+const GROUPING_KEYS = ['maxWords', 'minWords', 'maxChars', 'maxDuration', 'maxLines', 'maxCharsPerLine'];
+
+/**
+ * The groupWords() options a project's template asks for. Only the template
+ * decides grouping, so user overrides on the style never change it. Returns {}
+ * for templates without their own rules, which means GROUPING_DEFAULTS.
+ */
+export function groupingFor(captionStyle) {
+  const grouping = resolveStyle(captionStyle || {}).grouping || {};
+  const out = {};
+  for (const key of GROUPING_KEYS) {
+    const value = Number(grouping[key]);
+    if (Number.isFinite(value) && value > 0) out[key] = value;
+  }
+  return out;
+}
+
+/** True when two styles group words the same way, so switching between them needs no regroup. */
+export function sameGrouping(a, b) {
+  const ga = groupingFor(a), gb = groupingFor(b);
+  return GROUPING_KEYS.every((key) => ga[key] === gb[key]);
+}
+
 export function exitTail(style) {
   const line = style.animation.line;
   return line.out && line.out !== 'none' ? line.duration : 0;
