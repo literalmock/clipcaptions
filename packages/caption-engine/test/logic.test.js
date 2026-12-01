@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, balancedBreaks, transformAt, exitTail, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides, groupingFor, sameGrouping, TEMPLATES } from '../src/index.js';
+import { groupWords, captionsFromPlan, balancedBreaks, transformAt, exitTail, IDENTITY, resolveStyle, resolveFace, realignWords, anchorFor, makeViewport, visibleCaptionsAt, activeWordIndexAt, layoutStack, Measurer, repairLegacyStyle, clearTemplateOverrides, groupingFor, sameGrouping, TEMPLATES } from '../src/index.js';
 import { canvasLib, ensureFonts } from './helpers.js';
 
 ensureFonts();
@@ -208,4 +208,55 @@ test('outDuration gives the exit its own length', () => {
 test('imanGadzhi groups 2 to 4 words per caption', () => {
   const caps = groupWords(mkWords('the things you do in your twenties in terms of your strength your agility your capability'), groupingFor({ template: 'imanGadzhi' }));
   assert.ok(caps.every((c) => c.words.length <= 4 && c.text.length <= 18), caps.map((c) => c.text).join(' | '));
+});
+
+test('a sentence end closes the block even after one word', () => {
+  // "dikhe." used to open a block on its own and pull "Doosra" in with it
+  const words = mkWords('hum bulky dikhe. Doosra bahut log ye bhi sochte hain');
+  const caps = groupWords(words, { maxWords: 2 });
+  assert.ok(caps.every((c) => !/dikhe\. Doosra/.test(c.text)), caps.map((c) => c.text).join(' | '));
+});
+
+test('a lone sentence start is not merged back across the full stop', () => {
+  const words = mkWords('that was it. Wow.');
+  const caps = groupWords(words);
+  assert.equal(caps[caps.length - 1].text, 'Wow.');
+});
+
+test('captionsFromPlan follows the plan and allows one-word captions', () => {
+  const words = mkWords('Start your protein journey now with B-ONE');
+  const caps = captionsFromPlan(words, { starts: [3, 4, 6], spotlight: [3, 6], emphasize: [2] });
+  assert.deepEqual(caps.map((c) => c.text), ['Start your protein', 'journey', 'now with', 'B-ONE']);
+  assert.equal(caps[1].words[0].effect, 'spotlight');
+  assert.equal(caps[3].words[0].effect, 'spotlight');
+  assert.equal(caps[0].words[2].effect, 'emphasize');
+});
+
+test('captionsFromPlan holds the plan to the limits', () => {
+  const words = mkWords('one two three four five six seven eight. nine ten');
+  // no starts at all, and junk indices: one block of 10 words is too big
+  const caps = captionsFromPlan(words, { starts: [-1, 99, 'x'] }, { maxWords: 4 });
+  assert.ok(caps.every((c) => c.words.length <= 4), caps.map((c) => c.text).join(' | '));
+  assert.ok(caps.some((c) => c.text.endsWith('eight.')), 'sentence end closes a caption');
+  assert.equal(caps.flatMap((c) => c.words).length, words.length, 'every word kept once');
+});
+
+test('captionsFromPlan keeps one emphasis per caption and spotlight only on single words', () => {
+  const words = mkWords('whey protein isolate today');
+  const caps = captionsFromPlan(words, { starts: [3], emphasize: [0, 1], spotlight: [2] });
+  const effects = caps[0].words.map((w) => w.effect || null);
+  assert.deepEqual(effects, ['emphasize', null, null]);
+  assert.ok(!words[0].effect, 'input words are not mutated');
+});
+
+test('singleWords: false folds one-word captions into a neighbour', () => {
+  const words = mkWords('Start your protein journey now with');
+  const caps = captionsFromPlan(words, { starts: [3, 4] }, { singleWords: false, maxWords: 4, maxChars: 18 });
+  assert.ok(caps.every((c) => c.words.length >= 2), caps.map((c) => c.text).join(' | '));
+  assert.equal(caps.flatMap((c) => c.words).length, words.length);
+});
+
+test('the Iman template turns off one-word captions', () => {
+  assert.equal(groupingFor({ template: 'imanGadzhi' }).singleWords, false);
+  assert.equal(groupingFor({ template: 'classic' }).singleWords, undefined);
 });

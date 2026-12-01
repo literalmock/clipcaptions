@@ -25,8 +25,9 @@ import { uploadVideoAssetToR2 } from '../config/r2.js';
 import { cleanup } from '../utils/cleanup.js';
 import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
+import { splitCaptions } from '../pipeline/aiSplitter.js';
 import ffmpegStatic from 'ffmpeg-static';
-import { groupWords, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
+import { groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const MAX_RETRIES = 3;
 const execFile = promisify(execFileCb);
@@ -452,8 +453,10 @@ export const processTranscribeJob = async (job) => {
     console.log('✂️  Building captions from word timestamps…');
     // Group the way the project's template shows captions (a re-transcribe
     // keeps the template the user already picked).
-    const captions = groupWords(transcription.words, groupingFor(videoDoc.captionStyle));
-    console.log(`[GROUPING] ${transcription.words?.length || 0} words → ${captions.length} caption blocks`);
+    // An AI model picks the breaks and emphasis; the template's limits and the
+    // rule-based fallback live in the caption engine (see aiSplitter.js).
+    const { captions, splitter } = await splitCaptions(transcription.words, groupingFor(videoDoc.captionStyle));
+    console.log(`[GROUPING] ${transcription.words?.length || 0} words → ${captions.length} caption blocks (${splitter})`);
 
     if (!captions.length) {
       throw new Error('Transcription produced zero valid captions');

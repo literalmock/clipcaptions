@@ -115,9 +115,11 @@ export function groupWords(rawWords, options = {}) {
 
     const nextChars = chars + 1 + visualLength(next.word);
     if (group.length >= o.maxWords || dur >= o.maxDuration || nextChars > o.maxChars) { hardFlush(next); continue; }
+    // A sentence end always closes the block, even a one-word one; the merge
+    // pass below folds a lone sentence tail back into the block before it.
+    if (SENTENCE_END.test(w.word)) { flush(); continue; }
     if (group.length < o.minWords) continue;
     if (noBreakAfter(w.word) || NO_BREAK_BEFORE.has(nxt)) continue;
-    if (SENTENCE_END.test(w.word)) { flush(); continue; }
     if (gap >= o.pause) { flush(); continue; }
     if (CLAUSE_BREAK.test(w.word) && group.length >= 3) { flush(); continue; }
     if (group.length >= 4 && gap >= o.softPause) { flush(); continue; }
@@ -127,13 +129,109 @@ export function groupWords(rawWords, options = {}) {
   const merged = [];
   for (const b of blocks) {
     const prev = merged[merged.length - 1];
+    // Never pull a word across a sentence end into the previous block.
     const canAbsorb = prev && prev.length + b.length <= o.maxWords &&
+      !SENTENCE_END.test(prev[prev.length - 1].word) &&
       b[b.length - 1].end - prev[0].start < o.maxDuration;
     if (b.length === 1 && canAbsorb) prev.push(...b);
     else merged.push(b);
   }
 
   const captions = merged.map((g, i) => ({
+    id: `block_${i}`,
+    start: g[0].start,
+    end: g[g.length - 1].end,
+    text: g.map((w) => w.word).join(' '),
+    words: g,
+  }));
+  return extendForReading(captions, o);
+}
+
+/**
+ * Builds caption blocks from a split plan (for example one an AI model made)
+ * and holds it to the same limits groupWords() keeps:
+ *
+ *   plan.starts     word indices that open a caption (0 is implied)
+ *   plan.emphasize  word indices to mark word.effect = 'emphasize'
+ *   plan.spotlight  word indices to mark 'spotlight'; only kept on a word that
+ *                   is a caption on its own, otherwise it becomes 'emphasize'
+ *
+ * The plan is advice, not trusted input: out-of-range or unordered indices are
+ * dropped, a sentence end always closes a caption, and a block that breaks
+ * maxWords / maxChars / maxDuration is re-split by groupWords() on its own
+ * words. One-word captions are allowed unless options.singleWords === false.
+ * At most one emphasized word is kept per caption. A word that already has an
+ * effect keeps it.
+ */
+export function captionsFromPlan(rawWords, plan = {}, options = {}) {
+  const o = { ...GROUPING_DEFAULTS, ...options };
+  const words = [];
+  const index = []; // position in rawWords for each kept word
+  (rawWords || []).forEach((w, i) => {
+    const text = String(w.word ?? w.text ?? '').trim();
+    if (!text) return;
+    const start = Number(w.start) || 0;
+    const end = Math.max(start, Number(w.end) || start);
+    const entry = { word: text, start, end };
+    if (w.effect) entry.effect = w.effect;
+    words.push(entry);
+    index.push(i);
+  });
+  if (!words.length) return [];
+  const toKept = new Map(index.map((raw, k) => [raw, k]));
+  const kept = (list) => new Set((Array.isArray(list) ? list : []).map((i) => toKept.get(Number(i))).filter((k) => k !== undefined));
+
+  const starts = kept(plan.starts);
+  starts.add(0);
+  for (let k = 0; k < words.length - 1; k++) if (SENTENCE_END.test(words[k].word)) starts.add(k + 1);
+  const cuts = [...starts].sort((a, b) => a - b);
+
+  let blocks = [];
+  cuts.forEach((from, i) => {
+    const g = words.slice(from, cuts[i + 1] ?? words.length);
+    if (!g.length) return;
+    const chars = g.reduce((s, w, j) => s + visualLength(w.word) + (j ? 1 : 0), 0);
+    const tooBig = g.length > o.maxWords || chars > o.maxChars || g[g.length - 1].end - g[0].start > o.maxDuration;
+    if (!tooBig) { blocks.push(g); return; }
+    // Re-split only this piece with the rules; it keeps word objects intact.
+    for (const c of groupWords(g, { ...options })) {
+      blocks.push(c.words.map((cw) => g.find((w) => w.start === cw.start && w.word === cw.word) || cw));
+    }
+  });
+
+  if (o.singleWords === false) {
+    const fits = (g, w) => g.length < o.maxWords &&
+      g.reduce((s, x) => s + visualLength(x.word) + 1, 0) + visualLength(w.word) <= o.maxChars;
+    const merged = [];
+    for (const b of blocks) {
+      const prev = merged[merged.length - 1];
+      if (b.length === 1 && prev && !SENTENCE_END.test(prev[prev.length - 1].word) && fits(prev, b[0])) prev.push(...b);
+      else merged.push(b);
+    }
+    // A lone word left at the front of a sentence joins the block after it.
+    blocks = [];
+    for (let i = 0; i < merged.length; i++) {
+      const b = merged[i];
+      const next = merged[i + 1];
+      if (b.length === 1 && next && !SENTENCE_END.test(b[0].word) && fits(next, b[0])) { next.unshift(b[0]); continue; }
+      blocks.push(b);
+    }
+  }
+
+  const emphasize = kept(plan.emphasize);
+  const spotlight = kept(plan.spotlight);
+  const pos = new Map(words.map((w, k) => [w, k]));
+  for (const b of blocks) {
+    let marked = b.some((w) => w.effect);
+    for (const w of b) {
+      if (marked) break;
+      const k = pos.get(w);
+      if (spotlight.has(k) && b.length === 1) { w.effect = 'spotlight'; marked = true; }
+      else if (spotlight.has(k) || emphasize.has(k)) { w.effect = 'emphasize'; marked = true; }
+    }
+  }
+
+  const captions = blocks.map((g, i) => ({
     id: `block_${i}`,
     start: g[0].start,
     end: g[g.length - 1].end,

@@ -128,8 +128,9 @@ export const TEMPLATES = {
       line: { in: 'blur', out: 'fade', duration: 0.4, outDuration: 0.12, easing: 'linear' },
       word: { in: 'none', duration: 0.1 },
     },
-    // 2 to 4 words, at most 17 characters, across every reference caption.
-    grouping: { maxWords: 4, minWords: 2, maxChars: 18 },
+    // 2 to 4 words, at most 17 characters, across every reference caption;
+    // never a single word on its own.
+    grouping: { maxWords: 4, minWords: 2, maxChars: 18, singleWords: false },
   },
 
   glowCaption: {

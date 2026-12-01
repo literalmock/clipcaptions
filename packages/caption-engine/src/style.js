@@ -163,13 +163,15 @@ export function groupingFor(captionStyle) {
     const value = Number(grouping[key]);
     if (Number.isFinite(value) && value > 0) out[key] = value;
   }
+  // false: no one-word captions when a split plan is used (captionsFromPlan)
+  if (grouping.singleWords === false) out.singleWords = false;
   return out;
 }
 
 /** True when two styles group words the same way, so switching between them needs no regroup. */
 export function sameGrouping(a, b) {
   const ga = groupingFor(a), gb = groupingFor(b);
-  return GROUPING_KEYS.every((key) => ga[key] === gb[key]);
+  return [...GROUPING_KEYS, 'singleWords'].every((key) => ga[key] === gb[key]);
 }
 
 export function exitTail(style) {
