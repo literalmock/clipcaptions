@@ -135,7 +135,7 @@ const transcribeAudio = async (audioPath, options = {}) => {
   const transcriber = createTranscriber(providerName);
 
   // Use the same VAD chunker the old pipeline used (chunk size is provider-agnostic)
-  const CHUNK_SECONDS = 29;
+  const CHUNK_SECONDS = 28; // + 0.5s cap + 1s silence pad (SarvamProvider) stays under the 30s limit
   const { chunkDir, chunks } = await splitAudioIntoChunks(audioPath, CHUNK_SECONDS, 0);
   console.log(`📦 Audio split into ${chunks.length} chunk(s) for ${transcriber.name}`);
 

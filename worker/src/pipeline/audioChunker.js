@@ -303,8 +303,10 @@ export const splitAudioIntoChunks = async (audioPath, targetChunkSize = 28, _ove
   // Step 2: Detect silence boundaries
   const silences = await findSilenceBoundaries(audioPath);
 
-  // Step 3: Compute smart split points aligned to silences
-  const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize);
+  // Step 3: Compute smart split points aligned to silences. The hard cap sits
+  // half a second over the target; SarvamProvider pads each chunk with up to 1s
+  // of silence, and the padded file must stay under Sarvam's 30.0s limit.
+  const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize, targetChunkSize + 0.5);
   console.log(`📦 VAD chunking: ${smartChunks.length} chunk(s) from ${audioDuration.toFixed(1)}s audio`);
   smartChunks.forEach((c, i) =>
     console.log(
