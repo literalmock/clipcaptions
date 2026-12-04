@@ -501,8 +501,8 @@ test('spotlight shows the previous word above and the next word below, smaller a
   }
 });
 
-test('spotlight stays inside the safe area in portrait and landscape', () => {
-  for (const [w, h] of [[1080, 1920], [1920, 1080]]) {
+test('spotlight stays inside the safe area in portrait and landscape, at every position preset', () => {
+  for (const [w, h, position] of [[1080, 1920, 'center'], [1920, 1080, 'center'], [1080, 1920, 'bottom'], [1920, 1080, 'bottom'], [1080, 1920, 'top'], [1920, 1080, 'top']]) {
     const vp = makeViewport(w, h);
     const safe = safeRect(vp, 'auto');
     const scale = vp.scale;
@@ -510,10 +510,15 @@ test('spotlight stays inside the safe area in portrait and landscape', () => {
     const captions = [{ id: 'c', start: 0, end: words.at(-1).end, text: words.map((x) => x.word).join(' '), words }];
     for (const t of [0.1, 0.9, 1.7, 2.5]) {
       const canvas = canvasLib.createCanvas(w, h);
-      const [box] = new CaptionRenderer().renderFrame(canvas.getContext('2d'), { captions, style: { template: 'spotlight', safeZone: 'auto' } }, t, vp);
+      const [box] = new CaptionRenderer().renderFrame(canvas.getContext('2d'), { captions, style: { template: 'spotlight', safeZone: 'auto', position } }, t, vp);
       const b = { x0: box.x / scale, y0: box.y / scale, x1: (box.x + box.w) / scale, y1: (box.y + box.h) / scale };
       assert.ok(b.x0 >= safe.x - 0.5 && b.x1 <= safe.x + safe.w + 0.5 && b.y0 >= safe.y - 0.5 && b.y1 <= safe.y + safe.h + 0.5,
-        `${w}x${h} t=${t}: box ${JSON.stringify(b)} outside safe ${JSON.stringify(safe)}`);
+        `${w}x${h} ${position} t=${t}: box ${JSON.stringify(b)} outside safe ${JSON.stringify(safe)}`);
     }
   }
+});
+
+test('context words below the hero show even when words animate in', () => {
+  const bands = inkBands(render({ template: 'spotlight', dropShadow: false, animation: 'wordPop' }, THREE, 1.5));
+  assert.equal(bands.length, 3, `three rows of words: ${JSON.stringify(bands)}`);
 });

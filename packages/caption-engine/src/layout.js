@@ -157,14 +157,14 @@ export function layoutHero(measurer, caption, style, viewport, revealedCount) {
   const raw = wordsOf(caption);
   const count = Math.max(0, Math.min(revealedCount, raw.length));
   if (count === 0) {
-    return { mode: 'hero', fontSize: style.font.size, scaleRatio: 1, lineHeight: 0, letterSpacing: style.font.letterSpacing, box: null, anchor: null, lines: [], words: [], wordCount: raw.length };
+    return { mode: 'hero', fontSize: contextSize, scaleRatio: 1, lineHeight: 0, letterSpacing: style.font.letterSpacing, box: null, anchor: null, lines: [], words: [], wordCount: raw.length };
   }
   const texts = raw.map((w) => applyTextTransform(w.word, style.font.transform));
   // Context words (the ones around the hero) are drawn at contextSize when a
   // style sets it, otherwise at the font size like a plain spoken word.
-  const smallSize = style.layout.contextSize || style.font.size;
-  const smallFont = fontString({ family: style.font.family, weight: style.font.weight, italic: style.font.italic, size: smallSize });
-  const spacing = style.layout.wordSpacing * smallSize;
+  const contextSize = style.layout.contextSize ?? style.font.size;
+  const contextFont = fontString({ family: style.font.family, weight: style.font.weight, italic: style.font.italic, size: contextSize });
+  const spacing = style.layout.wordSpacing * contextSize;
   const maxW = viewport.refWidth * style.layout.maxWidth;
   const curIdx = count - 1;
   const cur = raw[curIdx];
@@ -187,7 +187,7 @@ export function layoutHero(measurer, caption, style, viewport, revealedCount) {
     const out = [];
     let line = [], lw = 0;
     for (let i = from; i < to; i++) {
-      const it = { idx: i, text: texts[i], w: measurer.width(texts[i], smallFont, style.font.letterSpacing) };
+      const it = { idx: i, text: texts[i], w: measurer.width(texts[i], contextFont, style.font.letterSpacing) };
       const add = it.w + (line.length ? spacing : 0);
       if (line.length && lw + add > maxW) { out.push(line); line = []; lw = 0; }
       line.push(it);
@@ -200,41 +200,40 @@ export function layoutHero(measurer, caption, style, viewport, revealedCount) {
   // Upcoming words below the hero, nearest line first; none unless asked for.
   const below = style.layout.contextBelow > 0 ? wrap(curIdx + 1, raw.length).slice(0, style.layout.contextBelow) : [];
 
-  const anchor = anchorFor({ ...style.position, preset: style.position.preset === 'custom' ? 'custom' : style.position.preset }, viewport, maxW, heroSize);
-  const smallLH = smallSize * style.font.lineHeight;
+  const contextLH = contextSize * style.font.lineHeight;
   const gap = viewport.refHeight * 0.014;
+  // With context below, the hero is placed by the whole stack, as tall as the
+  // most context lines either side could take, so the stack stays inside the
+  // safe area and the hero doesn't shift as lines come and go.
+  const stackLines = Math.max(style.layout.contextLines, style.layout.contextBelow);
+  const anchorH = style.layout.contextBelow > 0 ? heroSize + 2 * (gap + contextSize + (stackLines - 1) * contextLH) : heroSize;
+  const anchor = anchorFor({ ...style.position, preset: style.position.preset === 'custom' ? 'custom' : style.position.preset }, viewport, maxW, anchorH);
   const lines = [];
+  // One line of context words centred at height y, `dist` lines from the hero.
+  const placeContextLine = (l, y, dist) => {
+    const w = lineWidth(l, spacing);
+    let cursor = anchor.x - w / 2;
+    const words = l.map((it) => {
+      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize: contextSize, weight: style.font.weight, italic: style.font.italic, hero: false, context: true, contextDepth: dist };
+      cursor += it.w + spacing;
+      return word;
+    });
+    lines.push({ x: anchor.x - w / 2, y, width: w, words });
+  };
+  const offset = heroSize / 2 + gap + contextSize / 2;
   kept.forEach((l, li) => {
     const dist = kept.length - 1 - li;
-    const y = anchor.y - heroSize / 2 - gap - smallSize / 2 - dist * smallLH;
-    const w = lineWidth(l, spacing);
-    let cursor = anchor.x - w / 2;
-    const words = l.map((it) => {
-      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize: smallSize, weight: style.font.weight, italic: style.font.italic, hero: false, context: true, contextDepth: dist };
-      cursor += it.w + spacing;
-      return word;
-    });
-    lines.push({ x: anchor.x - w / 2, y, width: w, words });
+    placeContextLine(l, anchor.y - offset - dist * contextLH, dist);
   });
-  below.forEach((l, dist) => {
-    const y = anchor.y + heroSize / 2 + gap + smallSize / 2 + dist * smallLH;
-    const w = lineWidth(l, spacing);
-    let cursor = anchor.x - w / 2;
-    const words = l.map((it) => {
-      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize: smallSize, weight: style.font.weight, italic: style.font.italic, hero: false, context: true, contextDepth: dist };
-      cursor += it.w + spacing;
-      return word;
-    });
-    lines.push({ x: anchor.x - w / 2, y, width: w, words });
-  });
+  below.forEach((l, dist) => placeContextLine(l, anchor.y + offset + dist * contextLH, dist));
   lines.push({
     x: anchor.x - heroW / 2, y: anchor.y, width: heroW,
     words: [{ idx: curIdx, text: texts[curIdx], x: anchor.x - heroW / 2, y: anchor.y, w: heroW, fontSize: heroSize, weight: heroWeight, italic: heroItalic, hero: Boolean(effect), context: false, contextDepth: 0 }],
   });
 
-  const top = lines.length ? Math.min(...lines.map((l) => l.y)) - smallSize / 2 : anchor.y - heroSize / 2;
-  const boxTop = Math.min(top, anchor.y - heroSize / 2);
-  const boxBottom = below.length ? anchor.y + heroSize / 2 + gap + smallSize + (below.length - 1) * smallLH : anchor.y + heroSize / 2;
+  const contextYs = lines.flatMap((l) => (l.words[0]?.context ? [l.y] : []));
+  const boxTop = Math.min(anchor.y - heroSize / 2, ...contextYs.map((y) => y - contextSize / 2));
+  const boxBottom = Math.max(anchor.y + heroSize / 2, ...contextYs.map((y) => y + contextSize / 2));
   const box = { x: anchor.x - maxW / 2, y: boxTop, w: maxW, h: boxBottom - boxTop };
-  return { mode: 'hero', fontSize: smallSize, scaleRatio: 1, lineHeight: smallLH, letterSpacing: style.font.letterSpacing, box, anchor, lines, words: lines.flatMap((l) => l.words), wordCount: raw.length };
+  return { mode: 'hero', fontSize: contextSize, scaleRatio: 1, lineHeight: contextLH, letterSpacing: style.font.letterSpacing, box, anchor, lines, words: lines.flatMap((l) => l.words), wordCount: raw.length };
 }

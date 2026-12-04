@@ -324,14 +324,16 @@ export class CaptionRenderer {
   }
 
   drawWord(ctx, w, word, caption, style, layout, activeIdx, t, viewport) {
-    // In a hero layout only context words (shown faded below the hero) may
-    // come after the word being spoken.
+    // In a hero layout, words after the one being spoken are drawn only as
+    // context words (the faded line below the hero).
     if (layout.mode === 'hero' && w.idx > activeIdx && !w.context) return;
     const look = this.wordAppearance(w, word, style, activeIdx, t);
     const wordSpec = style.animation.word;
     const level = wordSpec.level || 'word';
-    const wordT = transformAt(wordSpec.in === 'typewriter' ? { ...wordSpec, in: 'none' } : wordSpec, word.start, Math.max(word.end, word.start + 0.05), t, w.fontSize);
-    if (level === 'word' && wordSpec.in && wordSpec.in !== 'none' && t < word.start) return;
+    // Context words below the hero are shown before they're spoken, still.
+    const upcomingContext = w.context && w.idx > activeIdx;
+    const wordT = upcomingContext ? IDENTITY : transformAt(wordSpec.in === 'typewriter' ? { ...wordSpec, in: 'none' } : wordSpec, word.start, Math.max(word.end, word.start + 0.05), t, w.fontSize);
+    if (!upcomingContext && level === 'word' && wordSpec.in && wordSpec.in !== 'none' && t < word.start) return;
     const activeT = w.idx === activeIdx ? activeEffectAt(style.animation.active, word.start, word.end, t, w.fontSize) : IDENTITY;
     const total = combine(level === 'char' ? IDENTITY : wordT, activeT);
     const contextAlpha = style.layout.contextAlpha ?? (w.contextDepth === 0 ? 0.88 : 0.52);
