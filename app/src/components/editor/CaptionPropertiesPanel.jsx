@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { RotateCcw, Check } from 'lucide-react';
 import { TEMPLATES, TEMPLATE_IDS, ANIMATION_PRESETS, FONT_FAMILIES, SAFE_ZONE_PRESETS, resolveStyle } from '@caption-engine';
-import TemplateThumb from './TemplateThumb';
+import TemplatePreview from './TemplatePreview';
 import TemplateOptions from './TemplateOptions';
 
 // Templates first: most people pick a look, then adjust it.
@@ -183,6 +183,10 @@ const LayoutTab = ({ resolved, set }) => (
 );
 
 /* ── Templates ─────────────────────────────────────────────────────────── */
+// One style object per template for the whole session, so a card's preview
+// isn't restarted every time the panel re-renders.
+const TEMPLATE_STYLES = Object.fromEntries(TEMPLATE_IDS.map((id) => [id, { template: id }]));
+
 const TemplatesTab = ({ captionStyle, resolved, set }) => (
   <div className="prop-body">
     <p className="prop-note top">Templates set typography, colour, highlight and motion in one click.</p>
@@ -196,7 +200,7 @@ const TemplatesTab = ({ captionStyle, resolved, set }) => (
               className={`template-card ${active ? 'active' : ''}`}
               onClick={() => { if (!active) set({ template: id }); }}
             >
-              <div className="template-preview"><TemplateThumb style={{ template: id }} /></div>
+              <div className="template-preview"><TemplatePreview style={TEMPLATE_STYLES[id]} /></div>
               <div className="template-meta">
                 <span className="template-name">{tpl.name}</span>
                 <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>
