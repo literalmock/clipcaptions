@@ -483,3 +483,34 @@ test('every template has a picker tier; the classic ones are the plain styles', 
   const classic = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier === 'classic').sort();
   assert.deepEqual(classic, ['boxed', 'classic', 'editorial', 'minimal', 'neon']);
 });
+
+// ── Word reveal: each word arrives dim and brightens as it is spoken ───────
+
+const TWO = [{ id: 'w', start: 0, end: 2, text: 'HELLO THERE', words: [
+  { word: 'HELLO', start: 0, end: 1 }, { word: 'THERE', start: 1, end: 2 },
+] }];
+// Peak alpha of the ink in the left or right half of the frame.
+function peakAlpha(data, half) {
+  let peak = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const x = (i / 4) % W;
+    if ((half === 'left') === (x < W / 2)) peak = Math.max(peak, data[i + 3]);
+  }
+  return peak;
+}
+
+test('word reveal: a word arrives dim as it is spoken, then brightens; later words stay hidden', () => {
+  const style = { ...plain, fontSize: 60, animation: 'wordReveal' };
+  const spec = resolveStyle(style).animation.word;
+  assert.equal(spec.in, 'dimIn');
+  // Just after HELLO starts: drawn, but dim. THERE is not drawn yet.
+  const early = render(style, TWO, 0.01);
+  const dim = peakAlpha(early, 'left');
+  assert.ok(dim > 40 && dim < 140, `HELLO dim on arrival: ${dim}`);
+  assert.equal(peakAlpha(early, 'right'), 0, 'THERE hidden before it is spoken');
+  // Once its entrance is over, HELLO is fully bright.
+  assert.ok(peakAlpha(render(style, TWO, spec.duration + 0.05), 'left') >= 250, 'HELLO bright after its entrance');
+  // Midway it is between the two.
+  const mid = peakAlpha(render(style, TWO, spec.duration / 2), 'left');
+  assert.ok(mid > dim + 20 && mid < 250, `HELLO brightening: ${mid}`);
+});

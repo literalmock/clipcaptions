@@ -1,6 +1,9 @@
 import { ease } from './easing.js';
 import { lerp } from './units.js';
 
+// Opacity a dimIn word arrives at.
+const DIM_IN_FROM = 0.3;
+
 export const IDENTITY = Object.freeze({ alpha: 1, scale: 1, dx: 0, dy: 0, blur: 0, rotate: 0 });
 
 // Each primitive maps progress p (0 -> 1, already clamped) and its eased
@@ -22,6 +25,9 @@ const PRIMITIVES = {
   spring: (p, e) => ({ alpha: Math.min(1, p * 4), scale: lerp(0.7, 1, e) }),
   rise: (p, e, fs) => ({ alpha: Math.min(1, p * 2), dy: fs * 0.25 * (1 - e), scale: lerp(0.97, 1, e) }),
   shake: (p, e, fs) => ({ dx: Math.sin(p * Math.PI * 6) * fs * 0.06 * (1 - e) }),
+  // Arrives already visible but dim, then brightens: the next word "breathes
+  // in" rather than popping on. How dim it starts is DIM_IN_FROM.
+  dimIn: (p, e) => ({ alpha: lerp(DIM_IN_FROM, 1, e) }),
 };
 
 export const PRIMITIVE_NAMES = Object.keys(PRIMITIVES);
@@ -104,6 +110,7 @@ export const ANIMATION_PRESETS = {
   wordScale: { name: 'Word scale', group: 'word', description: 'Words grow into place.', animation: { line: { in: 'fade', out: 'fade', duration: 0.12 }, word: { in: 'scale', out: 'none', duration: 0.14, easing: 'easeOutQuart', level: 'word' }, active: { effect: 'none' } } },
   wordSlide: { name: 'Word slide', group: 'word', description: 'Words slide up as spoken.', animation: { line: { in: 'fade', out: 'fade', duration: 0.12 }, word: { in: 'slideUp', out: 'none', duration: 0.16, easing: 'easeOutQuart', level: 'word' }, active: { effect: 'none' } } },
   wordFade: { name: 'Word fade', group: 'word', description: 'Words fade in as spoken.', animation: { line: { in: 'none', out: 'fade', duration: 0.12 }, word: { in: 'fade', out: 'none', duration: 0.18, easing: 'easeOutCubic', level: 'word' }, active: { effect: 'none' } } },
+  wordReveal: { name: 'Word reveal', group: 'word', description: 'Each word arrives dim and brightens as it is spoken.', animation: { line: { in: 'none', out: 'fade', duration: 0.12 }, word: { in: 'dimIn', out: 'none', duration: 0.22, easing: 'easeOutCubic', level: 'word' }, active: { effect: 'none' } } },
   wordSpring: { name: 'Word spring', group: 'word', description: 'Springy per-word entry.', animation: { line: { in: 'fade', out: 'fade', duration: 0.12 }, word: { in: 'spring', out: 'none', duration: 0.3, easing: 'springSnappy', level: 'word' }, active: { effect: 'none' } } },
   typewriter: { name: 'Typewriter', group: 'char', description: 'Characters appear as spoken.', animation: { line: { in: 'none', out: 'fade', duration: 0.12 }, word: { in: 'typewriter', out: 'none', duration: 0.2, level: 'char' }, active: { effect: 'none' } } },
   charPop: { name: 'Letter pop', group: 'char', description: 'Each letter pops in turn.', animation: { line: { in: 'fade', out: 'fade', duration: 0.12 }, word: { in: 'pop', out: 'none', duration: 0.2, easing: 'easeOutBack', level: 'char' }, active: { effect: 'none' } } },
