@@ -447,6 +447,26 @@ export const TEMPLATES = {
     },
     grouping: { maxWords: 3, minWords: 1, maxChars: 22, singleWords: true },
   },
+
+  // Monospace lines typed out letter by letter as they're spoken, led by a
+  // pale block cursor with fading ghosts where the next letters will land.
+  typecast: {
+    id: 'typecast',
+    name: 'Typecast',
+    tier: 'premium',
+    tags: ['Typewriter', 'Mono'],
+    font: { family: 'IBM Plex Mono', weight: 600, size: 38, letterSpacing: 0, lineHeight: 1.25 },
+    color: '#FFFFFF',
+    shadow: { color: 'rgba(0,0,0,0.75)', blur: 10, x: 0, y: 2 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.6 },
+    position: { preset: 'custom', x: 0.5, y: 0.72 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'none', out: 'fade', duration: 0.12 },
+      word: { in: 'typewriter', out: 'none', duration: 0.32, level: 'char', cursor: { color: '#E8E8E8', alpha: 0.85, ghosts: 2 } },
+    },
+    grouping: { maxWords: 6, minWords: 2, maxChars: 34, singleWords: false },
+  },
 };
 
 // How the picker sorts templates: premium and popular ones are featured at

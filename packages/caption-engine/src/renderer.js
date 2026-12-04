@@ -105,6 +105,9 @@ export function extrusionColor(style, wordColor) {
 // With automatic keywords on, a caption's keywords are drawn as emphasised
 // words, coloured in turn from the style's keyword colours. Cached per words
 // array and keyword setting, so a frame doesn't re-score its caption.
+// Each ghost block ahead of a typewriter cursor is this much fainter.
+const CURSOR_GHOST_FADE = 0.45;
+
 const keywordCache = new WeakMap();
 function withKeywords(words, style) {
   const kw = style.keywords;
@@ -482,6 +485,36 @@ export class CaptionRenderer {
     if (look.underline) {
       ctx.fillStyle = look.color;
       ctx.fillRect(w.x, w.y + w.fontSize * 0.42, w.w, Math.max(1.5, w.fontSize * 0.06));
+    }
+    if (wordSpec.cursor && level === 'char' && wordSpec.in === 'typewriter' && w.idx === activeIdx) {
+      this.drawCursor(ctx, w, spacing, wordSpec, word, t, look.color);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * A typewriter's block cursor after the last typed letter of the word being
+   * typed. While letters are still to come, fainter ghost blocks run ahead of
+   * it where they will land.
+   */
+  drawCursor(ctx, w, spacing, wordSpec, word, t, textColor) {
+    const cursor = wordSpec.cursor;
+    const chars = Array.from(w.text);
+    const n = chars.length;
+    const span = Math.max(word.end - word.start, 0.05);
+    const per = Math.min(wordSpec.duration || 0.2, span) / n;
+    const typed = Math.max(0, Math.min(n, Math.floor((t - word.start) / per) + 1));
+    const typedW = typed ? ctx.measureText(chars.slice(0, typed).join('')).width + spacing * typed : 0;
+    const bw = ctx.measureText('M').width;
+    const bh = w.fontSize * 0.92;
+    const ghosts = typed < n ? cursor.ghosts : 0;
+    ctx.save();
+    ctx.fillStyle = cursor.color || textColor;
+    for (let k = ghosts; k >= 0; k--) {
+      ctx.save();
+      ctx.globalAlpha *= cursor.alpha * Math.pow(CURSOR_GHOST_FADE, k);
+      ctx.fillRect(w.x + typedW + k * (bw + spacing), w.y - bh / 2, bw, bh);
+      ctx.restore();
     }
     ctx.restore();
   }

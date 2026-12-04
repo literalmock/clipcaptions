@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight', 'spark', 'studio']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight', 'spark', 'studio', 'typecast']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -574,4 +574,49 @@ test('studio: a pill behind the caption, and the word being spoken arrives grey'
   let pillRight = 0;
   for (let i = 0; i < before.length; i += 4) if ((i / 4) % W > W / 2 + 20 && before[i + 3] > 50) pillRight++;
   assert.ok(pillRight > 200, 'pill spans the whole caption');
+});
+
+// ── Typewriter cursor: Typecast ────────────────────────────────────────────
+
+const TYPING = [{ id: 'c', start: 0, end: 2, text: 'SCAVENGER', words: [{ word: 'SCAVENGER', start: 0, end: 2 }] }];
+// Ink in columns right of x (where untyped letters will go).
+function inkRightOf(data, x) {
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if ((i / 4) % W > x && data[i + 3] > 40) n++;
+  return n;
+}
+
+test('the typewriter cursor is off by default', () => {
+  assert.equal(resolveStyle({ ...plain, animation: 'typewriter' }).animation.word.cursor ?? null, null);
+});
+
+test('typecast types letter by letter behind a block cursor with fading ghosts', () => {
+  const style = resolveStyle({ template: 'typecast' });
+  assert.equal(style.animation.word.in, 'typewriter');
+  assert.ok(style.animation.word.cursor, 'cursor on');
+  const cursorRgb = hexRgb(style.animation.word.cursor.color);
+  // Typed letters are pure white; the cursor is its own pale grey.
+  const letters = (data) => find(data, WHITE, 8);
+  const mid = render({ template: 'typecast', dropShadow: false }, TYPING, style.animation.word.duration * 0.4);
+  const done = render({ template: 'typecast', dropShadow: false }, TYPING, 1.5);
+  assert.ok(letters(mid).x1 < letters(done).x1 - 40, 'still typing');
+  // Cursor right after the typed letters, and ghosts further on while typing.
+  // The cursor is drawn at its own opacity, so match colour and opacity band.
+  const cursorAt = (data) => {
+    const a = Math.round(style.animation.word.cursor.alpha * 255);
+    let n = 0, x0 = Infinity, x1 = -Infinity;
+    for (let i = 0; i < data.length; i += 4) {
+      if (Math.abs(data[i + 3] - a) > 12 || Math.abs(data[i] - cursorRgb[0]) > 8) continue;
+      const x = (i / 4) % W;
+      n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    }
+    return { n, x0, x1 };
+  };
+  const c = cursorAt(mid);
+  assert.ok(c.n > 100 && c.x0 >= letters(mid).x1 - 2, `cursor after the typed letters: ${JSON.stringify(c)}`);
+  const ghostInk = (data) => inkRightOf(data, cursorAt(data).x1 + 2);
+  assert.ok(ghostInk(mid) > 100, `ghost blocks ahead while typing: ${ghostInk(mid)}`);
+  // Fully typed: the cursor sits at the end with no ghosts.
+  assert.ok(cursorAt(done).n > 100, 'cursor stays at the end of the word');
+  assert.equal(ghostInk(done), 0, 'no ghosts once typed');
 });

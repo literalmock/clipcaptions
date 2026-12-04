@@ -64,6 +64,11 @@ export const FONT_MANIFEST = {
     category: 'display',
     faces: [{ weight: 400, style: 'normal', file: 'LilitaOne-Regular.ttf' }],
   },
+  // OFL (google/fonts ofl/ibmplexmono); licence in ../fonts/IBMPlexMono-OFL.txt.
+  'IBM Plex Mono': {
+    category: 'mono',
+    faces: [{ weight: 600, style: 'normal', file: 'IBMPlexMono-SemiBold.ttf' }],
+  },
   'DM Serif Display': {
     category: 'serif',
     faces: [
@@ -79,6 +84,7 @@ const FALLBACK_STACK = {
   sans: 'sans-serif',
   display: 'sans-serif',
   serif: 'serif',
+  mono: 'monospace',
 };
 
 export function fontFamilyStack(family) {
