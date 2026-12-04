@@ -1,4 +1,5 @@
 import Video from '../models/Video.js';
+import { fromStored } from '../../../packages/caption-engine/src/index.js';
 import { videoQueue, redisConnection } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { incrementExportUsage } from '../middleware/betaLimits.js';
@@ -107,13 +108,16 @@ export const renderVideo = async (req, res, next) => {
     const cacheKey = `video:${video._id}:${req.user._id}`;
     await redisConnection.del(cacheKey);
 
+    // Read the project the way the editor does, so a legacy project exported
+    // without being opened renders with the repaired style its preview shows.
+    const { captions, style, source } = fromStored(video);
     await videoQueue.add('render-subtitles', {
       videoId: video._id.toString(),
       originalUrl: video.originalUrl,
       ass: video.subtitleAss || null,
       srt: video.subtitleSrt,
-      captionsJson: video.captionsJson || null,
-      captionStyle: video.captionStyle || null,
+      captionsJson: source === 'captions' ? captions : null,
+      captionStyle: style,
     });
 
     await incrementExportUsage(req.user.email);

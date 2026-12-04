@@ -13,7 +13,7 @@ import {
   uploadOriginalToR2,
 } from '../config/r2.js';
 import { incrementVideoUsage } from '../middleware/betaLimits.js';
-import { groupWords, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
+import { fromStored, regroupCaptions as regroupDocument, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
@@ -441,36 +441,31 @@ export const retranscribeVideo = async (req, res, next) => {
 };
 
 // ── Re-group captions without re-transcribing ──────────
-// Pulls stored word timestamps from captionsJson, runs them through
-// the smart grouper, and saves the new blocks back.
+// Loads the project the way the editor does (fromStored), regroups its
+// words for the project's template, and saves the new captions back.
 
 export const regroupCaptions = async (req, res, next) => {
   try {
     const video = await Video.findOne({ _id: req.params.id, userId: req.user._id });
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
-    const existingBlocks = video.captionsJson;
-    if (!Array.isArray(existingBlocks) || !existingBlocks.length) {
+    const { captions, style, source } = fromStored(video);
+    if (source !== 'captions') {
       return res.status(400).json({ success: false, message: 'No word-level data. Re-transcribe this video first.' });
     }
-
-    const allWords = [];
-    for (const block of existingBlocks) {
-      if (Array.isArray(block.words)) allWords.push(...block.words);
-    }
-    if (!allWords.length) {
+    const wordCount = captions.reduce((n, c) => n + (c.words?.length || 0), 0);
+    if (!wordCount) {
       return res.status(400).json({ success: false, message: 'Existing captions have no word-level timestamps to regroup.' });
     }
 
-    allWords.sort((a, b) => a.start - b.start);
     // The template's grouping is the default; explicit options win.
-    const newBlocks = groupWords(allWords, { ...groupingFor(video.captionStyle), ...(req.body?.options || {}) });
+    const newBlocks = regroupDocument(captions, { ...groupingFor(style), ...(req.body?.options || {}) });
     const newSrt = captionsToSrt(newBlocks);
 
     await redisConnection.del(`video:${video._id}:${req.user._id}`);
     await video.updateOne({ captionsJson: newBlocks, subtitleSrt: newSrt });
 
-    console.log(`[REGROUP] ${req.params.id}: ${allWords.length} words → ${newBlocks.length} blocks`);
+    console.log(`[REGROUP] ${req.params.id}: ${wordCount} words → ${newBlocks.length} captions`);
     res.json({ success: true, blockCount: newBlocks.length, captions: newBlocks });
   } catch (err) {
     next(err);

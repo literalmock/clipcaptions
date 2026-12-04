@@ -6,6 +6,7 @@ import { burnSubtitles } from '../pipeline/burnSubtitles.js';
 import { renderCaptionsWithFallback, probeVideo } from '../pipeline/renderCaptions.js';
 import { uploadProcessed } from '../pipeline/upload.js';
 import { cleanup } from '../utils/cleanup.js';
+import { fromStored } from '../../../packages/caption-engine/src/index.js';
 
 const PROGRESS_INTERVAL_MS = 600;
 
@@ -13,6 +14,10 @@ const PROGRESS_INTERVAL_MS = 600;
 // Falls back to an SRT burn only for videos saved before word data existed.
 export const processRenderJob = async (job) => {
   const { videoId, originalUrl, srt, captionsJson, captionStyle } = job.data;
+  // Jobs queued by an older server carry the project as stored, so read it
+  // the way the editor does: source precedence, hoisting and style repair.
+  const stored = fromStored({ captionsJson, captionStyle, subtitleSrt: srt });
+  const wordLevel = stored.source === 'captions';
   console.log(`\n🎬 Render job ${job.id} | videoId: ${videoId}`);
 
   let inputPath, subPath, outputPath;
@@ -33,13 +38,13 @@ export const processRenderJob = async (job) => {
     inputPath = await downloadVideo(originalUrl);
     await report(8);
 
-    if (Array.isArray(captionsJson) && captionsJson.length > 0) {
+    if (wordLevel) {
       const probe = await probeVideo(inputPath);
       console.log(`📐 Video: ${probe.width}×${probe.height} @ ${probe.fps.toFixed(2)}fps, ${probe.duration.toFixed(1)}s`);
       outputPath = await renderCaptionsWithFallback({
         inputPath,
-        captions: captionsJson,
-        captionStyle: captionStyle || null,
+        captions: stored.captions,
+        captionStyle: stored.style,
         probe,
         onProgress: (pct) => report(8 + Math.round(pct * 0.8)),
       });
