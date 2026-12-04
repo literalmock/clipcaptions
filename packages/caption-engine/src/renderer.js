@@ -198,8 +198,10 @@ export class CaptionRenderer {
       // Extrusion pushes a copy of the word out along its angle, grown with
       // the word.
       const ex = extrusionOffset(style, w.fontSize * look * pulse) || { dx: 0, dy: 0 };
-      const ex0 = Math.min(0, ex.dx), ex1 = Math.max(0, ex.dx);
-      const ey0 = Math.min(0, ex.dy), ey1 = Math.max(0, ex.dy);
+      // Neon glows out to its widest pass all round.
+      const neon = style.neon ? w.fontSize * look * pulse * style.neon.spread * style.neon.layers : 0;
+      const ex0 = Math.min(0, ex.dx) - neon, ex1 = Math.max(0, ex.dx) + neon;
+      const ey0 = Math.min(0, ex.dy) - neon, ey1 = Math.max(0, ex.dy) + neon;
       x0 = Math.min(x0, w.x - px - w.w * g - sx + ex0);
       x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx + ex1);
       y0 = Math.min(y0, w.y - half - py - w.fontSize * g + ey0);
@@ -274,6 +276,7 @@ export class CaptionRenderer {
       if (h.mode === 'active' || h.mode === 'karaoke') {
         if (isActive) {
           base.color = mixColor(style.color, activeColor, ease('easeOutCubic', fadeIn));
+          base.tint = { color: activeColor, k: ease('easeOutCubic', fadeIn) };
           base.weight = h.active.weight || w.weight;
           base.scale = lerp(1, h.active.scale, ease('easeOutCubic', fadeIn));
           base.underline = base.underline || h.active.underline;
@@ -284,6 +287,7 @@ export class CaptionRenderer {
         } else if (isSpoken && w.idx === activeIdx - 1 && fadeOut < 1) {
           const k = 1 - ease('easeOutCubic', fadeOut);
           base.color = mixColor(style.color, activeColor, k * 0.5);
+          base.tint = { color: activeColor, k: k * 0.5 };
           base.scale = lerp(1, h.active.scale, k * 0.5);
         }
         if (h.mode === 'karaoke' && isSpoken) base.karaoke = 1;
@@ -309,6 +313,7 @@ export class CaptionRenderer {
 
     if (effect) {
       base.color = effect.color;
+      base.tint = { color: effect.color, k: 1 };
       base.weight = effect.weight || base.weight;
       base.italic = effect.italic;
       base.glow = effect.glow;
@@ -364,7 +369,10 @@ export class CaptionRenderer {
     // doesn't shadow its own depth.
     const extruded = this.drawExtrusion(ctx, w, spacing, level, wordSpec, word, t, look, style, viewport);
 
-    const drawText = (fillColor, clipFrac) => {
+    // A gradient is the word's base fill. A word on its way to or from
+    // another colour (highlight, emphasis) keeps the gradient underneath and
+    // takes that colour over it by `tint.k`, so it never snaps flat.
+    const drawText = (fillColor, clipFrac, tint) => {
       ctx.save();
       if (clipFrac !== undefined) {
         ctx.beginPath();
@@ -377,8 +385,20 @@ export class CaptionRenderer {
           ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
           this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
         }
-        ctx.fillStyle = fillColor === style.color && style.gradient ? wordGradient(ctx, w, style.gradient) : fillColor;
-        this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+        if (style.gradient && (tint || fillColor === style.color)) {
+          ctx.fillStyle = wordGradient(ctx, w, style.gradient);
+          this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+          if (tint?.k > 0) {
+            ctx.save();
+            ctx.globalAlpha *= tint.k;
+            ctx.fillStyle = tint.color;
+            this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+            ctx.restore();
+          }
+        } else {
+          ctx.fillStyle = fillColor;
+          this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+        }
       });
       ctx.restore();
     };
@@ -425,9 +445,9 @@ export class CaptionRenderer {
 
     if (look.karaoke > 0 && look.karaoke < 1) {
       drawText(style.color);
-      drawText(look.color, look.karaoke);
+      drawText(look.color, look.karaoke, look.tint);
     } else {
-      drawText(look.karaoke >= 1 ? look.color : look.color);
+      drawText(look.color, undefined, look.tint);
     }
 
     if (look.underline) {

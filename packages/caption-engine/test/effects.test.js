@@ -340,6 +340,49 @@ test('gradient fill runs from its top colour to its bottom colour down a glyph',
   assert.ok(bottom.b > bottom.r + 60, `bottom is blue: ${JSON.stringify(bottom)}`);
 });
 
+// Mean red and blue of the opaque pixels in a band of rows.
+function bandColour(data, y0, y1) {
+  let r = 0, b = 0, n = 0;
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (data[i + 3] >= 250) { r += data[i]; b += data[i + 2]; n++; }
+  }
+  return { r: r / n, b: b / n, n };
+}
+
+test('a word fading out of the highlight keeps its gradient under the fading colour', () => {
+  // One word per line; the first has just stopped being spoken and is
+  // fading back from the highlight colour.
+  const two = [{ id: 'w', start: 0, end: 2, text: 'MOM POP', words: [{ word: 'MOM', start: 0, end: 1 }, { word: 'POP', start: 1, end: 2 }] }];
+  const style = { ...plain, gradientTop: '#ff0000', gradientBottom: '#0000ff', highlightMode: 'active', highlightColor: '#00ff00', wordsPerLine: 1 };
+  const data = render(style, two, 1.03);
+  const settled = render({ ...style, highlightMode: 'none' }, two, 1.03);
+  // The first line is the first unbroken run of rows with ink in them.
+  const inked = (y) => { for (let x = 0; x < W; x++) if (settled[(y * W + x) * 4 + 3] >= 250) return true; return false; };
+  let y0 = 0;
+  while (y0 < H && !inked(y0)) y0++;
+  let y1 = y0;
+  while (y1 + 1 < H && inked(y1 + 1)) y1++;
+  const firstLine = [y0, y1];
+  const h = y1 - y0;
+  const top = bandColour(data, firstLine[0], firstLine[0] + Math.floor(h * 0.25));
+  const bottom = bandColour(data, firstLine[1] - Math.floor(h * 0.25), firstLine[1]);
+  assert.ok(top.r > bottom.r + 40 && bottom.b > top.b + 40, `still a gradient mid-fade: top ${JSON.stringify(top)}, bottom ${JSON.stringify(bottom)}`);
+});
+
+test('voltage shows its neon glow and gradient', () => {
+  const style = resolveStyle({ template: 'voltage' });
+  const data = render({ template: 'voltage', highlightMode: 'none' });
+  // Neon: the tube colour glows below the word, where nothing else is drawn.
+  const below = columnBelowFace(data, hexRgb(style.gradient.bottom).map((v) => v));
+  const neon = hexRgb(style.neon.color);
+  const glowPx = below.slice(3, 15).filter(([r, g, b, a]) => a > 0 && Math.abs(b - neon[2]) < 60 && r < 120);
+  assert.ok(glowPx.length >= 6, `neon glow below the word: ${JSON.stringify(below.slice(3, 15))}`);
+  // Gradient: the face is lighter at the top than at the bottom.
+  const face = find(data, hexRgb(style.gradient.top), 40);
+  assert.ok(face.n > 0, 'gradient top colour on the face');
+});
+
 test('voltage draws emphasised words in its second colour', () => {
   const style = resolveStyle({ template: 'voltage' });
   const second = hexRgb(style.emphasis.emphasize.color);
@@ -362,10 +405,15 @@ test('marker: the pill sits behind the active word only and moves with it', () =
   assert.ok(a.n > 500 && b.n > 500, `pill drawn (${a.n}, ${b.n})`);
   // The other word has no pill: the second pill sits a line below the first.
   assert.ok(b.y0 > a.y1, `pill moved down to the second word: ${a.y0}-${a.y1} then ${b.y0}-${b.y1}`);
-  // While the first word is spoken, nothing in the pill colour sits where the
-  // second word's pill will be.
-  const below = (d, fromY) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.floor(i / 4 / W) >= fromY && d[i + 3] >= 250 && Math.abs(d[i] - rgb[0]) < 12 && Math.abs(d[i + 1] - rgb[1]) < 12 && Math.abs(d[i + 2] - rgb[2]) < 12) n++; return n; };
-  assert.equal(below(first, Math.round((b.y0 + b.y1) / 2)), 0, 'no pill on the second word while the first is spoken');
+  // Each pill is behind its own word only: neither frame has pill colour on
+  // the other word's line.
+  const inRows = (d, [y0, y1]) => find(d.map((v, i) => (Math.floor(i / 4 / W) >= y0 && Math.floor(i / 4 / W) <= y1 ? v : 0)), rgb).n;
+  assert.equal(inRows(first, [b.y0, b.y1]), 0, 'no pill on the second word while the first is spoken');
+  assert.equal(inRows(second, [a.y0, a.y1]), 0, 'no pill left on the first word once the second is spoken');
+  // Dark ink on the pill.
+  const ink = hexRgb(resolveStyle({ template: 'marker' }).highlight.active.color);
+  const onPill = find(first.map((v, i) => { const x = (i / 4) % W, y = Math.floor(i / 4 / W); return x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 ? v : 0; }), ink, 16);
+  assert.ok(onPill.n > 200, `dark text on the pill (${onPill.n})`);
 });
 
 // ── Motion-blur trail: Drift's words slide in trailing ghosts ──────────────

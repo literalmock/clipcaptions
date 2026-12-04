@@ -54,7 +54,7 @@ export const BASE_STYLE = {
   animation: {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
     // trail: { ghosts, spacing, alpha } fading copies behind a word while it
-    // slides in (a motion blur); null = off.
+    // slides in (a motion blur); null = off. Word-level entries only.
     word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null },
     active: { effect: 'none', amount: 0.06 },
   },
@@ -395,7 +395,7 @@ export const TEMPLATES = {
     highlight: { mode: 'active', active: { color: '#FFB020', scale: 1 }, transition: 0.1 },
     animation: {
       line: { in: 'none', out: 'fade', duration: 0.16 },
-      word: { in: 'slideLeft', out: 'none', duration: 0.24, easing: 'easeOutQuart', level: 'word', trail: { ghosts: 5, spacing: 0.4, alpha: 0.5 } },
+      word: { in: 'slideLeft', out: 'none', duration: 0.24, easing: 'easeOutQuart', level: 'word', trail: { ghosts: 5 } },
     },
     emphasis: {
       emphasize: { color: '#7CF5FF', weight: 900, glow: 0, scale: 1.06, italic: false },
