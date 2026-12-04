@@ -21,6 +21,11 @@ export const BASE_STYLE = {
   // soft shadow, then a hard unblurred ledge over it).
   shadow: null,
   box: null,
+  // Neon: { color, layers, spread } glow passes in one colour at growing
+  // blur behind each word, the word's fill being the light core.
+  neon: null,
+  // Gradient fill for words in the base colour: { top, bottom } colours.
+  gradient: null,
   // 3D depth behind each word: offset copies of the word in a darker shade.
   // { depth (cu), angle (degrees, 0 = right, 90 = down), color (null = a
   // darker shade of the word's colour) }. Off unless a template turns it on.
@@ -318,6 +323,31 @@ export const TEMPLATES = {
     emphasis: {
       emphasize: { color: '#FF5FA2', weight: 400, glow: 0.5, scale: 1.08, italic: false },
       spotlight: { color: '#FFD23F', weight: 400, glow: 0.5, scale: 1.08, italic: false },
+    },
+  },
+
+  // A neon tube: words glow cyan, a hot pink glow sweeps along with the
+  // karaoke, and emphasised words switch to a second colour.
+  voltage: {
+    id: 'voltage',
+    name: 'Voltage',
+    tags: ['Neon', 'Sweep'],
+    font: { family: 'Bangers', weight: 400, size: 78, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.08 },
+    color: '#F4FDFF',
+    gradient: { top: '#FFFFFF', bottom: '#9BE7FF' },
+    neon: { color: '#00C2FF', layers: 3, spread: 0.1 },
+    stroke: null,
+    shadow: null,
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.3 },
+    position: { preset: 'custom', x: 0.5, y: 0.7 },
+    highlight: { mode: 'karaoke', active: { color: '#FFFFFF', scale: 1.04, glow: 0.7, glowColor: '#FF2EC4' }, transition: 0.06 },
+    animation: {
+      line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FFE14D', weight: 400, glow: 0.6, scale: 1.06, italic: false },
+      spotlight: { color: '#FF2EC4', weight: 400, glow: 0.6, scale: 1.06, italic: false },
     },
   },
 };

@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'voltage']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -298,4 +298,51 @@ test('with karaoke on, an emphasised word\'s glow also stops at the sweep', () =
     if (x > sweep + 3 && a > 8 && a < 200 && g > r + 40 && g > b + 40) halo++;
   }
   assert.equal(halo, 0, 'no glow halo ahead of the sweep');
+});
+
+// ── Neon layers and gradient fill: Voltage ─────────────────────────────────
+
+test('neon layers and gradient fill are off by default', () => {
+  const style = resolveStyle({ template: 'classic' });
+  assert.equal(style.neon, null);
+  assert.equal(style.gradient, null);
+});
+
+test('neon layers glow in their colour at increasing distance from the glyph', () => {
+  const pixels = columnBelowFace(render({ ...plain, neonColor: '#00ff00' }), WHITE);
+  // Skip the anti-aliased edge, then read the glow outward.
+  const at = (d) => pixels[d];
+  const [near, mid, far] = [at(3), at(10), at(20)];
+  for (const [r, g, b, a] of [near, mid, far]) {
+    assert.ok(a > 0 && g > r + 40 && g > b + 40, `green glow: rgba(${r},${g},${b},${a})`);
+  }
+  assert.ok(near[3] > mid[3] && mid[3] > far[3], `fades with distance: ${near[3]}, ${mid[3]}, ${far[3]}`);
+  // Without neon there is nothing below the face at all.
+  assert.equal(columnBelowFace(render(plain), WHITE)[10][3], 0);
+});
+
+test('gradient fill runs from its top colour to its bottom colour down a glyph', () => {
+  const data = render({ ...plain, gradientTop: '#ff0000', gradientBottom: '#0000ff' });
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 250) { const y = Math.floor(i / 4 / W); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const band = (from, to) => {
+    let r = 0, b = 0, n = 0;
+    for (let y = from; y <= to; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (data[i + 3] >= 250) { r += data[i]; b += data[i + 2]; n++; }
+    }
+    return { r: r / n, b: b / n };
+  };
+  const h = y1 - y0;
+  const top = band(y0, y0 + Math.floor(h * 0.2));
+  const bottom = band(y1 - Math.floor(h * 0.2), y1);
+  assert.ok(top.r > top.b + 60, `top is red: ${JSON.stringify(top)}`);
+  assert.ok(bottom.b > bottom.r + 60, `bottom is blue: ${JSON.stringify(bottom)}`);
+});
+
+test('voltage draws emphasised words in its second colour', () => {
+  const style = resolveStyle({ template: 'voltage' });
+  const second = hexRgb(style.emphasis.emphasize.color);
+  const word = [{ id: 'w', start: 0, end: 2, text: 'HELLO', words: [{ word: 'HELLO', start: 0, end: 2, effect: 'emphasize' }] }];
+  assert.ok(find(render({ template: 'voltage' }, word), second, 16).n > 200, 'emphasised word in the second colour');
 });

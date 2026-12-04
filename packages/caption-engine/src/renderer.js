@@ -60,9 +60,15 @@ function applyShadow(ctx, shadow, viewport) {
 function drawShadowed(ctx, shadow, viewport, draw) {
   if (!shadow) { draw(); return; }
   if (!Array.isArray(shadow)) { applyShadow(ctx, shadow, viewport); draw(); return; }
+  castShadows(ctx, shadow, viewport, draw);
+  draw();
+}
+
+/** Paints only the shadows `draw`'s shape casts, one pass per shadow, in order. */
+function castShadows(ctx, shadows, viewport, draw) {
   const m = ctx.getTransform();
   const far = SHADOW_ONLY_SHIFT / Math.max(Math.hypot(m.a, m.b), 1e-6);
-  for (const s of shadow) {
+  for (const s of shadows) {
     ctx.save();
     ctx.translate(far, 0);
     applyShadow(ctx, s, viewport);
@@ -71,7 +77,14 @@ function drawShadowed(ctx, shadow, viewport, draw) {
     draw();
     ctx.restore();
   }
-  draw();
+}
+
+/** The gradient fill for a word in its base colour: top colour to bottom colour across its line. */
+function wordGradient(ctx, w, gradient) {
+  const g = ctx.createLinearGradient(0, w.y - w.fontSize / 2, 0, w.y + w.fontSize / 2);
+  g.addColorStop(0, gradient.top);
+  g.addColorStop(1, gradient.bottom);
+  return g;
 }
 
 /** How far, in cu, the extrusion reaches out behind a word of `fontSize`. */
@@ -357,11 +370,22 @@ export class CaptionRenderer {
           ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
           this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
         }
-        ctx.fillStyle = fillColor;
+        ctx.fillStyle = fillColor === style.color && style.gradient ? wordGradient(ctx, w, style.gradient) : fillColor;
         this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
       });
       ctx.restore();
     };
+
+    // Neon: glow passes in one colour at growing blur, behind the word; the
+    // word's own fill drawn on top is the light core.
+    if (style.neon) {
+      const n = style.neon;
+      const passes = Array.from({ length: n.layers }, (_, i) => ({ color: n.color, blur: w.fontSize * n.spread * (i + 1), x: 0, y: 0 }));
+      ctx.save();
+      ctx.fillStyle = n.color;
+      castShadows(ctx, passes, viewport, () => this.fillChars(ctx, w, spacing, level, wordSpec, word, t));
+      ctx.restore();
+    }
 
     // A glow is the word filled twice in its colour under a wide and a tight
     // shadow. Clipped to the karaoke sweep, it travels with the sweep.

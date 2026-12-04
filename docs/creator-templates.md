@@ -144,6 +144,7 @@ them, added only after the licence (OFL or Apache 2.0) is confirmed:
 |---|---|---|---|
 | Luckiest Guy | Apache 2.0 (google/fonts `apache/luckiestguy`) | `LuckiestGuy-LICENSE.txt` | `slab` |
 | Lilita One | OFL 1.1 (google/fonts `ofl/lilitaone`) | `LilitaOne-OFL.txt` | `ledge` |
+| Bangers | OFL 1.1 (google/fonts `ofl/bangers`) | `Bangers-OFL.txt` | `voltage` |
 
 ## Sources
 

@@ -64,6 +64,11 @@ export const FONT_MANIFEST = {
     category: 'display',
     faces: [{ weight: 400, style: 'normal', file: 'LilitaOne-Regular.ttf' }],
   },
+  // OFL (google/fonts ofl/bangers); licence in ../fonts/Bangers-OFL.txt.
+  Bangers: {
+    category: 'display',
+    faces: [{ weight: 400, style: 'normal', file: 'Bangers-Regular.ttf' }],
+  },
   'DM Serif Display': {
     category: 'serif',
     faces: [

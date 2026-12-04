@@ -103,6 +103,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
   const hasStroke = Boolean(defaults.stroke);
   const hasExtrusion = Boolean(defaults.extrusion);
   const hasActiveGlow = defaults.highlight.active.glow > 0;
+  const hasNeon = Boolean(defaults.neon);
   const isProgressive = defaults.highlight.mode === 'progressive';
   const hasHighlight = defaults.highlight.mode !== 'none';
   const usesGlow = defaults.emphasis.emphasize.glow >= 0.5;
@@ -233,6 +234,19 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
             changed={style.extrusionColor !== undefined}
             onChange={(v) => set({ extrusionColor: v })}
             onReset={() => clear('extrusionColor')}
+          />
+        </div>
+      )}
+
+      {hasNeon && (
+        <div className="tpl-opts-group">
+          <span className="tpl-opts-group-label">Neon</span>
+          <Swatch
+            label="Tube"
+            value={rgbaToHex(resolved.neon?.color ?? defaults.neon.color)}
+            changed={style.neonColor !== undefined}
+            onChange={(v) => set({ neonColor: v })}
+            onReset={() => clear('neonColor')}
           />
         </div>
       )}

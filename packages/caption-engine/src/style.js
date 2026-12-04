@@ -3,6 +3,9 @@ import { ANIMATION_PRESETS } from './animation.js';
 
 // What an extrusion uses for anything its template or overrides leave unset.
 const EXTRUSION_DEFAULTS = { angle: 90, color: null };
+// Neon: how many glow passes and how far each spreads (blur per pass as a
+// fraction of the font size).
+const NEON_DEFAULTS = { layers: 3, spread: 0.12 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -43,6 +46,12 @@ export function overridesToPatch(o) {
 
   if (o.color) p.color = o.color;
   if (o.highlightColor) p.highlight.active.color = o.highlightColor;
+  if (o.neonColor) p.neon = { color: o.neonColor };
+  if (o.gradientTop || o.gradientBottom) {
+    p.gradient = {};
+    if (o.gradientTop) p.gradient.top = o.gradientTop;
+    if (o.gradientBottom) p.gradient.bottom = o.gradientBottom;
+  }
   if (o.activeGlow !== undefined) p.highlight.active.glow = Number(o.activeGlow);
   if (o.activeGlowColor) p.highlight.active.glowColor = o.activeGlowColor;
   if (o.secondaryColor) p.highlight.upcoming.color = o.secondaryColor;
@@ -110,6 +119,7 @@ export const TEMPLATE_OWNED_KEYS = [
   'stroke', 'strokeWidth', 'textStroke', 'dropShadow',
   'extrusionDepth', 'extrusionAngle', 'extrusionColor',
   'activeGlow', 'activeGlowColor',
+  'neonColor', 'gradientTop', 'gradientBottom',
   'bgColor', 'bgOpacity', 'bgRadius', 'paddingVertical', 'paddingHorizontal', 'box',
   'maxLines', 'wordsPerLine', 'maxWidth',
   'emphasizeColor', 'spotlightColor',
@@ -157,6 +167,11 @@ export function resolveStyle(global, captionOverride) {
     style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
   }
   if (style.box && !style.box.color) style.box = null;
+  // A colour makes neon; a gradient needs a colour at either end.
+  style.neon = style.neon?.color ? { ...NEON_DEFAULTS, ...style.neon } : null;
+  style.gradient = style.gradient?.top || style.gradient?.bottom
+    ? { top: style.gradient.top || style.color, bottom: style.gradient.bottom || style.color }
+    : null;
   // An active glow with no colour of its own glows in the active colour.
   const active = style.highlight.active;
   if (active.glow > 0 && !active.glowColor) {
