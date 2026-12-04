@@ -2,7 +2,8 @@
 // The same renderFrame() the worker runs, so what you see is what exports.
 
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
-import { CaptionRenderer, makeViewport, sortCaptions, resolveStyle, safeRect, clampPositionToFrame } from '@caption-engine';
+import { CaptionRenderer, makeViewport, sortCaptions, resolveStyle, clampPositionToFrame } from '@caption-engine';
+import SafeZoneOverlay from './SafeZoneOverlay';
 import { ensureFonts, onFontsReady, setupCanvas } from '../../editor/engine';
 import { useFrame } from '../../editor/clock';
 
@@ -362,28 +363,11 @@ const CaptionOverlay = ({
 
   useEffect(() => endDrag, [endDrag]);
 
-  const safe = showSafeZone ? safeRect(viewport, resolveStyle(captionStyle || {}).position.safeZone) : null;
-
   return (
     <>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', display: 'block' }} />
 
-      {safe && (
-        <div
-          style={{
-            position: 'absolute',
-            left: safe.x * viewport.scale,
-            top: safe.y * viewport.scale,
-            width: safe.w * viewport.scale,
-            height: safe.h * viewport.scale,
-            border: '1px dashed rgba(255,255,255,0.85)',
-            outline: '1px solid rgba(0,0,0,0.3)',
-            borderRadius: 6,
-            pointerEvents: 'none',
-            boxShadow: '0 0 0 9999px rgba(0,0,0,0.28)',
-          }}
-        />
-      )}
+      {showSafeZone && <SafeZoneOverlay viewport={viewport} zone={resolveStyle(captionStyle || {}).position.safeZone} />}
 
       <div
         ref={handleRef}
