@@ -131,3 +131,21 @@ for (const template of TEMPLATE_IDS) {
     assert.ok(checked > 0, 'no frame drew a highlight panel to check');
   });
 }
+
+test('every template keeps long captions and low placements inside the frame', () => {
+  const text = 'Unbelievably extraordinary transformations happening everywhere';
+  const words = text.split(' ').map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.3 }));
+  const caption = { id: 'long', start: 0, end: words.length * 0.3, text, words };
+  for (const [W, H] of [[540, 960], [960, 540]]) {
+    for (const template of TEMPLATE_IDS) {
+      for (const place of [{}, { position: 'custom', xPct: 0.5, yPct: 0.97 }]) {
+        const c = canvasLib.createCanvas(W, H);
+        const bounds = new CaptionRenderer().renderFrame(c.getContext('2d'), { captions: [caption], style: { template, ...place } }, caption.end - 0.01, makeViewport(W, H));
+        for (const b of bounds) {
+          const out = Math.max(-b.x, -b.y, b.x + b.w - W, b.y + b.h - H);
+          assert.ok(out <= 1, `${template} ${W}x${H} ${place.position || 'default'}: ${out.toFixed(1)}px outside`);
+        }
+      }
+    }
+  }
+});

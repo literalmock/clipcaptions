@@ -94,7 +94,7 @@ export function layoutStack(measurer, caption, style, viewport) {
   const maxLineW = maxBoxW - boxPad.left - boxPad.right;
 
   let fontSize = style.font.size;
-  const breaks = lineBreaksFor(caption, texts, style, maxLineW, fontSize);
+  let breaks = lineBreaksFor(caption, texts, style, maxLineW, fontSize);
 
   const measureAll = (size) => {
     const font = fontString({ family: style.font.family, weight, italic: style.font.italic, size });
@@ -108,6 +108,21 @@ export function layoutStack(measurer, caption, style, viewport) {
   let m = measureAll(fontSize);
   if (style.layout.autoShrink && m.widest > maxLineW && maxLineW > 0) {
     fontSize = Math.max(style.layout.minSize, fontSize * (maxLineW / m.widest));
+    m = measureAll(fontSize);
+  }
+  // Still too wide (the font hit minSize, or the template doesn't shrink): a
+  // caption off the side of the frame is never right, so wrap onto more lines,
+  // and a single word that is wider than the frame on its own shrinks to fit.
+  const manual = Array.isArray(caption.manualBreaks) && caption.manualBreaks.length > 0;
+  // Text measures slightly differently at different canvas scales, so a line
+  // a hair over only shrinks; wrapping is kept for real overflow.
+  const WRAP_SLACK = 1.04;
+  for (let n = breaks.length + 2; !manual && maxLineW > 0 && m.widest > maxLineW * WRAP_SLACK && n <= texts.length; n++) {
+    breaks = balancedBreaks(texts, n, Infinity, n);
+    m = measureAll(fontSize);
+  }
+  if (maxLineW > 0 && m.widest > maxLineW) {
+    fontSize *= maxLineW / m.widest;
     m = measureAll(fontSize);
   }
 

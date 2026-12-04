@@ -128,6 +128,33 @@ function withKeywords(caption, words, style) {
   return out;
 }
 
+// Layout places the text box inside the frame, but outlines, extrusion, glow
+// and a growing highlight paint past it. Moves the whole caption so what is
+// painted stays inside the frame too (centred when it is larger than the frame).
+const FRAME_INSET = 0.01;
+function keepInFrame(layout, painted, viewport) {
+  if (!painted || !layout.words.length) return layout;
+  const shift = (lo, size, limit) => {
+    const m = limit * FRAME_INSET;
+    if (size > limit - 2 * m) return (limit - size) / 2 - lo;
+    if (lo < m) return m - lo;
+    if (lo + size > limit - m) return limit - m - (lo + size);
+    return 0;
+  };
+  const dx = shift(painted.x, painted.w, viewport.refWidth);
+  const dy = shift(painted.y, painted.h, viewport.refHeight);
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return layout;
+  const move = (o) => ({ ...o, x: o.x + dx, y: o.y + dy });
+  const lines = layout.lines.map((l) => ({ ...move(l), words: l.words.map(move) }));
+  return {
+    ...layout,
+    box: move(layout.box),
+    anchor: layout.anchor && move(layout.anchor),
+    lines,
+    words: lines.flatMap((l) => l.words),
+  };
+}
+
 export class CaptionRenderer {
   constructor() {
     this.measurer = null;
@@ -151,6 +178,7 @@ export class CaptionRenderer {
       layout = style.layout.mode === 'hero'
         ? layoutHero(this.measurer, caption, style, viewport, revealed)
         : layoutStack(this.measurer, caption, style, viewport);
+      layout = keepInFrame(layout, this.paintedBox(layout, style), viewport);
       byKey.set(key, layout);
     }
     return layout;
