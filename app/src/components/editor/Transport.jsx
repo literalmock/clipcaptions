@@ -1,12 +1,12 @@
 // Playback controls, directly under the video they control.
 
-import { useRef } from 'react';
-import { Play, Pause, ChevronsLeft, ChevronsRight, SquareDashed } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Play, Pause, ChevronsLeft, ChevronsRight, SquareDashed, ChevronDown, Check } from 'lucide-react';
 import { useFrame } from '../../editor/clock';
 import { IconButton } from '../ui/Button';
 import './transport.css';
 
-const SPEEDS = [0.5, 1, 1.5];
+const SPEEDS = [1, 1.5, 2];
 
 const fmt = (s) => {
   const t = Math.max(0, s || 0);
@@ -34,13 +34,57 @@ function Timecode({ videoRef, duration }) {
   );
 }
 
+// Speed picker: a small button that opens a menu upward (the bar sits at the
+// bottom of the column). Closes on choice, outside click or Escape.
+function SpeedMenu({ speed, onSpeed }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
+    const key = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); };
+  }, [open]);
+  return (
+    <div className="tpx-speed-wrap" ref={root}>
+      <button
+        type="button"
+        className={`tpx-speed ${speed !== 1 ? 'is-changed' : ''} ${open ? 'is-open' : ''}`}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Playback speed ${speed}×`}
+        title="Playback speed"
+      >
+        {speed}×<ChevronDown size={12} strokeWidth={2.4} aria-hidden />
+      </button>
+      {open && (
+        <div className="tpx-speed-menu" role="menu" aria-label="Playback speed">
+          {SPEEDS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="menuitemradio"
+              aria-checked={speed === s}
+              className={speed === s ? 'is-on' : ''}
+              onClick={() => { onSpeed(s); setOpen(false); }}
+            >
+              {s}×{speed === s && <Check size={13} strokeWidth={2.4} aria-hidden />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Transport({ videoRef, duration, isPlaying, onTogglePlay, onSeek, speed, onSpeed, showSafeZone, onToggleSafeZone }) {
   const nudge = (d) => {
     const v = videoRef.current;
     if (v) onSeek(Math.max(0, Math.min(duration || 0, v.currentTime + d)));
   };
-  // One pill that steps through the speeds; three buttons didn't fit the column.
-  const nextSpeed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
   return (
     <div className="tpx-bar">
       <Timecode videoRef={videoRef} duration={duration} />
@@ -60,15 +104,7 @@ export default function Transport({ videoRef, duration, isPlaying, onTogglePlay,
       </div>
 
       <div className="tpx-tools">
-        <button
-          type="button"
-          className={`tpx-speed ${speed !== 1 ? 'is-changed' : ''}`}
-          onClick={() => onSpeed(nextSpeed)}
-          aria-label={`Playback speed ${speed}×. Click for ${nextSpeed}×`}
-          title={`Playback speed (click for ${nextSpeed}×)`}
-        >
-          {speed}×
-        </button>
+        <SpeedMenu speed={speed} onSpeed={onSpeed} />
         <IconButton
           icon={SquareDashed}
           label={showSafeZone ? 'Hide safe zone (where TikTok, Reels and Shorts cover the video)' : 'Show safe zone (where TikTok, Reels and Shorts cover the video)'}

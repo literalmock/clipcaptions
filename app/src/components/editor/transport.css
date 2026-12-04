@@ -27,14 +27,35 @@
 .tpx-play:focus-visible { outline: 2px solid var(--primary-ring); outline-offset: 2px; }
 
 .tpx-tools { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.tpx-speed-wrap { position: relative; }
 .tpx-speed {
-  height: 26px; min-width: 40px; padding: 0 8px; border: 0; border-radius: 7px; cursor: pointer;
+  height: 26px; min-width: 40px; padding: 0 6px 0 9px;
+  display: inline-flex; align-items: center; gap: 3px; border: 0; border-radius: 7px; cursor: pointer;
   background: none; box-shadow: inset 0 0 0 1px var(--border-strong);
   font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-muted);
   transition: color 0.15s, box-shadow 0.15s;
 }
 .tpx-speed:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--text-subtle); }
 .tpx-speed.is-changed { color: var(--text); box-shadow: inset 0 0 0 1px var(--primary); }
+.tpx-speed svg { color: var(--text-subtle); transition: transform 0.15s ease-out; }
+.tpx-speed.is-open { color: var(--text); box-shadow: inset 0 0 0 1px var(--text-subtle); }
+.tpx-speed.is-open svg { transform: rotate(180deg); }
+.tpx-speed-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; min-width: 84px;
+  display: grid; gap: 1px; padding: 4px; border-radius: 9px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong), 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: tpx-menu-in 0.14s ease-out;
+}
+@keyframes tpx-menu-in { from { opacity: 0; transform: translateY(4px); } }
+.tpx-speed-menu button {
+  height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+  font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-muted);
+}
+.tpx-speed-menu button:hover, .tpx-speed-menu button:focus-visible { background: var(--surface-hover); color: var(--text); outline: none; }
+.tpx-speed-menu button.is-on { color: var(--text); }
+.tpx-speed-menu button svg { color: var(--primary-text); }
+@media (prefers-reduced-motion: reduce) { .tpx-speed-menu { animation: none; } }
 .tpx-speed:focus-visible { outline: 2px solid var(--primary-ring); outline-offset: 1px; }
 
 @container (max-width: 340px) { .tpx-time-total { display: none; } }
