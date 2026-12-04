@@ -287,18 +287,17 @@ const VideoEditor = () => {
     else setLeaveOpen(true);
   }, [flushSave, navigate]);
 
-  /* [ and ] nudge the word nearest the playhead by ±delta seconds. */
+  /* [ and ] nudge the words starting within 0.3s of the playhead by ±delta seconds. */
   const adjustActiveWordTiming = useCallback((delta) => {
     const v = videoRef.current;
     if (!v) return;
     const ct = v.currentTime;
     setSubtitles((prev) => {
-      const sub = findCaptionAt(sortCaptions(prev), ct);
-      if (!sub?.words?.length) return prev;
-      let nearest = 0;
-      sub.words.forEach((w, i) => { if (Math.abs(w.start - ct) < Math.abs(sub.words[nearest].start - ct)) nearest = i; });
-      if (Math.abs(sub.words[nearest].start - ct) >= 0.3) return prev;
-      return shiftWordTiming(prev, sub.id, nearest, delta);
+      const caption = findCaptionAt(sortCaptions(prev), ct);
+      const near = (caption?.words || []).flatMap((w, i) => (Math.abs(w.start - ct) < 0.3 ? [i] : []));
+      // Later words first when moving later, so a word isn't held back by the next one before it moves.
+      if (delta > 0) near.reverse();
+      return near.reduce((doc, i) => shiftWordTiming(doc, caption.id, i, delta), prev);
     });
   }, []);
 
@@ -342,16 +341,20 @@ const VideoEditor = () => {
   }, []);
 
   /* ── Caption edits: each goes through the Caption document ───────────── */
+  // With automatic keywords on, a word that loses its emphasis is kept
+  // unpicked ('none'), or the template would pick it straight back.
+  const clearedEffect = useCallback(
+    () => (resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null), [],
+  );
+
   const editCaptionText = useCallback((uid, text) => {
     setSubtitles((prev) => editText(prev, uid, normalizeToLatin(text).trim()));
   }, []);
 
-  // With automatic keywords on, a word that loses its emphasis to another is
-  // kept unpicked, or the template would pick it straight back.
-  const setCaptionWordEffect = useCallback((uid, wordIdx, effect) => {
-    const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
-    setSubtitles((prev) => setWordEffect(prev, uid, wordIdx, effect, { cleared }));
-  }, []);
+  const setCaptionWordEffect = useCallback((captionId, wordIdx, effect) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => setWordEffect(prev, captionId, wordIdx, effect, { cleared }));
+  }, [clearedEffect]);
 
   const splitCaptionAtWord = useCallback((uid, wordIdx) => {
     setSubtitles((prev) => splitCaption(prev, uid, { wordIndex: wordIdx }));
@@ -425,13 +428,15 @@ const VideoEditor = () => {
 
   /* Previous Line sends words 0..wordIdx up into the caption before;
      Next Line sends words wordIdx.. down into the caption after. */
-  const handleMergeToPrev = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => mergeIntoPrevious(prev, subId, wordIdx));
-  }, []);
+  const handleMergeToPrev = useCallback((captionId, wordIdx) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => mergeIntoPrevious(prev, captionId, wordIdx, { cleared }));
+  }, [clearedEffect]);
 
-  const handleMergeToNext = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => mergeIntoNext(prev, subId, wordIdx));
-  }, []);
+  const handleMergeToNext = useCallback((captionId, wordIdx) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => mergeIntoNext(prev, captionId, wordIdx, { cleared }));
+  }, [clearedEffect]);
 
   // A merge can take away the selected caption; select the one playing instead.
   useEffect(() => {
@@ -446,11 +451,9 @@ const VideoEditor = () => {
   }, []);
 
   const handleRemoveEmphasis = useCallback(() => {
-    // With automatic keywords on, clearing a word's effect would let the
-    // template pick it again, so every word is marked unpicked instead.
-    const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
+    const cleared = clearedEffect();
     setSubtitles((prev) => applyEmphasis(prev, () => cleared));
-  }, []);
+  }, [clearedEffect]);
 
   const handleCloseGaps = useCallback(() => {
     setSubtitles((prev) => closeGaps(prev));

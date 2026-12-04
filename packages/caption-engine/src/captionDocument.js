@@ -13,6 +13,7 @@
 import { sortCaptions } from './timing.js';
 import { captionsFromSrt, seedCaptions, groupWords } from './grouping.js';
 import { repairLegacyStyle } from './style.js';
+import { wordsOf } from './words.js';
 
 // Seconds rounded to the millisecond: repeated drags would otherwise collect
 // float noise.
@@ -86,8 +87,9 @@ export function moveCaption(doc, id, start) {
 export function trimCaption(doc, id, edge, time) {
   return sortCaptions(doc.map((c) => {
     if (c.id !== id) return c;
-    const start = edge === 'start' ? roundToMs(Math.min(time, c.end)) : c.start;
-    const end = edge === 'end' ? roundToMs(Math.max(time, c.start)) : c.end;
+    // Rounded before it is clamped, so it can't round past the other edge.
+    const start = edge === 'start' ? Math.min(roundToMs(time), c.end) : c.start;
+    const end = edge === 'end' ? Math.max(roundToMs(time), c.start) : c.end;
     return placeCaption(c, start, end);
   }));
 }
@@ -166,18 +168,22 @@ export function fromStored(videoDoc) {
 
 const idsOf = (doc) => new Set(doc.map((c) => c.id));
 
-// Line breaks index into a caption's words, so they move with the words when
-// words are added at the front or taken away from it.
-function shiftBreaks(c, by, count) {
-  if (!Array.isArray(c.manualBreaks)) return c;
-  const breaks = c.manualBreaks.map((b) => b + by).filter((b) => b > 0 && b < count);
+const breaksOf = (c) => (Array.isArray(c.manualBreaks) ? c.manualBreaks : []);
+const withBreaks = (c, breaks) => {
   const { manualBreaks, ...rest } = c; // eslint-disable-line no-unused-vars
   return breaks.length ? { ...rest, manualBreaks: breaks } : rest;
-}
+};
+
+// Line breaks index into a caption's words, so they move with the words when
+// words are added at the front or taken away from it.
+const shiftBreaks = (c, by, count) =>
+  withBreaks(c, breaksOf(c).map((b) => b + by).filter((b) => b > 0 && b < count));
 
 // A caption whose words changed: times as given, words clamped into them,
-// text rebuilt from the words.
-const rebuilt = (c, start, end) => withText(placeCaption(c, roundToMs(start), roundToMs(end)));
+// text rebuilt from the words. The times are ones already in the document
+// (a caption's or a word's), so they aren't rounded: rounding could carry a
+// caption past a neighbour.
+const placedWithText = (c, start, end) => withText(placeCaption(c, start, end));
 
 /**
  * Splits a caption in two before a word, chosen by `wordIndex` (the caption
@@ -191,8 +197,8 @@ export function splitCaption(doc, id, { time, wordIndex } = {}) {
   const at = wordIndex ?? words.findIndex((x) => x.start >= time);
   if (!c || !(at > 0 && at < words.length)) return doc;
   const cut = words[at].start;
-  const first = rebuilt(shiftBreaks({ ...c, words: words.slice(0, at) }, 0, at), c.start, cut);
-  const second = rebuilt(
+  const first = placedWithText(shiftBreaks({ ...c, words: words.slice(0, at) }, 0, at), c.start, cut);
+  const second = placedWithText(
     shiftBreaks({ ...c, id: newId(idsOf(doc)), words: words.slice(at) }, -at, words.length - at),
     cut, c.end,
   );
@@ -219,18 +225,21 @@ function withEffectRules(c, cleared = null) {
   return changed ? { ...c, words: fixed } : c;
 }
 
-const breaksOf = (c) => (Array.isArray(c.manualBreaks) ? c.manualBreaks : []);
-const withBreaks = (c, breaks) => {
-  const { manualBreaks, ...rest } = c; // eslint-disable-line no-unused-vars
-  return breaks.length ? { ...rest, manualBreaks: breaks } : rest;
-};
+// Words joined from two captions, in time order. The captions can overlap,
+// so the join can need sorting; line breaks only survive when it doesn't.
+function joinWords(c, words, breaks) {
+  const sorted = [...words].sort((a, b) => a.start - b.start);
+  const same = sorted.every((x, i) => x === words[i]);
+  return withBreaks({ ...c, words: sorted }, same ? breaks : []);
+}
 
 // Moves words from caption `id` into its neighbour: with `up`, words
 // 0..wordIndex go to the previous caption; otherwise words wordIndex.. go to
 // the next. When every word leaves, the two captions become one, which keeps
 // the earlier caption's id, so merging up from the second caption and down
-// from the first give the same document.
-function transferWords(doc, id, wordIndex, up) {
+// from the first give the same document. A caption without word timings
+// that joins one with them gets evenly spaced words, so its text survives.
+function transferWords(doc, id, wordIndex, up, cleared) {
   const sorted = sortCaptions(doc);
   const i = sorted.findIndex((x) => x.id === id);
   const n = i + (up ? -1 : 1);
@@ -245,26 +254,25 @@ function transferWords(doc, id, wordIndex, up) {
   let replacement;
   if (!rest.length) {
     const [early, late] = up ? [dst, src] : [src, dst];
-    const earlyWords = early.words || [];
-    const merged = {
-      ...early,
-      text: [early.text, late.text].filter(Boolean).join(' '),
-      words: [...earlyWords, ...(late.words || [])],
-    };
-    if (!merged.words.length) delete merged.words;
+    const timed = early.words?.length || late.words?.length;
+    const earlyWords = timed ? wordsOf(early) : [];
     const breaks = [...breaksOf(early), ...breaksOf(late).map((b) => b + earlyWords.length)];
-    replacement = [withEffectRules(rebuilt(
-      withBreaks(merged, breaks),
+    const text = [early.text, late.text].filter(Boolean).join(' ');
+    const merged = timed
+      ? joinWords({ ...early, text }, [...earlyWords, ...wordsOf(late)], breaks)
+      : withBreaks({ ...early, text }, breaks);
+    replacement = [withEffectRules(placedWithText(
+      merged,
       Math.min(early.start, late.start), Math.max(early.end, late.end),
-    ))];
+    ), cleared)];
   } else {
-    const dstWords = dst.words || [];
+    const dstWords = wordsOf(dst);
     const joined = up ? [...dstWords, ...moved] : [...moved, ...dstWords];
-    const toDst = withEffectRules(rebuilt(
-      withBreaks({ ...dst, words: joined }, up ? breaksOf(dst) : breaksOf(dst).map((b) => b + moved.length)),
+    const toDst = withEffectRules(placedWithText(
+      joinWords(dst, joined, up ? breaksOf(dst) : breaksOf(dst).map((b) => b + moved.length)),
       Math.min(dst.start, moved[0].start), Math.max(dst.end, moved[moved.length - 1].end),
-    ));
-    const left = rebuilt(
+    ), cleared);
+    const left = placedWithText(
       shiftBreaks({ ...src, words: rest }, up ? -moved.length : 0, rest.length),
       up ? rest[0].start : src.start, up ? src.end : rest[rest.length - 1].end,
     );
@@ -275,11 +283,17 @@ function transferWords(doc, id, wordIndex, up) {
   return sortCaptions(out);
 }
 
-/** Moves words 0..wordIndex (all of them by default) into the previous caption. */
-export const mergeIntoPrevious = (doc, id, wordIndex = Infinity) => transferWords(doc, id, wordIndex, true);
+/**
+ * Moves words 0..wordIndex (all of them by default) into the previous caption.
+ * An effect the merged caption can't keep (a second emphasis, a spotlight
+ * among several words) becomes `cleared`.
+ */
+export const mergeIntoPrevious = (doc, id, wordIndex = Infinity, { cleared = null } = {}) =>
+  transferWords(doc, id, wordIndex, true, cleared);
 
-/** Moves words wordIndex.. (all of them by default) into the next caption. */
-export const mergeIntoNext = (doc, id, wordIndex = 0) => transferWords(doc, id, wordIndex, false);
+/** Moves words wordIndex.. (all of them by default) into the next caption; see mergeIntoPrevious. */
+export const mergeIntoNext = (doc, id, wordIndex = 0, { cleared = null } = {}) =>
+  transferWords(doc, id, wordIndex, false, cleared);
 
 const sameWord = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
@@ -309,7 +323,9 @@ function spread(tokens, start, end) {
   const total = weights.reduce((a, b) => a + b, 0);
   let cursor = start;
   return tokens.map((word, i) => {
-    const next = i === tokens.length - 1 ? end : roundToMs(cursor + ((end - start) * weights[i]) / total);
+    // Rounding can't carry a boundary past the end of a very short span.
+    const next = i === tokens.length - 1 ? end
+      : Math.min(end, Math.max(cursor, roundToMs(cursor + ((end - start) * weights[i]) / total)));
     const out = { word, start: cursor, end: next };
     cursor = next;
     return out;
@@ -336,6 +352,7 @@ export function editText(doc, id, text) {
   const anchors = [...unchangedWords(old, tokens), [old.length, tokens.length]];
   let oi = 0;
   let ni = 0;
+  let anchorStart = null; // set when new words took the front of the next kept word
   for (const [oa, na] of anchors) {
     const gone = old.slice(oi, oa);
     const added = tokens.slice(ni, na);
@@ -353,33 +370,57 @@ export function editText(doc, id, text) {
         end = oa < old.length ? old[oa].start : c.end;
         if (end - start < 0.05 * added.length && before) {
           // No time free between the two words: take the back half of the one before.
-          const mid = roundToMs((before.start + before.end) / 2);
+          const mid = (before.start + before.end) / 2;
           words[words.length - 1] = { ...before, end: mid };
           start = mid;
+        } else if (end - start < 0.05 * added.length && oa < old.length) {
+          // New words at the very front: take the front half of the first kept word.
+          end = (old[oa].start + old[oa].end) / 2;
+          anchorStart = end;
         }
       }
+      // Spoken words can overlap, so new words also stop where the next kept one starts.
+      if (oa < old.length && anchorStart === null) end = Math.min(end, old[oa].start);
+      start = Math.min(start, end);
       words.push(...spread(added, start, Math.max(start, end)));
     }
-    if (oa < old.length) words.push({ ...old[oa], word: tokens[na] });
+    if (oa < old.length) {
+      words.push({ ...old[oa], word: tokens[na], ...(anchorStart !== null && { start: anchorStart }) });
+      anchorStart = null;
+    }
     oi = oa + 1;
     ni = na + 1;
   }
 
+  // Words that already overlapped can still land out of order around a
+  // borrowed half; a word never starts before the one ahead of it.
+  for (let k = 1; k < words.length; k++) {
+    if (words[k].start < words[k - 1].start) {
+      words[k] = { ...words[k], start: words[k - 1].start, end: Math.max(words[k].end, words[k - 1].start) };
+    }
+  }
+
   const sameCount = words.length === old.length;
   const edited = sameCount ? { ...c, words } : withBreaks({ ...c, words }, []);
-  return doc.map((x) => (x.id === id ? withEffectRules(rebuilt(edited, c.start, c.end)) : x));
+  return doc.map((x) => (x.id === id ? withEffectRules(placedWithText(edited, c.start, c.end)) : x));
 }
 
 /**
- * Moves one word by `delta` seconds (never before 0). A word pushed past the
+ * Moves one word by `delta` seconds, never before 0 and never past the start
+ * of the word before or after it, so words stay in order. A word pushed past the
  * caption's edge stretches the caption, so the word is never cut off.
  */
 export function shiftWordTiming(doc, id, wordIndex, delta) {
   return sortCaptions(doc.map((c) => {
     const x = c.id === id ? c.words?.[wordIndex] : null;
     if (!x) return c;
-    const shift = Math.max(delta, -x.start);
-    const moved = { ...x, start: roundToMs(x.start + shift), end: roundToMs(x.end + shift) };
+    // A word never starts before 0 or passes the start of a word beside it.
+    const prev = c.words[wordIndex - 1];
+    const next = c.words[wordIndex + 1];
+    const lo = prev ? prev.start : 0;
+    const hi = next ? next.start : Infinity;
+    const start = Math.min(Math.max(roundToMs(x.start + delta), lo), hi);
+    const moved = { ...x, start, end: Math.max(start, roundToMs(x.end + start - x.start)) };
     const words = c.words.map((y, i) => (i === wordIndex ? moved : y));
     return placeCaption({ ...c, words }, Math.min(c.start, moved.start), Math.max(c.end, moved.end));
   }));
@@ -404,14 +445,18 @@ export function setWordEffect(doc, id, wordIndex, effect, { cleared = null } = {
 
 /**
  * Regroups every word into new captions for a template's grouping (see
- * groupingFor). Word text, timing and effects carry over; line breaks and
+ * groupingFor). Word text, timing and effects carry over (a caption that ends
+ * up with two emphasised words keeps the first); line breaks and
  * splits made by hand don't, and the new captions get new ids. Captions
  * without word timings can't be regrouped and are returned unchanged.
  */
 export function regroupCaptions(doc, grouping) {
-  const words = sortCaptions(doc).flatMap((c) => c.words || []).filter((x) => typeof x?.start === 'number');
+  // Captions can overlap (a caption dragged onto another), so words are put
+  // back in time order before grouping.
+  const words = sortCaptions(doc).flatMap((c) => c.words || []).filter((x) => typeof x?.start === 'number')
+    .sort((a, b) => a.start - b.start);
   if (!words.length) return doc;
-  return captionDocument(groupWords(words, grouping).map(({ id, ...c }) => c)); // eslint-disable-line no-unused-vars
+  return captionDocument(groupWords(words, grouping).map(({ id, ...c }) => withEffectRules(c))); // eslint-disable-line no-unused-vars
 }
 
 const PUNCTUATION = /[.,!?;:'’‘“”…]/g;
@@ -421,19 +466,23 @@ const unpunctuated = (s) => String(s).replace(PUNCTUATION, '').replace(/\s+/g, '
 export function removePunctuation(doc) {
   return doc.map((c) => {
     if (!c.words?.length) return { ...c, text: unpunctuated(c.text) };
-    const words = c.words.map((x) => ({ ...x, word: unpunctuated(x.word) })).filter((x) => x.word);
-    const out = shiftBreaks({ ...c, words }, 0, words.length);
+    const cleaned = c.words.map((x) => ({ ...x, word: unpunctuated(x.word) }));
+    const words = cleaned.filter((x) => x.word);
+    // A break before word b moves back by the words dropped ahead of it.
+    const dropped = (b) => cleaned.slice(0, b).filter((x) => !x.word).length;
+    const breaks = [...new Set(breaksOf(c).map((b) => b - dropped(b)))].filter((b) => b > 0 && b < words.length);
+    const out = withBreaks({ ...c, words }, breaks);
     if (!words.length) delete out.words;
     return withText({ ...out, text: words.map((x) => x.word).join(' ') });
   });
 }
 
 /** Starts each caption where the one before it ends, when there's a gap between them. */
-export function closeGaps(doc, minGap = 0.02) {
+export function closeGaps(doc) {
   const list = sortCaptions(doc);
   return list.map((c, i) => {
     const before = list[i - 1];
-    return before && c.start > before.end + minGap ? placeCaption(c, before.end, c.end) : c;
+    return before && c.start > before.end + 0.02 ? placeCaption(c, before.end, c.end) : c;
   });
 }
 

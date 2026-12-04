@@ -243,3 +243,45 @@ test('applying no emphasis clears every effect', () => {
   const doc = applyEmphasis(twoCaptions(), () => 'none');
   assert.ok(doc.flatMap((c) => c.words).every((x) => x.effect === 'none'));
 });
+
+// ── review fixes ──────────────────────────────────────────────────────
+
+test('merging a caption without word timings keeps its text', () => {
+  const doc = captionDocument([
+    { id: 'a', start: 0, end: 1, text: 'hi there', words: [w('hi', 0, 0.5), w('there', 0.5, 1)] },
+    { id: 'b', start: 1, end: 2, text: 'no words' },
+  ]);
+  const [m] = mergeIntoPrevious(doc, 'b');
+  assert.equal(m.text, 'hi there no words');
+  assert.ok(inside([m]));
+});
+
+test('a word added before the first word gets time of its own', () => {
+  const [a] = editText(sentence(), 'a', 'so we shipped the new editor');
+  assert.equal(a.words[0].word, 'so');
+  assert.ok(a.words[0].end > a.words[0].start);
+  assert.deepEqual(timings(a).slice(2), [['shipped', 1.2, 1.8], ['the', 1.8, 2], ['new', 2, 2.4], ['editor', 2.4, 3]]);
+});
+
+test('removing a punctuation-only word moves the line breaks after it', () => {
+  const doc = captionDocument([
+    { id: 'a', start: 0, end: 3, text: 'a … b c', manualBreaks: [3], words: [w('a', 0, 1), w('…', 1, 1.5), w('b', 1.5, 2), w('c', 2, 3)] },
+  ]);
+  assert.deepEqual(removePunctuation(doc)[0].manualBreaks, [2]);
+});
+
+test('shifting a word never moves it past its neighbours', () => {
+  const [a] = shiftWordTiming(sentence(), 'a', 3, -0.9);
+  const starts = a.words.map((x) => x.start);
+  assert.deepEqual(starts, [...starts].sort((x, y) => x - y));
+  assert.deepEqual(timings(a)[3], ['new', 1.8, 2.2]);
+});
+
+test('a merge that takes away a spotlight clears it the way the editor asks', () => {
+  const doc = captionDocument([
+    { id: 'a', start: 1, end: 2, text: 'big', words: [w('big', 1, 2, 'spotlight')] },
+    { id: 'b', start: 2, end: 3, text: 'move', words: [w('move', 2, 3)] },
+  ]);
+  const [m] = mergeIntoPrevious(doc, 'b', undefined, { cleared: 'none' });
+  assert.deepEqual(m.words.map((x) => x.effect ?? null), ['none', null]);
+});

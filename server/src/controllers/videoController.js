@@ -459,14 +459,15 @@ export const regroupCaptions = async (req, res, next) => {
     }
 
     // The template's grouping is the default; explicit options win.
-    const newBlocks = regroupDocument(captions, { ...groupingFor(style), ...(req.body?.options || {}) });
-    const newSrt = captionsToSrt(newBlocks);
+    const newCaptions = regroupDocument(captions, { ...groupingFor(style), ...(req.body?.options || {}) });
+    const newSrt = captionsToSrt(newCaptions);
 
     await redisConnection.del(`video:${video._id}:${req.user._id}`);
-    await video.updateOne({ captionsJson: newBlocks, subtitleSrt: newSrt });
+    await video.updateOne({ captionsJson: newCaptions, subtitleSrt: newSrt });
 
-    console.log(`[REGROUP] ${req.params.id}: ${wordCount} words → ${newBlocks.length} captions`);
-    res.json({ success: true, blockCount: newBlocks.length, captions: newBlocks });
+    console.log(`[REGROUP] ${req.params.id}: ${wordCount} words → ${newCaptions.length} captions`);
+    // blockCount is the response's existing name; clients read it.
+    res.json({ success: true, blockCount: newCaptions.length, captions: newCaptions });
   } catch (err) {
     next(err);
   }

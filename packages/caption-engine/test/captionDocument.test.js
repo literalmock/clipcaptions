@@ -98,3 +98,8 @@ test('captions that start together are ordered by end, as sortCaptions does', ()
   ], 'short', 0);
   assert.deepEqual(doc.map((c) => c.id), ['short', 'long']);
 });
+
+test('trimming an edge onto the other never leaves the caption ending before it starts', () => {
+  const [b] = trimCaption([{ id: 'b', start: 1.2346, end: 1.5, text: 'b' }], 'b', 'end', 1);
+  assert.ok(b.start <= b.end);
+});
