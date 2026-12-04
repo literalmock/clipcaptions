@@ -20,6 +20,7 @@ export function buildSavePayload(videoId, subtitles, captionStyle) {
   return { videoId, subtitles: normalized, srt: subtitlesToSrt(normalized), captionStyle };
 }
 
+const STORED_BEFORE_MIGRATION = 'stored-before-migration';
 const keyOf = (subtitles, captionStyle) => JSON.stringify([subtitles, captionStyle ?? null]);
 
 /**
@@ -27,13 +28,14 @@ const keyOf = (subtitles, captionStyle) => JSON.stringify([subtitles, captionSty
  *   `flush` saves now if anything is pending and resolves true once the
  *   server holds the latest state.
  */
-export function useAutosave({ videoId, subtitles, captionStyle, ready }) {
+export function useAutosave({ videoId, subtitles, captionStyle, ready, migrated = false }) {
   const docKey = useMemo(() => keyOf(subtitles, captionStyle), [subtitles, captionStyle]);
 
-  // What the server holds. The document the editor opened with is, by
-  // definition, already saved.
+  // What the server holds. The document the editor opened with is already
+  // saved, unless loading migrated it: then the server holds an older shape
+  // that matches nothing the editor can show, so the document starts unsaved.
   const [savedKey, setSavedKey] = useState(null);
-  if (ready && savedKey === null) setSavedKey(docKey);
+  if (ready && savedKey === null) setSavedKey(migrated ? STORED_BEFORE_MIGRATION : docKey);
   const [request, setRequest] = useState('idle'); // idle | saving | error
 
   // Callbacks run outside render, so they read the latest values from refs.

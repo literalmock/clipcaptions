@@ -313,3 +313,42 @@ export function captionsToSrt(captions) {
   };
   return captions.map((c, i) => `${i + 1}\n${t(c.start)} --> ${t(c.end)}\n${String(c.text || '').replace(/\s+/g, ' ').trim()}`).join('\n\n');
 }
+
+const srtSeconds = (stamp) => {
+  const [h, m, rest] = stamp.trim().split(':');
+  const [s, ms] = (rest || '').split(/[,.]/);
+  return Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms || 0) / 1000;
+};
+
+/** Reads captions back out of an SRT, the inverse of captionsToSrt. Blocks without a timing line are skipped. */
+export function captionsFromSrt(srt) {
+  return String(srt || '').replace(/\r/g, '').split(/\n\s*\n/).flatMap((block) => {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const timing = lines.find((l) => l.includes('-->'));
+    if (!timing) return [];
+    const [start, end] = timing.split('-->').map(srtSeconds);
+    const text = lines.filter((l) => l !== timing && !/^\d+$/.test(l)).join(' ');
+    return [{ start, end, text }];
+  });
+}
+
+/**
+ * Seeds captions from a transcript that has no timings at all: one caption
+ * per sentence, spread across `duration` seconds by word count.
+ */
+export function seedCaptions(transcript, duration) {
+  const source = String(transcript || '').trim();
+  const sentences = source.split(/[.!?]\s+/).map((l) => l.trim()).filter(Boolean).slice(0, 40);
+  if (!sentences.length) return [];
+  const weights = sentences.map((c) => Math.max(1, c.split(/\s+/).length));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const GAP = 0.05;
+  const usable = Math.max(duration - GAP * (sentences.length - 1), sentences.length * 0.5);
+  let cursor = 0;
+  return extendForReading(sentences.map((text, i) => {
+    const start = cursor;
+    const end = Math.min(duration, cursor + (weights[i] / total) * usable);
+    cursor = end + GAP;
+    return { start, end, text };
+  }));
+}

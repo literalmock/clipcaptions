@@ -11,6 +11,8 @@
 // Word:    { word, start, end, effect }
 
 import { sortCaptions } from './timing.js';
+import { captionsFromSrt, seedCaptions } from './grouping.js';
+import { repairLegacyStyle } from './style.js';
 
 // Seconds rounded to the millisecond: repeated drags would otherwise collect
 // float noise.
@@ -88,4 +90,77 @@ export function trimCaption(doc, id, edge, time) {
     const end = edge === 'end' ? roundToMs(Math.max(time, c.start)) : c.end;
     return placeCaption(c, start, end);
   }));
+}
+
+// Stored values come from old editors and other services, so a time can be a
+// string, null or garbage. Anything that isn't a number takes the fallback.
+const storedNumber = (v, fallback) => {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+function storedCaption(c, i) {
+  const start = Math.max(0, storedNumber(c.start, i * 2));
+  const end = Math.max(start + 0.2, storedNumber(c.end, start + 2));
+  const out = { ...c, start, end, text: String(c.text ?? '') };
+  if (Array.isArray(c.words) && c.words.length) {
+    out.words = c.words.map((x) => {
+      const ws = storedNumber(x.start, start);
+      return { ...x, start: ws, end: storedNumber(x.end, ws) };
+    });
+  } else {
+    delete out.words;
+  }
+  return out;
+}
+
+/** Seconds a transcript-only project is seeded across until the editor knows the video's length. */
+export const SEED_DURATION = 14;
+
+/**
+ * Reads a stored video document into a Caption document and its project
+ * style. The editor, the server and the worker all load projects this way.
+ *
+ * In order: captions come from the word-level captions, else the SRT, else a
+ * seed from the raw transcript; an older project's per-caption style is
+ * hoisted to the project style; a style saved before template switching was
+ * fixed is repaired.
+ *
+ * `migrated` is true when the style that loads differs from the stored one,
+ * so the stored project would render differently until it is saved.
+ * `source` names where the captions came from: captions, srt, transcript or none.
+ */
+export function fromStored(videoDoc) {
+  const v = videoDoc || {};
+  const stored = Array.isArray(v.captionsJson) ? v.captionsJson.filter(Boolean) : [];
+
+  let source = 'none';
+  let captions = [];
+  if (stored.length) {
+    source = 'captions';
+    captions = stored;
+  } else if (v.subtitleSrt && captionsFromSrt(v.subtitleSrt).length) {
+    source = 'srt';
+    captions = captionsFromSrt(v.subtitleSrt);
+  } else if (seedCaptions(v.transcription, SEED_DURATION).length) {
+    source = 'transcript';
+    captions = seedCaptions(v.transcription, SEED_DURATION);
+  }
+
+  // Older projects stored the same style on every caption, which would
+  // override every edit made in the properties panel.
+  const perCaption = stored.find((c) => c.style)?.style;
+  const hoisted = !v.captionStyle && Boolean(perCaption);
+  if (hoisted) captions = captions.map(({ style, ...rest }) => rest); // eslint-disable-line no-unused-vars
+
+  const storedStyle = v.captionStyle || (hoisted ? perCaption : null);
+  const style = repairLegacyStyle(storedStyle) || { template: 'classic' };
+
+  return {
+    captions: captionDocument(captions.map(storedCaption)),
+    style,
+    source,
+    migrated: hoisted || (Boolean(storedStyle) && style !== storedStyle),
+  };
 }

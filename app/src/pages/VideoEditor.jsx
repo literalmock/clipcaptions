@@ -34,7 +34,6 @@ import { useHistory } from '../editor/history';
 import { Captions, SlidersHorizontal, ChevronLeft, Keyboard, Undo2, Redo2, Info } from 'lucide-react';
 
 import {
-  generateSeedSubtitles,
   normalizeSubtitle,
   normalizeToLatin,
   parseSrtToSubtitles,
@@ -48,18 +47,17 @@ import {
   realignWords,
   wordsOf,
   clearTemplateOverrides,
-  repairLegacyStyle,
   groupingFor,
   sameGrouping,
   moveCaption,
   trimCaption,
+  fromStored,
+  SEED_DURATION,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
-
-const SEED_DURATION = 14;
 
 // Rebuilds caption blocks from the words' own timings. Word text edits and
 // emphasis travel with the words; manual caption splits and line breaks don't.
@@ -109,6 +107,7 @@ const VideoEditor = () => {
   const [duration,       setDuration]       = useState(0);
   const [isPlaying,      setIsPlaying]      = useState(false);
   const [needsDurationSync, setNeedsDurationSync] = useState(false);
+  const [loadedMigrated, setLoadedMigrated] = useState(false);
   const [isVertical,     setIsVertical]     = useState(false);
   const [loading,        setLoading]        = useState(true);
   const [retranscribing, setRetranscribing] = useState(false);
@@ -157,10 +156,12 @@ const VideoEditor = () => {
 
   /* ── Saving and undo ─────────────────────────────────────────────────────
      Both start from the document as it loaded, once any legacy duration
-     fix-up has run, so opening a project is neither an edit nor a save. */
+     fix-up has run, so opening a project is neither an edit nor a save.
+     The exception is a project fromStored had to migrate: the server still
+     holds the old version, so it starts unsaved and autosave sends it. */
   const docReady = !loading && Boolean(video) && video.status !== 'failed' && !needsDurationSync;
   const { status: saveStatus, flush: flushSave } = useAutosave({
-    videoId: video?._id, subtitles, captionStyle, ready: docReady,
+    videoId: video?._id, subtitles, captionStyle, ready: docReady, migrated: loadedMigrated,
   });
   const { undo, redo, canUndo, canRedo } = useHistory({
     subtitles, captionStyle, setSubtitles, setCaptionStyle, ready: docReady,
@@ -178,33 +179,12 @@ const VideoEditor = () => {
           return;
         }
 
-        let parsed;
-        if (Array.isArray(data.video.captionsJson) && data.video.captionsJson.length > 0) {
-          parsed = data.video.captionsJson.map((cap, i) =>
-            normalizeSubtitle({ ...cap, id: cap.id ?? i + 1 }, i)
-          );
-        } else if (data.video.subtitleSrt) {
-          parsed = parseSrtToSubtitles(data.video.subtitleSrt);
-        } else if (data.video.transcription) {
-          parsed = generateSeedSubtitles(data.video.transcription || '', SEED_DURATION);
-        } else {
-          parsed = [];
-        }
-
-        // Older projects stored the same style object on every caption. Hoist it
-        // to the project style and drop the per-caption copies, otherwise those
-        // copies would override every edit made in the properties panel.
-        const legacyStyle = Array.isArray(data.video.captionsJson)
-          ? data.video.captionsJson.find((c) => c?.style)?.style
-          : null;
-        if (!data.video.captionStyle && legacyStyle) {
-          parsed = parsed.map(({ style, ...rest }) => rest); // eslint-disable-line no-unused-vars
-        }
-        setCaptionStyle(repairLegacyStyle(data.video.captionStyle) || legacyStyle || { template: 'classic' });
-
-        setSubtitles(parsed);
-        setSelectedId(parsed[0]?.id || null);
-        setNeedsDurationSync(!data.video.subtitleSrt && !data.video.captionsJson && parsed.length > 0);
+        const { captions, style, source, migrated } = fromStored(data.video);
+        setCaptionStyle(style);
+        setSubtitles(captions);
+        setSelectedId(captions[0]?.id || null);
+        setNeedsDurationSync(source === 'transcript');
+        setLoadedMigrated(migrated);
 
         // Fetch waveform peaks (non-blocking, best-effort)
         if (data.video._id) {

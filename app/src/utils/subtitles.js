@@ -1,7 +1,7 @@
 // Caption list helpers for the editor. Styling lives in the shared engine;
 // a caption carries only timing, text, words and an optional style override.
 
-import { captionsToSrt, extendForReading } from '@caption-engine';
+import { captionsToSrt, captionsFromSrt } from '@caption-engine';
 
 export const normalizeToLatin = (value) =>
   String(value || '')
@@ -34,44 +34,8 @@ export const normalizeSubtitle = (subtitle, index = 0) => {
 
 export const subtitlesToSrt = (subtitles) => captionsToSrt(subtitles);
 
-export const parseSrtToSubtitles = (srtContent) => {
-  const blocks = String(srtContent || '').replace(/\r/g, '').split('\n\n').map((b) => b.trim()).filter(Boolean);
-  const toSeconds = (t) => {
-    const [h, m, secMs] = t.split(':');
-    const [s, ms] = secMs.split(',');
-    return Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000;
-  };
-  return blocks.map((block, index) => {
-    const lines = block.split('\n');
-    const timeLine = lines.find((l) => l.includes('-->')) || '';
-    const textLines = lines.filter((l) => l !== timeLine && !/^\d+$/.test(l));
-    const [startRaw, endRaw] = timeLine.split('-->').map((p) => p.trim());
-    return normalizeSubtitle({ id: index + 1, start: toSeconds(startRaw), end: toSeconds(endRaw), text: textLines.join(' ') }, index);
-  });
-};
-
-// Used only when a video has a transcript but no timings at all.
-export const generateSeedSubtitles = (text, duration = 12) => {
-  const source = (text || '').trim();
-  if (!source) return [normalizeSubtitle({ id: 1, start: 0, end: Math.max(2, duration * 0.5), text: 'Edit your first caption' }, 0)];
-
-  const chunks = source.split(/[.!?]\s+/).map((l) => l.trim()).filter(Boolean).slice(0, 40);
-  if (!chunks.length) return [normalizeSubtitle({ id: 1, start: 0, end: Math.max(2, duration * 0.5), text: source }, 0)];
-
-  const weights = chunks.map((c) => Math.max(1, c.split(/\s+/).length));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const GAP = 0.05;
-  const usable = Math.max(duration - GAP * (chunks.length - 1), chunks.length * 0.5);
-
-  let cursor = 0;
-  const seeded = chunks.map((chunk, i) => {
-    const start = cursor;
-    const end = Math.min(duration, cursor + (weights[i] / total) * usable);
-    cursor = end + GAP;
-    return normalizeSubtitle({ id: i + 1, start, end, text: chunk }, i);
-  });
-  return extendForReading(seeded);
-};
+export const parseSrtToSubtitles = (srtContent) =>
+  captionsFromSrt(srtContent).map((c, i) => normalizeSubtitle({ ...c, id: i + 1 }, i));
 
 /**
  * Splits a caption before word `wordIdx`, returning the two halves, or null
