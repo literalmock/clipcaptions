@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { RotateCcw, Check, Sparkles, Flame } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { RotateCcw, Sparkles, Flame } from 'lucide-react';
 import { TEMPLATES, TEMPLATE_IDS, ANIMATION_PRESETS, FONT_FAMILIES, SAFE_ZONE_PRESETS, resolveStyle } from '@caption-engine';
 import TemplatePreview from './TemplatePreview';
 import TemplateOptions from './TemplateOptions';
@@ -188,53 +188,58 @@ const LayoutTab = ({ resolved, set }) => (
 // isn't restarted every time the panel re-renders.
 const TEMPLATE_STYLES = Object.fromEntries(TEMPLATE_IDS.map((id) => [id, { template: id }]));
 
-// Premium and popular templates are featured at the top with bigger, livelier
-// cards; the classic plain styles are listed below in a compact list.
-const FEATURED = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier !== 'classic')
-  .sort((a, b) => (TEMPLATES[a].tier === 'premium' ? 0 : 1) - (TEMPLATES[b].tier === 'premium' ? 0 : 1));
-const CLASSIC = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier === 'classic');
-const BADGES = {
-  premium: { label: 'Premium', Icon: Sparkles },
-  popular: { label: 'Popular', Icon: Flame },
+// Premium first, then popular, then the plain classic styles. The filter
+// narrows the grid to one tier.
+const TIER_ORDER = { premium: 0, popular: 1, classic: 2 };
+const ORDERED = [...TEMPLATE_IDS].sort((a, b) => TIER_ORDER[TEMPLATES[a].tier] - TIER_ORDER[TEMPLATES[b].tier]);
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'premium', label: 'Pro', icon: <Sparkles size={12} strokeWidth={2.2} /> },
+  { id: 'popular', label: 'Popular', icon: <Flame size={12} strokeWidth={2.2} /> },
+  { id: 'classic', label: 'Classic' },
+];
+const TIER_MARKS = {
+  premium: { label: 'Pro template', Icon: Sparkles },
+  popular: { label: 'Popular template', Icon: Flame },
 };
+const TILE_PREVIEW_H = 84;
 
-const TemplateCard = ({ id, featured, active, captionStyle, set }) => {
+const TemplateTile = ({ id, active, set }) => {
   const tpl = TEMPLATES[id];
-  const badge = BADGES[tpl.tier];
+  const mark = TIER_MARKS[tpl.tier];
   return (
-    <div>
-      <button
-        className={`template-card ${featured ? `featured tier-${tpl.tier}` : 'compact'} ${active ? 'active' : ''}`}
-        onClick={() => { if (!active) set({ template: id }); }}
-      >
-        <div className="template-preview"><TemplatePreview style={TEMPLATE_STYLES[id]} height={featured ? 104 : 56} /></div>
-        <div className="template-meta">
-          <span className="template-name">{tpl.name}</span>
-          {badge
-            ? <span className={`template-badge ${tpl.tier}`}><badge.Icon size={10} strokeWidth={2.5} />{badge.label}</span>
-            : <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>}
-        </div>
-        {active && <span className="template-check" aria-label="Selected"><Check size={12} strokeWidth={3} /></span>}
-      </button>
-      {/* Options sit with the template they belong to, not in a separate tab. */}
-      {active && <TemplateOptions captionStyle={captionStyle} onUpdateStyle={set} />}
-    </div>
+    <button
+      className={`tpl-tile ${active ? 'active' : ''}`}
+      onClick={() => { if (!active) set({ template: id }); }}
+      aria-pressed={active}
+    >
+      <div className="tpl-tile-stage">
+        <TemplatePreview style={TEMPLATE_STYLES[id]} height={TILE_PREVIEW_H} />
+        {mark && <span className={`tpl-tile-tier ${tpl.tier}`} title={mark.label} aria-label={mark.label}><mark.Icon size={12} strokeWidth={2.2} /></span>}
+      </div>
+      <span className="tpl-tile-name">{tpl.name}</span>
+    </button>
   );
 };
 
-const TemplatesTab = ({ captionStyle, resolved, set }) => (
-  <div className="prop-body">
-    <p className="prop-note top">Templates set typography, colour, highlight and motion in one click.</p>
-    <div className="template-section-label">Featured</div>
-    <div className="template-grid">
-      {FEATURED.map((id) => <TemplateCard key={id} id={id} featured active={resolved.template === id} captionStyle={captionStyle} set={set} />)}
+const TemplatesTab = ({ resolved, set }) => {
+  const [filter, setFilter] = useState('all');
+  const ids = filter === 'all' ? ORDERED : ORDERED.filter((id) => TEMPLATES[id].tier === filter);
+  return (
+    <div className="tpl-browser">
+      <div className="tpl-filter" role="group" aria-label="Show templates">
+        {FILTERS.map((f) => (
+          <button key={f.id} className={filter === f.id ? 'active' : ''} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+            {f.icon}{f.label}
+          </button>
+        ))}
+      </div>
+      <div className="tpl-tiles">
+        {ids.map((id) => <TemplateTile key={id} id={id} active={resolved.template === id} set={set} />)}
+      </div>
     </div>
-    <div className="template-section-label">Classic</div>
-    <div className="template-grid">
-      {CLASSIC.map((id) => <TemplateCard key={id} id={id} active={resolved.template === id} captionStyle={captionStyle} set={set} />)}
-    </div>
-  </div>
-);
+  );
+};
 
 /* ── Animations ────────────────────────────────────────────────────────── */
 const MotionTab = ({ style, resolved, set }) => {
@@ -294,11 +299,13 @@ const CaptionPropertiesPanel = ({ captionStyle, onUpdateStyle, activeTab, onTabC
       </div>
 
       <div className="props-scroll">
-        {activeTab === 'templates' && <TemplatesTab captionStyle={style} resolved={resolved} set={set} />}
+        {activeTab === 'templates' && <TemplatesTab resolved={resolved} set={set} />}
         {activeTab === 'style' && <StyleTab resolved={resolved} set={set} />}
         {activeTab === 'layout' && <LayoutTab resolved={resolved} set={set} />}
         {activeTab === 'motion' && <MotionTab style={style} resolved={resolved} set={set} />}
       </div>
+      {/* The chosen template's own settings stay pinned under the grid. */}
+      {activeTab === 'templates' && <TemplateOptions captionStyle={style} onUpdateStyle={set} />}
     </div>
   );
 };
