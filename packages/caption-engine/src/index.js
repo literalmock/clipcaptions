@@ -11,4 +11,4 @@ export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToFra
 export { IDENTITY, PRIMITIVE_NAMES, transformAt, activeEffectAt, combine, ANIMATION_PRESETS, ANIMATION_PRESET_IDS } from './animation.js';
 export { Measurer, layoutStack, layoutHero } from './layout.js';
 export { CaptionRenderer, roundRect, extrusionColor } from './renderer.js';
-export { pickKeywords } from './keywords.js';
+export { pickKeywords, shownEffects } from './keywords.js';

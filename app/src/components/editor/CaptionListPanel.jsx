@@ -14,7 +14,7 @@ import {
   Trash2, PanelLeftClose, PanelLeftOpen, Zap, Sparkles,
   Scissors, ChevronUp, ChevronDown as ChevronDn, Edit3,
 } from 'lucide-react';
-import { pickKeywords } from '@caption-engine';
+import { shownEffects } from '@caption-engine';
 import { splitCaptionAt } from '../../utils/subtitles';
 import './captionKeywords.css';
 
@@ -51,12 +51,14 @@ const ContextMenu = ({
   // With automatic keywords on, a word with no effect of its own may be
   // highlighted anyway. Turning a highlight off then stores 'none', so the
   // automatic pick doesn't bring it back.
-  const autoPicked = autoKeywords && !word?.effect && pickKeywords(sub.words || []).has(wordIdx);
+  const autoPicked = autoKeywords && Boolean(shownEffects(sub.words || [])[wordIdx]?.auto);
 
   /* Toggle word-level effect */
   const setWordEffect = useCallback((effect) => {
     const on = effect === 'emphasize' ? word?.effect === 'emphasize' || autoPicked : word?.effect === effect;
-    const off = autoKeywords ? 'none' : null;
+    // Only an emphasis turned off is kept off ('none'); clearing a spotlight
+    // just returns the word to automatic picking.
+    const off = autoKeywords && effect === 'emphasize' ? 'none' : null;
     const newWords = (sub.words || []).map((w, i) =>
       i === wordIdx ? { ...w, effect: on ? off : effect } : w
     );
@@ -402,11 +404,11 @@ const CaptionListPanel = ({
                 <div className="caption-text-body"
                      onDoubleClick={(e) => { e.stopPropagation(); beginEdit(sub); }}>
                   {words
-                    ? (() => { const picks = autoKeywords ? pickKeywords(words) : null; return words.map((w, wi) => {
+                    ? (() => { const shown = autoKeywords ? shownEffects(words) : null; return words.map((w, wi) => {
                         const isCurrent  = isActive && wi === activeWordIndex;
                         const isSpoken   = isActive && wi < activeWordIndex;
-                        const auto       = !w.effect && Boolean(picks?.has(wi));
-                        const eff        = w.effect === 'none' ? null : (w.effect || (auto ? 'emphasize' : null));
+                        const auto       = Boolean(shown?.[wi].auto);
+                        const eff        = shown ? shown[wi].effect : (w.effect === 'none' ? null : w.effect);
                         const isHovered  = hoveredWord?.subId === sub.id && hoveredWord?.wordIdx === wi;
 
                         return (

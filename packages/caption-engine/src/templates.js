@@ -40,12 +40,12 @@ export const BASE_STYLE = {
     minSize: 22,
     heroSize: 140,
     contextLines: 2,
-    // Hero layout: lines of upcoming words shown faded below the hero word
-    // (0 = none), the size of all context words (null = font size) and their
-    // opacity (null = 0.88 for the nearest line, 0.52 further out).
     // Stack layout: scale each line on its own to span the line width, up
     // to this many times the font size (0 = off).
     fitWidth: 0,
+    // Hero layout: lines of upcoming words shown faded below the hero word
+    // (0 = none), the size of all context words (null = font size) and their
+    // opacity (null = 0.88 for the nearest line, 0.52 further out).
     contextBelow: 0,
     contextSize: null,
     contextAlpha: null,
@@ -68,7 +68,7 @@ export const BASE_STYLE = {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
     // trail: { ghosts, spacing, alpha } fading copies behind a word while it
     // slides in (a motion blur); null = off. Word-level entries only.
-    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null },
+    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null, cursor: null },
     active: { effect: 'none', amount: 0.06 },
   },
   emphasis: {
@@ -440,7 +440,7 @@ export const TEMPLATES = {
     tags: ['Clean', 'Word reveal'],
     font: { family: 'Inter', weight: 500, size: 36, letterSpacing: -0.2, lineHeight: 1.3 },
     color: '#FFFFFF',
-    box: { color: 'rgba(28,30,36,0.5)', radius: 16, padding: { top: 10, right: 20, bottom: 10, left: 20 }, shadow: null },
+    box: { color: 'rgba(28,30,36,0.5)', radius: 999, padding: { top: 10, right: 20, bottom: 10, left: 20 }, shadow: null },
     layout: { maxWidth: 0.78, maxLines: 1, wordSpacing: 0.26 },
     position: { preset: 'custom', x: 0.5, y: 0.75 },
     highlight: { mode: 'none' },
@@ -448,7 +448,7 @@ export const TEMPLATES = {
       line: { in: 'fade', out: 'fade', duration: 0.12, easing: 'easeOutCubic' },
       word: { in: 'dimIn', out: 'none', duration: 0.24, easing: 'easeOutCubic', level: 'word' },
     },
-    grouping: { maxWords: 3, minWords: 1, maxChars: 22, singleWords: true },
+    grouping: { maxWords: 3, minWords: 2, maxChars: 22, singleWords: false },
   },
 
   // Monospace lines typed out letter by letter as they're spoken, led by a

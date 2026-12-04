@@ -556,9 +556,12 @@ const VideoEditor = () => {
 
   const handleToggleRemoveEmphasis = useCallback((enabled) => {
     if (enabled) {
+      // With automatic keywords on, clearing a word's effect would let the
+      // template pick it again, so every word is marked unpicked instead.
+      const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
       setSubtitles((prev) => {
         toolSnapshots.current.emphasis = prev;
-        return prev.map((s) => normalizeSubtitle({ ...s, words: s.words?.map((w) => ({ ...w, effect: null })) }));
+        return prev.map((s) => normalizeSubtitle({ ...s, words: s.words?.map((w) => ({ ...w, effect: cleared })) }));
       });
     } else {
       if (toolSnapshots.current.emphasis) {

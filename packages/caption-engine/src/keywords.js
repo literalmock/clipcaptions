@@ -31,19 +31,37 @@ function score(text) {
   return letters >= MIN_LETTERS ? letters : 0;
 }
 
-/** Indices of a caption's keywords, in word order. */
-export function pickKeywords(words) {
-  const picked = new Set();
-  const candidates = [];
+/**
+ * What each word of a caption shows with automatic keywords on:
+ * { effect, auto, slot }. effect is 'emphasize', 'spotlight' or null; auto
+ * says the template picked it (not the creator); slot is its place in the
+ * caption's keyword colour order, or null.
+ *
+ * A word the creator unpicked ('none') keeps the place it would have taken,
+ * shown plain, so unpicking never promotes another word or shifts colours.
+ */
+export function shownEffects(words) {
+  const scored = [];
   words.forEach((w, i) => {
-    if (w.effect === 'emphasize' || w.effect === 'spotlight') picked.add(i);
-    else if (!w.effect) {
+    if (!w.effect || w.effect === 'none') {
       const s = score(w.word);
-      if (s > 0) candidates.push({ i, s });
+      if (s > 0) scored.push({ i, s });
     }
   });
-  candidates.sort((a, b) => b.s - a.s || a.i - b.i);
-  const limit = Math.ceil(words.length / WORDS_PER_KEYWORD);
-  for (const c of candidates.slice(0, limit)) picked.add(c.i);
-  return new Set([...picked].sort((a, b) => a - b));
+  scored.sort((a, b) => b.s - a.s || a.i - b.i);
+  const auto = new Set(scored.slice(0, Math.ceil(words.length / WORDS_PER_KEYWORD)).map((c) => c.i));
+  let slot = 0;
+  return words.map((w, i) => {
+    const own = w.effect === 'emphasize' || w.effect === 'spotlight';
+    if (!own && !auto.has(i)) return { effect: null, auto: false, slot: null };
+    const taken = slot++;
+    if (own) return { effect: w.effect, auto: false, slot: taken };
+    if (w.effect === 'none') return { effect: null, auto: false, slot: null };
+    return { effect: 'emphasize', auto: true, slot: taken };
+  });
+}
+
+/** Indices of the words a caption shows as keywords, in word order. */
+export function pickKeywords(words) {
+  return new Set(shownEffects(words).flatMap((s, i) => (s.effect ? [i] : [])));
 }

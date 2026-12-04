@@ -5,7 +5,7 @@ import { visibleCaptionsAt, activeWordIndexAt } from './timing.js';
 import { transformAt, activeEffectAt, combine, IDENTITY } from './animation.js';
 import { ease } from './easing.js';
 import { wordsOf } from './words.js';
-import { pickKeywords } from './keywords.js';
+import { shownEffects } from './keywords.js';
 import { clamp, lerp } from './units.js';
 
 function parseColor(color) {
@@ -102,24 +102,25 @@ export function extrusionColor(style, wordColor) {
   return style.extrusion?.color || mixColor(wordColor || style.color, '#000000', EXTRUSION_SHADE);
 }
 
-// With automatic keywords on, a caption's keywords are drawn as emphasised
-// words, coloured in turn from the style's keyword colours. Cached per words
-// array and keyword setting, so a frame doesn't re-score its caption.
 // Each ghost block ahead of a typewriter cursor is this much fainter.
 const CURSOR_GHOST_FADE = 0.45;
 
+// With automatic keywords on, a caption's keywords are drawn as emphasised
+// words, coloured in turn from the style's keyword colours by their slot.
+// Only captions with real words take part (a caption from plain text has no
+// words for the creator to pick or unpick). Cached per words array.
 const keywordCache = new WeakMap();
-function withKeywords(words, style) {
+function withKeywords(caption, words, style) {
   const kw = style.keywords;
-  if (!kw?.auto) return words;
+  if (!kw?.auto || !Array.isArray(caption.words) || !caption.words.length) return words;
   const cached = keywordCache.get(words);
   if (cached?.kw === kw) return cached.out;
-  const picks = [...pickKeywords(words)];
+  const shown = shownEffects(words);
   const out = words.map((w, i) => {
-    const n = picks.indexOf(i);
-    if (n < 0) return w;
-    const color = kw.colors.length ? kw.colors[n % kw.colors.length] : null;
-    return { ...w, effect: w.effect === 'spotlight' ? 'spotlight' : 'emphasize', keywordColor: color };
+    const { effect, slot } = shown[i];
+    if (!effect) return w;
+    const color = kw.colors.length ? kw.colors[slot % kw.colors.length] : null;
+    return { ...w, effect, keywordColor: color };
   });
   keywordCache.set(words, { kw, out });
   return out;
@@ -235,7 +236,7 @@ export class CaptionRenderer {
   }
 
   drawCaption(ctx, caption, style, t, viewport, visibleEnd) {
-    const words = withKeywords(wordsOf(caption), style);
+    const words = withKeywords(caption, wordsOf(caption), style);
     const activeIdx = activeWordIndexAt(words, t);
     const revealed = activeIdx + 1;
     const layout = this.layoutFor(ctx, caption, style, viewport, revealed);
@@ -507,7 +508,8 @@ export class CaptionRenderer {
     const typedW = typed ? ctx.measureText(chars.slice(0, typed).join('')).width + spacing * typed : 0;
     const bw = ctx.measureText('M').width;
     const bh = w.fontSize * 0.92;
-    const ghosts = typed < n ? cursor.ghosts : 0;
+    // Ghosts only where letters are still to come.
+    const ghosts = Math.min(cursor.ghosts, n - typed);
     ctx.save();
     ctx.fillStyle = cursor.color || textColor;
     for (let k = ghosts; k >= 0; k--) {

@@ -532,10 +532,11 @@ test('spark colours its keywords automatically, alternating colours', () => {
 test('spark: a word the creator unpicks stays plain, one they pick is coloured', () => {
   const style = resolveStyle({ template: 'spark' });
   const [first, second] = style.keywords.colors.map(hexRgb);
-  // ACCURACY unpicked: 90% is now the first keyword, and nothing is in the second colour.
+  // ACCURACY unpicked: it is drawn plain, and 90% keeps its own colour
+  // (nothing is promoted into ACCURACY's place).
   const unpicked = render({ template: 'spark', dropShadow: false }, ACCURACY({ 1: 'none' }), 2.4);
-  assert.equal(find(unpicked, second, 20).n, 0, 'no second keyword');
-  assert.ok(find(unpicked, first, 20).n > 50, '90% takes the first colour');
+  assert.equal(find(unpicked, first, 20).n, 0, 'ACCURACY plain, no word takes its colour');
+  assert.ok(find(unpicked, second, 20).n > 50, '90% keeps the second colour');
   // Picking IS as well gives three keywords, so the first colour returns for 90%.
   const plainCount = find(render({ template: 'spark', dropShadow: false }, ACCURACY(), 2.4), first, 20).n;
   const withIs = find(render({ template: 'spark', dropShadow: false }, ACCURACY({ 2: 'emphasize' }), 2.4), first, 20).n;
