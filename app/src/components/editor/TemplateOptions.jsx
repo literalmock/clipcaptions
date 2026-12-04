@@ -102,6 +102,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
   const hasBox = Boolean(defaults.box);
   const hasStroke = Boolean(defaults.stroke);
   const hasExtrusion = Boolean(defaults.extrusion);
+  const hasActiveGlow = defaults.highlight.active.glow > 0;
   const isProgressive = defaults.highlight.mode === 'progressive';
   const hasHighlight = defaults.highlight.mode !== 'none';
   const usesGlow = defaults.emphasis.emphasize.glow >= 0.5;
@@ -232,6 +233,25 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
             changed={style.extrusionColor !== undefined}
             onChange={(v) => set({ extrusionColor: v })}
             onReset={() => clear('extrusionColor')}
+          />
+        </div>
+      )}
+
+      {hasActiveGlow && (
+        <div className="tpl-opts-group">
+          <span className="tpl-opts-group-label">Active word glow</span>
+          <Range
+            label="Strength" min={0} max={1.5} step={0.05} value={resolved.highlight.active.glow}
+            changed={style.activeGlow !== undefined}
+            onChange={(v) => set({ activeGlow: v })}
+            onReset={() => clear('activeGlow')}
+          />
+          <Swatch
+            label="Glow"
+            value={rgbaToHex(resolved.highlight.active.glowColor || resolved.highlight.active.color || resolved.color)}
+            changed={style.activeGlowColor !== undefined}
+            onChange={(v) => set({ activeGlowColor: v })}
+            onReset={() => clear('activeGlowColor')}
           />
         </div>
       )}

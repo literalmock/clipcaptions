@@ -43,6 +43,8 @@ export function overridesToPatch(o) {
 
   if (o.color) p.color = o.color;
   if (o.highlightColor) p.highlight.active.color = o.highlightColor;
+  if (o.activeGlow !== undefined) p.highlight.active.glow = Number(o.activeGlow);
+  if (o.activeGlowColor) p.highlight.active.glowColor = o.activeGlowColor;
   if (o.secondaryColor) p.highlight.upcoming.color = o.secondaryColor;
   // Progressive templates name their own colour for words already spoken.
   if (o.spokenColor) { p.highlight.spoken.color = o.spokenColor; p.highlight.active.color = o.spokenColor; }
@@ -107,6 +109,7 @@ export const TEMPLATE_OWNED_KEYS = [
   'color', 'spokenColor', 'highlightColor', 'secondaryColor', 'highlightMode',
   'stroke', 'strokeWidth', 'textStroke', 'dropShadow',
   'extrusionDepth', 'extrusionAngle', 'extrusionColor',
+  'activeGlow', 'activeGlowColor',
   'bgColor', 'bgOpacity', 'bgRadius', 'paddingVertical', 'paddingHorizontal', 'box',
   'maxLines', 'wordsPerLine', 'maxWidth',
   'emphasizeColor', 'spotlightColor',

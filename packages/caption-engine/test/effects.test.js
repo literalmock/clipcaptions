@@ -190,3 +190,54 @@ test('a word fading out under a shadow list keeps its face colour', () => {
   // painted once per shadow would be far more opaque (about 1 - (1 - a)^3).
   assert.ok(Math.abs(shadowed - bare) <= 16, `face alpha with shadows ${shadowed}, without ${bare}`);
 });
+
+// ── Active-word glow: Pulse's glow travels with the karaoke sweep ──────────
+
+// Pixels that are clearly the green glow (white text and transparency aren't).
+function glowColumns(data) {
+  const xs = [];
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+    if (a > 8 && g > r + 40 && g > b + 40) xs.push((i / 4) % W);
+  }
+  return xs;
+}
+const glowing = { template: 'classic', textStroke: false, dropShadow: false, fontSize: 90, color: '#FFFFFF', highlightColor: '#FFFFFF', activeGlow: 0.8, activeGlowColor: '#00ff00' };
+
+test('active-word glow is off by default', () => {
+  assert.equal(resolveStyle({ template: 'classic' }).highlight.active.glow, 0);
+  const { activeGlow, activeGlowColor, ...noGlow } = glowing;
+  assert.equal(glowColumns(render({ ...noGlow, emphasizeColor: '#00ff00' })).length, 0);
+});
+
+test('active-word glow surrounds the active word and no other', () => {
+  // One word per line, so the glow of one can't be mistaken for the other's.
+  const two = [{ id: 'w', start: 0, end: 2, text: 'MOM POP', words: [{ word: 'MOM', start: 0, end: 1 }, { word: 'POP', start: 1, end: 2 }] }];
+  const style = { ...glowing, activeGlow: 0.3, wordsPerLine: 1 };
+  const rowsOf = (data) => {
+    const ys = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (a > 8 && g > r + 40 && g > b + 40) ys.push(Math.floor(i / 4 / W));
+    }
+    return ys;
+  };
+  const firstFrame = render(style, two, 0.5);
+  const face = find(firstFrame, WHITE);
+  const middle = (face.y0 + face.y1) / 2;
+  const first = rowsOf(firstFrame);
+  const second = rowsOf(render(style, two, 1.5));
+  assert.ok(first.length > 300, `glow drawn (${first.length})`);
+  assert.ok(first.every((y) => y < middle), 'only the first word glows while it is spoken');
+  assert.ok(second.length > 300 && second.every((y) => y > middle), 'then only the second');
+});
+
+test('with karaoke on, the glow stops at the sweep', () => {
+  const data = render({ ...glowing, highlightMode: 'karaoke' }, WORD, 0.6); // 30% through the word
+  const face = find(data, WHITE);
+  const sweep = face.x0 + (face.x1 - face.x0) * 0.3;
+  const xs = glowColumns(data);
+  assert.ok(xs.length > 100, `glow drawn behind the swept part (${xs.length})`);
+  const ahead = xs.filter((x) => x > sweep + 3).length;
+  assert.equal(ahead, 0, `glow pixels ahead of the sweep at x=${sweep.toFixed(0)}`);
+});

@@ -39,7 +39,9 @@ export const BASE_STYLE = {
   position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'none' },
   highlight: {
     mode: 'active',
-    active: { color: null, weight: null, scale: 1, background: null, underline: false },
+    // glow: strength (0 = off) of a glow around the word being spoken, in
+    // glowColor (null = the active colour). Under karaoke it follows the sweep.
+    active: { color: null, weight: null, scale: 1, background: null, underline: false, glow: 0, glowColor: null },
     spoken: { color: null, opacity: 1, weight: null },
     upcoming: { color: null, opacity: 1, weight: null },
     transition: 0.08,
@@ -294,6 +296,28 @@ export const TEMPLATES = {
     emphasis: {
       emphasize: { color: '#FF8A5B', weight: 400, glow: 0, scale: 1.06, italic: false },
       spotlight: { color: '#5EEAD4', weight: 400, glow: 0, scale: 1, italic: false },
+    },
+  },
+
+  // Karaoke where the spoken word lights up, glows and grows.
+  pulse: {
+    id: 'pulse',
+    name: 'Pulse',
+    tags: ['Karaoke', 'Glow'],
+    font: { family: 'Archivo Black', weight: 400, size: 56, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.22 },
+    color: '#FFFFFF',
+    stroke: { color: '#0B0B12', width: 4 },
+    shadow: { color: 'rgba(0,0,0,0.6)', blur: 8, x: 0, y: 3 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.4 },
+    position: { preset: 'custom', x: 0.5, y: 0.72 },
+    highlight: { mode: 'karaoke', active: { color: '#7CFF6B', scale: 1.1, glow: 0.8, glowColor: null }, transition: 0.08 },
+    animation: {
+      line: { in: 'pop', out: 'fade', duration: 0.14, easing: 'easeOutBack' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FF5FA2', weight: 400, glow: 0.5, scale: 1.08, italic: false },
+      spotlight: { color: '#FFD23F', weight: 400, glow: 0.5, scale: 1.08, italic: false },
     },
   },
 };

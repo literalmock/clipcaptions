@@ -271,6 +271,7 @@ export class CaptionRenderer {
           base.underline = base.underline || h.active.underline;
           if (h.active.background) base.background = { ...h.active.background, alpha: ease('easeOutCubic', fadeIn) };
           if (h.mode === 'karaoke') base.karaoke = clamp((t - word.start) / Math.max(word.end - word.start, 0.05), 0, 1);
+          if (h.active.glow > 0) base.activeGlow = { color: h.active.glowColor || activeColor, amount: h.active.glow * ease('easeOutCubic', fadeIn) };
         } else if (isSpoken && w.idx === activeIdx - 1 && fadeOut < 1) {
           const k = 1 - ease('easeOutCubic', fadeOut);
           base.color = mixColor(style.color, activeColor, k * 0.5);
@@ -366,17 +367,32 @@ export class CaptionRenderer {
       ctx.restore();
     };
 
-    if (look.glow) {
+    // A glow is the word filled twice in its colour under a wide and a tight
+    // shadow. Clipped to the karaoke sweep, it travels with the sweep.
+    const drawGlow = (color, amount, clipFrac) => {
       ctx.save();
-      ctx.shadowColor = withAlpha(look.color, 0.95);
-      ctx.shadowBlur = w.fontSize * look.glow * viewport.scale;
+      if (clipFrac !== undefined) {
+        // Only the sweep's leading edge is cut; the halo spreads freely
+        // behind and around the swept part.
+        const reach = w.fontSize * 3;
+        ctx.beginPath();
+        ctx.rect(w.x - reach, w.y - reach, w.w * clipFrac + reach, reach * 2);
+        ctx.clip();
+      }
+      ctx.shadowColor = withAlpha(color, 0.95);
+      ctx.shadowBlur = w.fontSize * amount * viewport.scale;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
-      ctx.fillStyle = look.color;
+      ctx.fillStyle = color;
       this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
-      ctx.shadowBlur = w.fontSize * look.glow * 0.35 * viewport.scale;
+      ctx.shadowBlur = w.fontSize * amount * 0.35 * viewport.scale;
       this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
       ctx.restore();
+    };
+    if (look.glow) drawGlow(look.color, look.glow);
+    if (look.activeGlow) {
+      const sweeping = look.karaoke > 0 && look.karaoke < 1;
+      drawGlow(look.activeGlow.color, look.activeGlow.amount, sweeping ? look.karaoke : undefined);
     }
 
     if (look.karaoke > 0 && look.karaoke < 1) {
