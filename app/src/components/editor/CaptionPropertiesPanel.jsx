@@ -188,19 +188,32 @@ const LayoutTab = ({ resolved, set }) => (
 // isn't restarted every time the panel re-renders.
 const TEMPLATE_STYLES = Object.fromEntries(TEMPLATE_IDS.map((id) => [id, { template: id }]));
 
-// Premium first, then popular, then the plain classic styles. The filter
-// narrows the grid to one tier.
+// Pro first, then creator styles (the 'popular' tier), then the plain classic
+// ones. Iman Gadzhi leads every list it is in and Ali Abdaal sits in the
+// middle of it. The filter narrows the grid to one tier.
 const TIER_ORDER = { premium: 0, popular: 1, classic: 2 };
-const ORDERED = [...TEMPLATE_IDS].sort((a, b) => TIER_ORDER[TEMPLATES[a].tier] - TIER_ORDER[TEMPLATES[b].tier]);
+const LEAD = 'imanGadzhi';
+const MIDDLE = 'aliAbdaal';
+function arrange(ids) {
+  const rest = ids.filter((id) => id !== LEAD && id !== MIDDLE);
+  const out = ids.includes(LEAD) ? [LEAD, ...rest] : rest;
+  if (ids.includes(MIDDLE)) out.splice(Math.floor(out.length / 2), 0, MIDDLE);
+  return out;
+}
+const BY_TIER = [...TEMPLATE_IDS].sort((a, b) => TIER_ORDER[TEMPLATES[a].tier] - TIER_ORDER[TEMPLATES[b].tier]);
+const LISTS = {
+  all: arrange(BY_TIER),
+  ...Object.fromEntries(Object.keys(TIER_ORDER).map((tier) => [tier, arrange(BY_TIER.filter((id) => TEMPLATES[id].tier === tier))])),
+};
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'premium', label: 'Pro', icon: <Sparkles size={12} strokeWidth={2.2} /> },
-  { id: 'popular', label: 'Popular', icon: <Flame size={12} strokeWidth={2.2} /> },
+  { id: 'popular', label: 'Creators', icon: <Flame size={12} strokeWidth={2.2} /> },
   { id: 'classic', label: 'Classic' },
 ];
 const TIER_MARKS = {
   premium: { label: 'Pro template', Icon: Sparkles },
-  popular: { label: 'Popular template', Icon: Flame },
+  popular: { label: 'Creator template', Icon: Flame },
 };
 const TILE_PREVIEW_H = 84;
 
@@ -224,7 +237,7 @@ const TemplateTile = ({ id, active, set }) => {
 
 const TemplatesTab = ({ resolved, set }) => {
   const [filter, setFilter] = useState('all');
-  const ids = filter === 'all' ? ORDERED : ORDERED.filter((id) => TEMPLATES[id].tier === filter);
+  const ids = LISTS[filter];
   return (
     <div className="tpl-browser">
       <div className="tpl-filter" role="group" aria-label="Show templates">
