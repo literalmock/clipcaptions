@@ -25,18 +25,22 @@ const PAD = 8;
 const LOOP_REST = 0.5;
 // How finely the loop is sampled to find the box every frame fits inside.
 const FIT_STEP = 0.1;
+// Room around that box (caption units) for what it doesn't count: shadows,
+// glow, slide-ins and overshoot.
+const FIT_MARGIN = 36;
+// Cards redraw at most this often, so a column of them stays cheap.
+const FRAME_MS = 1000 / 30;
 
 // The sample words grouped the way this template groups a project's words.
 function sampleCaptions(style) {
-  const grouping = groupingFor(style);
-  if (Object.keys(grouping).length) return groupWords(SAMPLE_WORDS, grouping);
-  const last = SAMPLE_WORDS[SAMPLE_WORDS.length - 1];
-  return [{ id: 'sample', start: SAMPLE_WORDS[0].start, end: last.end, text: SAMPLE_WORDS.map((w) => w.word).join(' '), words: SAMPLE_WORDS }];
+  return groupWords(SAMPLE_WORDS, groupingFor(style));
 }
 
 // Union of the drawn boxes over the whole loop, in full-frame pixels, so the
 // preview is framed once and doesn't jump as captions come and go. Measured
 // once per style (and again when the fonts arrive), not per card mount.
+// Keyed by the style object, so callers should pass the same object each
+// render (the picker keeps one per template).
 const boundsCache = new WeakMap();
 function loopBounds(scene, loop) {
   const key = `${fontsReady()}`;
@@ -56,12 +60,14 @@ function measureLoop(scene, loop) {
   const vp = makeViewport(REF_W, REF_H);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let t = 0; t <= loop; t += FIT_STEP) {
-    for (const b of renderer.renderFrame(ctx, scene, t, vp)) {
-      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
-      x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    for (const box of renderer.renderFrame(ctx, scene, t, vp)) {
+      x0 = Math.min(x0, box.x); y0 = Math.min(y0, box.y);
+      x1 = Math.max(x1, box.x + box.w); y1 = Math.max(y1, box.y + box.h);
     }
   }
-  return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  if (!Number.isFinite(x0)) return null;
+  const m = FIT_MARGIN;
+  return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
 }
 
 const TemplatePreview = ({ style, height = 76 }) => {
@@ -80,9 +86,10 @@ const TemplatePreview = ({ style, height = 76 }) => {
     const stillTime = SAMPLE_WORDS[2].start + 0.2;
 
     const renderer = new CaptionRenderer();
-    let frame = null; // { width, height, dpr, vp, dx, dy } for the current size
+    let frame = null; // { vp, dx, dy }: viewport and offset for the current size
     let visible = false;
     let raf = 0;
+    let last = 0;
     const start = performance.now();
 
     const fit = () => {
@@ -95,12 +102,11 @@ const TemplatePreview = ({ style, height = 76 }) => {
       const box = loopBounds(scene, loop);
       if (!box) { frame = null; return; }
       // Device pixels throughout, so the renderer's blur sizes are right.
-      const s = Math.min((width - PAD * 2) / box.w, (height - PAD * 2) / box.h) * dpr;
-      const vp = makeViewport(REF_W * s, REF_H * s);
+      const scale = Math.min((width - PAD * 2) / box.w, (height - PAD * 2) / box.h) * dpr;
       frame = {
-        vp,
-        dx: canvas.width / 2 - (box.x + box.w / 2) * s,
-        dy: canvas.height / 2 - (box.y + box.h / 2) * s,
+        vp: makeViewport(REF_W * scale, REF_H * scale),
+        dx: canvas.width / 2 - (box.x + box.w / 2) * scale,
+        dy: canvas.height / 2 - (box.y + box.h / 2) * scale,
       };
     };
 
@@ -116,7 +122,10 @@ const TemplatePreview = ({ style, height = 76 }) => {
     const tick = (now) => {
       raf = 0;
       if (!visible || document.hidden) return;
-      draw((((now - start) / 1000) % loop));
+      if (now - last >= FRAME_MS) {
+        last = now;
+        draw(((now - start) / 1000) % loop);
+      }
       raf = requestAnimationFrame(tick);
     };
     const run = () => {
@@ -128,8 +137,8 @@ const TemplatePreview = ({ style, height = 76 }) => {
     const refit = () => { fit(); if (still || !visible) draw(stillTime); run(); };
     refit();
 
-    const io = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+    const io = new IntersectionObserver((entries) => {
+      visible = entries[entries.length - 1].isIntersecting;
       if (visible) run(); else stop();
     });
     io.observe(canvas);
