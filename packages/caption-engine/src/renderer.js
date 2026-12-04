@@ -324,7 +324,9 @@ export class CaptionRenderer {
   }
 
   drawWord(ctx, w, word, caption, style, layout, activeIdx, t, viewport) {
-    if (layout.mode === 'hero' && w.idx > activeIdx) return;
+    // In a hero layout only context words (shown faded below the hero) may
+    // come after the word being spoken.
+    if (layout.mode === 'hero' && w.idx > activeIdx && !w.context) return;
     const look = this.wordAppearance(w, word, style, activeIdx, t);
     const wordSpec = style.animation.word;
     const level = wordSpec.level || 'word';
@@ -332,7 +334,8 @@ export class CaptionRenderer {
     if (level === 'word' && wordSpec.in && wordSpec.in !== 'none' && t < word.start) return;
     const activeT = w.idx === activeIdx ? activeEffectAt(style.animation.active, word.start, word.end, t, w.fontSize) : IDENTITY;
     const total = combine(level === 'char' ? IDENTITY : wordT, activeT);
-    const alpha = total.alpha * look.opacity * (w.context ? (w.contextDepth === 0 ? 0.88 : 0.52) : 1);
+    const contextAlpha = style.layout.contextAlpha ?? (w.contextDepth === 0 ? 0.88 : 0.52);
+    const alpha = total.alpha * look.opacity * (w.context ? contextAlpha : 1);
     if (alpha <= 0.001) return;
 
     const wcx = w.x + w.w / 2, wcy = w.y;

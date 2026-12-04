@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canvasLib, ensureFonts } from './helpers.js';
-import { CaptionRenderer, makeViewport, resolveStyle, groupWords, groupingFor, fontString, TEMPLATE_IDS } from '../src/index.js';
+import { CaptionRenderer, makeViewport, resolveStyle, groupWords, groupingFor, fontString, TEMPLATE_IDS, safeRect } from '../src/index.js';
 
 ensureFonts();
 
@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker', 'drift']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker', 'drift', 'spotlight']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -462,3 +462,58 @@ test('drift: a word slides in from the right trailing ghosts', () => {
   assert.ok(faintCols(trailing, 0, settled.x0) <= faintCols(bare, 0, settled.x0), 'none on the left');
 });
 
+
+// ── Hero context below: Spotlight ──────────────────────────────────────────
+
+const THREE = [{ id: 'w', start: 0, end: 3, text: 'one two six', words: [
+  { word: 'one', start: 0, end: 1 }, { word: 'two', start: 1, end: 2 }, { word: 'six', start: 2, end: 3 },
+] }];
+
+// Runs of rows with ink in them, top to bottom, with their height and peak alpha.
+function inkBands(data) {
+  const bands = [];
+  let cur = null;
+  for (let y = 0; y < H; y++) {
+    let peak = 0;
+    for (let x = 0; x < W; x++) peak = Math.max(peak, data[(y * W + x) * 4 + 3]);
+    if (peak > 60) {
+      if (!cur) { cur = { y0: y, y1: y, peak }; bands.push(cur); }
+      cur.y1 = y; cur.peak = Math.max(cur.peak, peak);
+    } else cur = null;
+  }
+  return bands.map((b) => ({ ...b, h: b.y1 - b.y0 + 1 }));
+}
+
+test('hero context below is off by default; hero templates lay out as before', () => {
+  assert.equal(resolveStyle({ template: 'glowCaption' }).layout.contextBelow, 0);
+  // glowCaption on its middle word shows only the word before it, above.
+  const bands = inkBands(render({ template: 'glowCaption', dropShadow: false }, THREE, 1.5));
+  assert.equal(bands.length, 2, `two rows of words: ${JSON.stringify(bands)}`);
+});
+
+test('spotlight shows the previous word above and the next word below, smaller and fainter', () => {
+  const bands = inkBands(render({ template: 'spotlight', dropShadow: false }, THREE, 1.5));
+  assert.equal(bands.length, 3, `three rows of words: ${JSON.stringify(bands)}`);
+  const [above, hero, below] = bands;
+  for (const [name, b] of [['above', above], ['below', below]]) {
+    assert.ok(b.h < hero.h * 0.6, `${name} is smaller: ${b.h} vs ${hero.h}`);
+    assert.ok(b.peak < hero.peak - 20, `${name} is fainter: ${b.peak} vs ${hero.peak}`);
+  }
+});
+
+test('spotlight stays inside the safe area in portrait and landscape', () => {
+  for (const [w, h] of [[1080, 1920], [1920, 1080]]) {
+    const vp = makeViewport(w, h);
+    const safe = safeRect(vp, 'auto');
+    const scale = vp.scale;
+    const words = 'this is the biggest moment of tonight'.split(' ').map((word, i) => ({ word, start: i * 0.4, end: i * 0.4 + 0.38 }));
+    const captions = [{ id: 'c', start: 0, end: words.at(-1).end, text: words.map((x) => x.word).join(' '), words }];
+    for (const t of [0.1, 0.9, 1.7, 2.5]) {
+      const canvas = canvasLib.createCanvas(w, h);
+      const [box] = new CaptionRenderer().renderFrame(canvas.getContext('2d'), { captions, style: { template: 'spotlight', safeZone: 'auto' } }, t, vp);
+      const b = { x0: box.x / scale, y0: box.y / scale, x1: (box.x + box.w) / scale, y1: (box.y + box.h) / scale };
+      assert.ok(b.x0 >= safe.x - 0.5 && b.x1 <= safe.x + safe.w + 0.5 && b.y0 >= safe.y - 0.5 && b.y1 <= safe.y + safe.h + 0.5,
+        `${w}x${h} t=${t}: box ${JSON.stringify(b)} outside safe ${JSON.stringify(safe)}`);
+    }
+  }
+});

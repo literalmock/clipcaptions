@@ -40,6 +40,12 @@ export const BASE_STYLE = {
     minSize: 22,
     heroSize: 140,
     contextLines: 2,
+    // Hero layout: lines of upcoming words shown faded below the hero word
+    // (0 = none), the size of all context words (null = font size) and their
+    // opacity (null = 0.88 for the nearest line, 0.52 further out).
+    contextBelow: 0,
+    contextSize: null,
+    contextAlpha: null,
   },
   position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'none' },
   highlight: {
@@ -401,6 +407,31 @@ export const TEMPLATES = {
       emphasize: { color: '#7CF5FF', weight: 900, glow: 0, scale: 1.06, italic: false },
       spotlight: { color: '#FF5FA2', weight: 900, glow: 0, scale: 1.06, italic: false },
     },
+  },
+
+  // One huge word at a time, with the words either side small and faded
+  // above and below it.
+  spotlight: {
+    id: 'spotlight',
+    name: 'Spotlight',
+    tags: ['Hero', 'One word'],
+    font: { family: 'Luckiest Guy', weight: 400, size: 150, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.2 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 6 },
+    shadow: { color: 'rgba(0,0,0,0.7)', blur: 14, x: 0, y: 6 },
+    layout: { mode: 'hero', maxWidth: 0.66, heroSize: 170, contextLines: 1, contextBelow: 1, contextSize: 42, contextAlpha: 0.5, wordSpacing: 0.3 },
+    position: { preset: 'center', x: 0.5, y: 0.5 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'fade', out: 'fade', duration: 0.14 },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FFD23F', weight: 400, glow: 0, scale: 1, italic: false },
+      spotlight: { color: '#5EEAD4', weight: 400, glow: 0, scale: 1, italic: false },
+    },
+    // Short captions, so the context is the word before and the word after.
+    grouping: { maxWords: 3, minWords: 1 },
   },
 };
 
