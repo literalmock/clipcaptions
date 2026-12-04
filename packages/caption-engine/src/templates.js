@@ -43,6 +43,9 @@ export const BASE_STYLE = {
     // Hero layout: lines of upcoming words shown faded below the hero word
     // (0 = none), the size of all context words (null = font size) and their
     // opacity (null = 0.88 for the nearest line, 0.52 further out).
+    // Stack layout: scale each line on its own to span the line width, up
+    // to this many times the font size (0 = off).
+    fitWidth: 0,
     contextBelow: 0,
     contextSize: null,
     contextAlpha: null,
@@ -466,6 +469,26 @@ export const TEMPLATES = {
       word: { in: 'typewriter', out: 'none', duration: 0.32, level: 'char', cursor: { color: '#E8E8E8', alpha: 0.85, ghosts: 2 } },
     },
     grouping: { maxWords: 6, minWords: 2, maxChars: 34, singleWords: false },
+  },
+
+  // Magazine headline: one or two words at a time in a tall serif, each line
+  // grown to span the frame, stacked tight in red.
+  headline: {
+    id: 'headline',
+    name: 'Headline',
+    tier: 'premium',
+    tags: ['Serif', 'Fill width'],
+    font: { family: 'Instrument Serif', weight: 400, size: 70, letterSpacing: -2, lineHeight: 0.86 },
+    color: '#F2462E',
+    shadow: { color: 'rgba(0,0,0,0.25)', blur: 12, x: 0, y: 3 },
+    layout: { maxWidth: 0.9, maxLines: 2, wordsPerLine: 1, fitWidth: 4.5, wordSpacing: 0.2 },
+    position: { preset: 'top', x: 0.5, y: 0.2 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'none', out: 'fade', duration: 0.1 },
+      word: { in: 'rise', out: 'none', duration: 0.2, easing: 'easeOutQuart', level: 'word' },
+    },
+    grouping: { maxWords: 2, minWords: 1, maxChars: 16, singleWords: true },
   },
 };
 

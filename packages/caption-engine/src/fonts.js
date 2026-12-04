@@ -69,6 +69,11 @@ export const FONT_MANIFEST = {
     category: 'mono',
     faces: [{ weight: 600, style: 'normal', file: 'IBMPlexMono-SemiBold.ttf' }],
   },
+  // OFL (google/fonts ofl/instrumentserif); licence in ../fonts/InstrumentSerif-OFL.txt.
+  'Instrument Serif': {
+    category: 'serif',
+    faces: [{ weight: 400, style: 'normal', file: 'InstrumentSerif-Regular.ttf' }],
+  },
   'DM Serif Display': {
     category: 'serif',
     faces: [

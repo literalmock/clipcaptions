@@ -113,25 +113,33 @@ export function layoutStack(measurer, caption, style, viewport) {
 
   const scaleRatio = fontSize / style.font.size;
   const lineHeight = fontSize * style.font.lineHeight;
-  const contentW = m.widest;
-  const contentH = m.lines.length * lineHeight;
+  // Fit width: each line is scaled on its own to span the line width, at
+  // most fitWidth times the font size. Off (0) every line has the font size.
+  const fit = style.layout.fitWidth;
+  const lineScale = m.lines.map((line) => (fit > 0 ? Math.min(fit, maxLineW / lineWidth(line, m.spacing)) : 1));
+  const contentW = fit > 0 ? Math.max(...m.lines.map((line, li) => lineWidth(line, m.spacing) * lineScale[li])) : m.widest;
+  const contentH = lineScale.reduce((h, k) => h + lineHeight * k, 0);
   const boxW = contentW + boxPad.left + boxPad.right;
   const boxH = contentH + boxPad.top + boxPad.bottom;
   const anchor = anchorFor(style.position, viewport, boxW, boxH);
   const boxX = anchor.x - boxW / 2;
   const boxY = anchor.y - boxH / 2;
 
+  let lineTop = boxY + boxPad.top;
   const lines = m.lines.map((line, li) => {
-    const lw = lineWidth(line, m.spacing);
+    const k = lineScale[li];
+    const size = fontSize * k, gap = m.spacing * k, lh = lineHeight * k;
+    const lw = lineWidth(line, m.spacing) * k;
     let x;
     if (style.font.align === 'left') x = boxX + boxPad.left;
     else if (style.font.align === 'right') x = boxX + boxW - boxPad.right - lw;
     else x = boxX + boxPad.left + (contentW - lw) / 2;
-    const y = boxY + boxPad.top + li * lineHeight + lineHeight / 2;
+    const y = lineTop + lh / 2;
+    lineTop += lh;
     let cursor = x;
     const words = line.map((it) => {
-      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w, fontSize, weight: style.font.weight, italic: style.font.italic, hero: false };
-      cursor += it.w + m.spacing;
+      const word = { idx: it.idx, text: it.text, x: cursor, y, w: it.w * k, fontSize: size, weight: style.font.weight, italic: style.font.italic, hero: false };
+      cursor += it.w * k + gap;
       return word;
     });
     return { x, y, width: lw, words };
