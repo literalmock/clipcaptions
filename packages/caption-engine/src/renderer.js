@@ -128,6 +128,48 @@ function withKeywords(caption, words, style) {
   return out;
 }
 
+// word.pace (0 off): typing runs at one steady pace across the caption and
+// finishes after this fraction of it, instead of inside each word's spoken
+// time. Short words were typed in bursts too fast to follow, and the line only
+// finished as the next caption replaced it. Retimes the words for drawing only.
+const pacedCache = new WeakMap();
+function pacedWords(caption, words, style) {
+  const pace = style.animation.word.pace;
+  if (!(pace > 0) || !words.length) return words;
+  const cached = pacedCache.get(caption);
+  if (cached && cached.words === words && cached.pace === pace) return cached.out;
+  const span = Math.max(caption.end - caption.start, 0.05) * pace;
+  const lens = words.map((w) => Math.max(1, Array.from(String(w.word ?? w.text ?? '')).length));
+  const total = lens.reduce((a, b) => a + b, 0);
+  let typed = 0;
+  const out = words.map((w, i) => {
+    const start = caption.start + (span * typed) / total;
+    typed += lens[i];
+    return { ...w, start, end: caption.start + (span * typed) / total };
+  });
+  pacedCache.set(caption, { words, pace, out });
+  return out;
+}
+
+// layout.previousLine (0 off): the caption before stays on screen, settled and
+// dimmed to this opacity, one line above the one being spoken, so every line
+// gets a second caption's worth of reading time. Not shown after a pause.
+const PREVIOUS_MAX_GAP = 1.2;
+const PREVIOUS_SLIDE = 0.18;
+const settledCache = new WeakMap();
+function settledStyle(style) {
+  let out = settledCache.get(style);
+  if (!out) {
+    const a = style.animation;
+    out = {
+      ...style,
+      animation: { ...a, line: { ...a.line, in: 'none', out: 'none' }, word: { ...a.word, in: 'none', cursor: null, trail: null }, active: { ...(a.active || {}), effect: 'none' } },
+    };
+    settledCache.set(style, out);
+  }
+  return out;
+}
+
 // Layout places the text box inside the frame, but outlines, extrusion, glow
 // and a growing highlight paint past it. Moves the whole caption so what is
 // painted stays inside the frame too (centred when it is larger than the frame).
@@ -205,10 +247,33 @@ export class CaptionRenderer {
     for (const { caption, end } of visible) {
       const style = caption.style ? resolveStyle(scene.style, caption.style) : globalStyle;
       const b = this.drawCaption(ctx, caption, style, t, viewport, end);
+      if (b && style.layout.previousLine > 0) this.drawPreviousLine(ctx, scene, captions, caption, style, b, t, viewport);
       if (b) bounds.push({ id: caption.id, x: b.x * viewport.scale, y: b.y * viewport.scale, w: b.w * viewport.scale, h: b.h * viewport.scale });
     }
     ctx.restore();
     return bounds;
+  }
+
+  /** The caption before `caption`, settled and dimmed, just above `box`. */
+  drawPreviousLine(ctx, scene, captions, caption, style, box, t, viewport) {
+    const k = captions.indexOf(caption);
+    const prev = k > 0 ? captions[k - 1] : null;
+    if (!prev || caption.start - prev.end > PREVIOUS_MAX_GAP) return;
+    const prevStyle = settledStyle(prev.style ? resolveStyle(scene.style, prev.style) : style);
+    const layout = this.layoutFor(ctx, prev, prevStyle, viewport, wordsOf(prev).length);
+    const painted = this.paintedBox(layout, prevStyle);
+    if (!painted) return;
+    const gap = layout.lineHeight * 0.12;
+    const dy = box.y - gap - (painted.y + painted.h);
+    if (painted.y + dy < viewport.refHeight * 0.01) return; // no room above
+    // It slides up out of the way as the new line starts typing.
+    const k01 = clamp((t - caption.start) / PREVIOUS_SLIDE, 0, 1);
+    const slide = 1 - Math.pow(1 - k01, 3);
+    ctx.save();
+    ctx.globalAlpha *= style.layout.previousLine * slide;
+    ctx.translate(0, dy * slide);
+    this.drawCaption(ctx, prev, prevStyle, prev.end, viewport, prev.end + 1);
+    ctx.restore();
   }
 
   /**
@@ -266,7 +331,7 @@ export class CaptionRenderer {
   }
 
   drawCaption(ctx, caption, style, t, viewport, visibleEnd) {
-    const words = withKeywords(caption, wordsOf(caption), style);
+    const words = pacedWords(caption, withKeywords(caption, wordsOf(caption), style), style);
     const activeIdx = activeWordIndexAt(words, t);
     const revealed = activeIdx + 1;
     const layout = this.layoutFor(ctx, caption, style, viewport, revealed);

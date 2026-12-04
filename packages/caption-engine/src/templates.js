@@ -49,6 +49,8 @@ export const BASE_STYLE = {
     contextBelow: 0,
     contextSize: null,
     contextAlpha: null,
+    // Opacity of the previous caption kept above the current one (0 off).
+    previousLine: 0,
   },
   position: { preset: 'bottom', x: 0.5, y: 0.88, safeZone: 'none' },
   highlight: {
@@ -68,7 +70,7 @@ export const BASE_STYLE = {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
     // trail: { ghosts, spacing, alpha } fading copies behind a word while it
     // slides in (a motion blur); null = off. Word-level entries only.
-    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null, cursor: null, typeFade: 0 },
+    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null, cursor: null, typeFade: 0, pace: 0 },
     active: { effect: 'none', amount: 0.06 },
   },
   emphasis: {
@@ -465,15 +467,19 @@ export const TEMPLATES = {
       { color: 'rgba(255,255,255,0.45)', blur: 14, x: 0, y: 0 },
       { color: 'rgba(0,0,0,0.8)', blur: 4, x: 0, y: 2 },
     ],
-    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.6 },
+    // One line at a time; the line before stays above it, dimmed.
+    layout: { maxWidth: 0.86, maxLines: 1, wordSpacing: 0.6, previousLine: 0.6 },
     position: { preset: 'custom', x: 0.5, y: 0.72 },
     highlight: { mode: 'none' },
     animation: {
-      line: { in: 'none', out: 'fade', duration: 0.12 },
-      // A long duration types each word across the whole time it is spoken.
-      word: { in: 'typewriter', out: 'none', duration: 10, level: 'char', typeFade: 0.12, cursor: { color: '#EDEDED', alpha: 0.85, ghosts: 1, height: 1.15 } },
+      // No fade out: the line moves up and stays as the previous line.
+      line: { in: 'none', out: 'none', duration: 0.12 },
+      // Typed at one steady pace over the first 80% of the caption, so the
+      // line rests complete before the next one.
+      word: { in: 'typewriter', out: 'none', duration: 10, level: 'char', typeFade: 0.12, pace: 0.8, cursor: { color: '#EDEDED', alpha: 0.85, ghosts: 1, height: 1.15 } },
     },
-    grouping: { maxWords: 6, minWords: 2, maxChars: 34, singleWords: false },
+    // Short single lines: about 21 monospace letters fit across a vertical frame.
+    grouping: { maxWords: 4, minWords: 2, maxChars: 22, maxLines: 1, singleWords: false },
   },
 
 

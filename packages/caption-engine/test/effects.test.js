@@ -664,3 +664,42 @@ test('with fit width each line grows to span the caption width, one word per lin
   assert.equal(rows.length, 2, `two lines: ${JSON.stringify(rows)}`);
   assert.ok(rows[0].h > rows[1].h, 'short word drawn bigger than the long one');
 });
+
+test('typecast finishes typing a caption before it ends and keeps the previous line above, dimmed', () => {
+  // Fast speech: short words, the caption owns 1.2s.
+  const words = (from, list) => list.map((word, i) => ({ word, start: from + i * 0.3, end: from + i * 0.3 + 0.3 }));
+  const a = { id: 'a', start: 0, end: 1.2, text: 'make every word count', words: words(0, ['make', 'every', 'word', 'count']) };
+  const b = { id: 'b', start: 1.2, end: 2.4, text: 'with steady typing', words: words(1.2, ['with', 'steady', 'typing']) };
+  const scene = { captions: [a, b], style: { template: 'typecast' } };
+  const frame = (t) => {
+    const c = canvasLib.createCanvas(W, H), ctx = c.getContext('2d');
+    const bounds = new CaptionRenderer().renderFrame(ctx, scene, t, makeViewport(W, H));
+    return { data: ctx.getImageData(0, 0, W, H).data, bounds };
+  };
+  const inkRows = (data) => {
+    const rows = new Set();
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 60) rows.add(Math.floor((i >> 2) / W));
+    return rows;
+  };
+  const opaque = (data) => { let n = 0; for (let i = 3; i < data.length; i += 4) if (data[i] > 200) n++; return n; };
+  // 90% through the first caption the whole line is already typed: nothing
+  // more appears before it ends.
+  const done = opaque(frame(1.18).data);
+  const early = opaque(frame(1.08).data); assert.ok(Math.abs(early - done) / done < 0.03, `line complete at 90% of the caption: ${early} vs ${done}`);
+  // In the second caption, the first one is still drawn above it.
+  const { data, bounds } = frame(1.9);
+  const top = bounds[0].y;
+  const above = [...inkRows(data)].filter((y) => y < top - 2);
+  assert.ok(above.length > 10, `previous line drawn above (${above.length} rows)`);
+  // ...dimmed: none of it is fully opaque.
+  // (text over its own shadow stacks a little, so a few pixels may be denser)
+  let strong = 0, ink = 0;
+  for (const y of above) {
+    for (let x = 0; x < W; x++) {
+      const al = data[(y * W + x) * 4 + 3];
+      if (al > 60) ink++;
+      if (al > 220) strong++;
+    }
+  }
+  assert.ok(strong / ink < 0.02, `previous line is dimmed: ${strong} of ${ink} pixels near opaque`);
+});
