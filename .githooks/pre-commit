@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fast half of .github/workflows/check.yml: engine tests and app lint.
+# Enabled per clone with: git config core.hooksPath .githooks
+# Checks the working tree, not only what is staged.
+set -e
+root="$(git rev-parse --show-toplevel)"
+
+if [ ! -d "$root/worker/node_modules/canvas" ]; then
+  echo "pre-commit: run 'npm install' in worker/ first (the engine tests load canvas from it)" >&2
+  exit 1
+fi
+
+(cd "$root/packages/caption-engine" && npm test --silent >/dev/null) || {
+  echo "pre-commit: caption engine tests failed (cd packages/caption-engine && npm test)" >&2
+  exit 1
+}
+(cd "$root/app" && npx eslint . --quiet) || {
+  echo "pre-commit: app lint failed (cd app && npm run lint)" >&2
+  exit 1
+}
