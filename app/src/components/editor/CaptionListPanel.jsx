@@ -15,7 +15,6 @@ import {
   Scissors, ChevronUp, ChevronDown as ChevronDn, Edit3,
 } from 'lucide-react';
 import { shownEffects } from '@caption-engine';
-import { splitCaptionAt } from '../../utils/subtitles';
 import './captionKeywords.css';
 
 // Caption timing is edited to the hundredth, so it is shown to the hundredth.
@@ -32,7 +31,7 @@ const fmt = (s) => {
 ════════════════════════════════════════════════════════════ */
 const ContextMenu = ({
   x, y, word, wordIdx, sub, autoKeywords = false,
-  onClose, onUpdateSubtitle, onSelectSubtitle, onEditClick, onDelete,
+  onClose, onSetWordEffect, onSplit, onSelectSubtitle, onEditClick, onDelete,
   onMergeToPrev, onMergeToNext,
 }) => {
   const ref = useRef(null);
@@ -59,19 +58,15 @@ const ContextMenu = ({
     // Only an emphasis turned off is kept off ('none'); clearing a spotlight
     // just returns the word to automatic picking.
     const off = autoKeywords && effect === 'emphasize' ? 'none' : null;
-    const newWords = (sub.words || []).map((w, i) =>
-      i === wordIdx ? { ...w, effect: on ? off : effect } : w
-    );
-    onUpdateSubtitle(sub.id, { words: newWords });
+    onSetWordEffect(sub.id, wordIdx, on ? off : effect);
     onClose();
-  }, [sub, word, wordIdx, autoKeywords, autoPicked, onUpdateSubtitle, onClose]);
+  }, [sub.id, word, wordIdx, autoKeywords, autoPicked, onSetWordEffect, onClose]);
 
   /* Split caption at wordIdx */
   const handleSplit = useCallback(() => {
-    const halves = splitCaptionAt(sub, wordIdx);
-    if (halves) onUpdateSubtitle(sub.id, { _replaceSplit: halves });
+    onSplit(sub.id, wordIdx);
     onClose();
-  }, [sub, wordIdx, onUpdateSubtitle, onClose]);
+  }, [sub.id, wordIdx, onSplit, onClose]);
 
   /* Previous Line: words[0..wordIdx] → previous caption block */
   const handlePrevLine = useCallback(() => {
@@ -97,13 +92,14 @@ const ContextMenu = ({
       color: '#a3ff12', active: isEmphasized,
       onClick: () => setWordEffect('emphasize'),
     },
-    {
+    // Templates draw a spotlight only on a caption that is a single word.
+    ...(wordCount === 1 ? [{
       icon: <Sparkles size={13} />,
       label: isSpotlit ? '✓ Spotlight' : 'Spotlight',
       sublabel: 'Feature for maximum impact',
       color: '#fbbf24', active: isSpotlit,
       onClick: () => setWordEffect('spotlight'),
-    },
+    }] : []),
     { divider: true },
     {
       icon: <Edit3 size={13} />,
@@ -192,12 +188,14 @@ const CaptionListPanel = ({
   onRetranscribe,
   retranscribing = false,
   onEditClick,
-  onUpdateSubtitle,
+  onEditText,
+  onSetWordEffect,
+  onSplit,
   onMergeToPrev,
   onMergeToNext,
   onRemovePunctuation,
   onRemoveEmphasis,
-  onRemoveGaps,
+  onCloseGaps,
   onRechunk,
   collapsed,
   onToggleCollapse,
@@ -216,15 +214,6 @@ const CaptionListPanel = ({
   const [maxWords,      setMaxWords]     = useState(4);
   const [maxChars,      setMaxChars]     = useState(24);
   const [linesPerBlock, setLinesPerBlock] = useState(1);
-  // Persistent ON/OFF toggle state for each action (supports undo when untoggled)
-  const [activeTools, setActiveTools] = useState({ punctuation: false, emphasis: false, gaps: false });
-
-  const toggleTool = (key, fn) => {
-    const next = !activeTools[key];
-    fn?.(next);                                              // apply or restore immediately
-    setActiveTools(prev => ({ ...prev, [key]: next }));     // then update toggle UI
-  };
-
   // Debounced rechunk — fires 700ms after the last display-setting change
   const triggerRechunk = (overrides = {}) => {
     if (!onRechunk) return;
@@ -306,8 +295,8 @@ const CaptionListPanel = ({
   const commitEdit = useCallback((sub) => {
     setEditingId(null);
     const next = draft.trim();
-    if (next && next !== sub.text) onUpdateSubtitle(sub.id, { text: next });
-  }, [draft, onUpdateSubtitle]);
+    if (next && next !== sub.text) onEditText(sub.id, next);
+  }, [draft, onEditText]);
 
   const closeMenu = useCallback(() => {
     setContextMenu(null);
@@ -475,7 +464,8 @@ const CaptionListPanel = ({
           sub={contextMenu.sub}
           autoKeywords={autoKeywords}
           onClose={closeMenu}
-          onUpdateSubtitle={onUpdateSubtitle}
+          onSetWordEffect={onSetWordEffect}
+          onSplit={onSplit}
           onSelectSubtitle={onSelectSubtitle}
           onEditClick={() => { onEditClick?.(); beginEdit(contextMenu.sub); }}
           onDelete={onDelete}
@@ -529,23 +519,20 @@ const CaptionListPanel = ({
             { key: 'emphasis', label: 'Remove emphasis', sublabel: 'Clears every Emphasize and Spotlight' },
             { key: 'gaps', label: 'Close the gaps', sublabel: 'Each caption runs until the next one starts' },
           ].map(({ key, label, sublabel }) => {
-            const fn = { punctuation: onRemovePunctuation, emphasis: onRemoveEmphasis, gaps: onRemoveGaps }[key];
-            const isOn = activeTools[key];
+            // One edit each, on the editor's undo history: ⌘Z takes it back.
+            const fn = { punctuation: onRemovePunctuation, emphasis: onRemoveEmphasis, gaps: onCloseGaps }[key];
             return (
               <button
                 key={key}
                 type="button"
                 className="tm-toggle"
-                role="switch"
-                aria-checked={isOn}
-                onClick={() => toggleTool(key, fn)}
-                title={isOn ? `Undo: ${label}` : `Apply: ${label}`}
+                onClick={() => fn?.()}
+                title={`Apply: ${label}`}
               >
                 <span className="tm-toggle-text">
                   <b>{label}</b>
                   <span>{sublabel}</span>
                 </span>
-                <span className="prop-toggle-track"><span className="prop-toggle-thumb" /></span>
               </button>
             );
           })}

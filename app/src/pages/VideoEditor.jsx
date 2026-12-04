@@ -36,20 +36,27 @@ import { Captions, SlidersHorizontal, ChevronLeft, Keyboard, Undo2, Redo2, Info 
 import {
   normalizeSubtitle,
   normalizeToLatin,
-  splitCaptionAt,
 } from '../utils/subtitles';
 import {
   findCaptionAt,
   activeWordIndexAt,
   sortCaptions,
-  groupWords,
-  realignWords,
   wordsOf,
   clearTemplateOverrides,
   groupingFor,
   sameGrouping,
   moveCaption,
   trimCaption,
+  splitCaption,
+  mergeIntoPrevious,
+  mergeIntoNext,
+  editText,
+  shiftWordTiming,
+  setWordEffect,
+  regroupCaptions,
+  removePunctuation,
+  closeGaps,
+  applyEmphasis,
   fromStored,
   SEED_DURATION,
   resolveStyle,
@@ -58,15 +65,6 @@ import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
-
-// Rebuilds caption blocks from the words' own timings. Word text edits and
-// emphasis travel with the words; manual caption splits and line breaks don't.
-function regroupSubtitles(subs, options) {
-  const allWords = sortCaptions(subs).flatMap((s) => s.words || []).filter((w) => w && typeof w.start === 'number');
-  if (!allWords.length) return subs;
-  const stamp = Date.now();
-  return groupWords(allWords, options).map((b, i) => normalizeSubtitle({ ...b, id: `chunk_${stamp}_${i}` }));
-}
 
 /* ─── Active word index tracker ────────────────────────────────────────────
    We need this in the VideoEditor level so we can pass it to CaptionListPanel.
@@ -287,23 +285,20 @@ const VideoEditor = () => {
     else setLeaveOpen(true);
   }, [flushSave, navigate]);
 
-  /* Adjust active word start timing ±ms */
+  /* [ and ] nudge the word nearest the playhead by ±delta seconds. */
   const adjustActiveWordTiming = useCallback((delta) => {
     const v = videoRef.current;
-    if (!v || !subtitles.length) return;
+    if (!v) return;
     const ct = v.currentTime;
-    setSubtitles(prev => prev.map(sub => {
-      if (!Array.isArray(sub.words) || !sub.words.length) return sub;
-      if (ct < sub.start || ct > sub.end) return sub;
-      const newWords = sub.words.map(w => {
-        if (Math.abs(w.start - ct) < 0.3) {
-          return { ...w, start: Math.max(0, w.start + delta), end: Math.max(w.start + delta + 0.05, w.end + delta) };
-        }
-        return w;
-      });
-      return normalizeSubtitle({ ...sub, words: newWords });
-    }));
-  }, [subtitles]);
+    setSubtitles((prev) => {
+      const sub = findCaptionAt(sortCaptions(prev), ct);
+      if (!sub?.words?.length) return prev;
+      let nearest = 0;
+      sub.words.forEach((w, i) => { if (Math.abs(w.start - ct) < Math.abs(sub.words[nearest].start - ct)) nearest = i; });
+      if (Math.abs(sub.words[nearest].start - ct) >= 0.3) return prev;
+      return shiftWordTiming(prev, sub.id, nearest, delta);
+    });
+  }, []);
 
   // Single ref that always holds the latest callbacks — populated after all
   // useCallbacks are declared so there's never a TDZ issue.
@@ -344,30 +339,20 @@ const VideoEditor = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Subtitle mutation ───────────────────────────────────────────────── */
-  const updateSubtitle = useCallback((uid, patch) => {
-    // Handle split action from CaptionListPanel context menu
-    if (patch._replaceSplit) {
-      setSubtitles((prev) => {
-        const idx = prev.findIndex((s) => s.id === uid);
-        if (idx < 0) return prev;
-        const next = [...prev];
-        next.splice(idx, 1, ...patch._replaceSplit.map((b, i) => normalizeSubtitle({ ...b, id: b.id || `${uid}_${i}_${Date.now()}` })));
-        return next.sort((a, b) => a.start - b.start);
-      });
-      return;
-    }
-    setSubtitles((prev) =>
-      prev.map((s) => {
-        if (s.id !== uid) return s;
-        const merged = { ...s, ...patch,
-          text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
-        if (patch.text !== undefined && !patch.words) merged.words = realignWords(s, merged.text);
-        else if (s.words && !patch.words) merged.words = s.words;
-        if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
-        return normalizeSubtitle(merged);
-      }).sort((a, b) => a.start - b.start)
-    );
+  /* ── Caption edits: each goes through the Caption document ───────────── */
+  const editCaptionText = useCallback((uid, text) => {
+    setSubtitles((prev) => editText(prev, uid, normalizeToLatin(text).trim()));
+  }, []);
+
+  // With automatic keywords on, a word that loses its emphasis to another is
+  // kept unpicked, or the template would pick it straight back.
+  const setCaptionWordEffect = useCallback((uid, wordIdx, effect) => {
+    const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
+    setSubtitles((prev) => setWordEffect(prev, uid, wordIdx, effect, { cleared }));
+  }, []);
+
+  const splitCaptionAtWord = useCallback((uid, wordIdx) => {
+    setSubtitles((prev) => splitCaption(prev, uid, { wordIndex: wordIdx }));
   }, []);
 
   // A timeline drag applies each step to the captions as they were when the
@@ -391,7 +376,7 @@ const VideoEditor = () => {
     const switchingTemplate = patch.template && patch.template !== (current.template || current.theme || 'classic');
     if (switchingTemplate && !sameGrouping(current, { template: patch.template })) {
       const grouping = groupingFor({ template: patch.template });
-      setSubtitles((prev) => regroupSubtitles(prev, grouping));
+      setSubtitles((prev) => regroupCaptions(prev, grouping));
     }
     setCaptionStyle((prev) => {
       // Switching template clears the previous template's look, or the old
@@ -436,156 +421,37 @@ const VideoEditor = () => {
     });
   }, [selectedId]);
 
-  /**
-   * Previous Line: move words[0..wordIdx] (inclusive) FROM subId INTO the previous block.
-   * The current block keeps words[wordIdx+1..]. Both blocks have their start/end resynced.
-   */
+  /* Previous Line sends words 0..wordIdx up into the caption before;
+     Next Line sends words wordIdx.. down into the caption after. */
   const handleMergeToPrev = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => {
-      const sorted = [...prev].sort((a, b) => a.start - b.start);
-      const curIdx = sorted.findIndex((s) => s.id === subId);
-      if (curIdx <= 0) return prev; // no previous block
-      const cur  = sorted[curIdx];
-      const pSub = sorted[curIdx - 1];
-      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
+    setSubtitles((prev) => mergeIntoPrevious(prev, subId, wordIdx));
+  }, []);
 
-      const toMove    = cur.words.slice(0, wordIdx + 1); // words going to prev block
-      const remaining = cur.words.slice(wordIdx + 1);     // words staying in cur block
-
-      // Build updated previous block
-      const prevWords   = [...(pSub.words || []), ...toMove];
-      const newPrev = normalizeSubtitle({
-        ...pSub,
-        words: prevWords,
-        end:   toMove[toMove.length - 1].end,
-        text:  prevWords.map(w => w.word).join(' '),
-      });
-
-      // If nothing remains in current block → delete it
-      if (remaining.length === 0) {
-        const next = sorted.map((s) => s.id === pSub.id ? newPrev : s)
-                           .filter((s) => s.id !== subId);
-        if (selectedId === subId) setSelectedId(pSub.id);
-        return next;
-      }
-
-      // Update current block — starts at first remaining word
-      const newCur = normalizeSubtitle({
-        ...cur,
-        words: remaining,
-        start: remaining[0].start,
-        text:  remaining.map(w => w.word).join(' '),
-      });
-
-      return sorted
-        .map((s) => s.id === pSub.id ? newPrev : s.id === subId ? newCur : s)
-        .sort((a, b) => a.start - b.start);
-    });
-  }, [selectedId]);
-
-  /**
-   * Next Line: move words[wordIdx..end] FROM subId INTO the next block.
-   * The current block keeps words[0..wordIdx-1]. Both blocks have their start/end resynced.
-   */
   const handleMergeToNext = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => {
-      const sorted = [...prev].sort((a, b) => a.start - b.start);
-      const curIdx = sorted.findIndex((s) => s.id === subId);
-      if (curIdx < 0 || curIdx >= sorted.length - 1) return prev; // no next block
-      const cur  = sorted[curIdx];
-      const nSub = sorted[curIdx + 1];
-      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
-
-      const toMove    = cur.words.slice(wordIdx);    // words going to next block
-      const remaining = cur.words.slice(0, wordIdx); // words staying in cur block
-
-      // Build updated next block — prepend moved words
-      const nextWords = [...toMove, ...(nSub.words || [])]
-      const newNext = normalizeSubtitle({
-        ...nSub,
-        words: nextWords,
-        start: toMove[0].start,
-        text:  nextWords.map(w => w.word).join(' '),
-      });
-
-      // If nothing remains in current block → delete it
-      if (remaining.length === 0) {
-        const next = sorted.map((s) => s.id === nSub.id ? newNext : s)
-                           .filter((s) => s.id !== subId);
-        if (selectedId === subId) setSelectedId(nSub.id);
-        return next;
-      }
-
-      // Update current block — ends at last remaining word
-      const newCur = normalizeSubtitle({
-        ...cur,
-        words: remaining,
-        end:   remaining[remaining.length - 1].end,
-        text:  remaining.map(w => w.word).join(' '),
-      });
-
-      return sorted
-        .map((s) => s.id === subId ? newCur : s.id === nSub.id ? newNext : s)
-        .sort((a, b) => a.start - b.start);
-    });
-  }, [selectedId]);
-
-  /* ── Caption tool snapshots (for undo when untoggling) ── */
-  const toolSnapshots = useRef({});
-
-  const handleToggleRemovePunctuation = useCallback((enabled) => {
-    if (enabled) {
-      setSubtitles((prev) => {
-        toolSnapshots.current.punctuation = prev; // save snapshot
-        const clean = (str) => str.replace(/[.,!?;:'\u2019\u2018\u201C\u201D\u2026]/g, '').replace(/\s+/g, ' ').trim();
-        return prev.map((s) => normalizeSubtitle({
-          ...s,
-          text: clean(s.text),
-          words: s.words?.map((w) => ({ ...w, word: clean(w.word) })),
-        }));
-      });
-    } else {
-      if (toolSnapshots.current.punctuation) {
-        setSubtitles(toolSnapshots.current.punctuation);
-        toolSnapshots.current.punctuation = null;
-      }
-    }
+    setSubtitles((prev) => mergeIntoNext(prev, subId, wordIdx));
   }, []);
 
-  const handleToggleRemoveEmphasis = useCallback((enabled) => {
-    if (enabled) {
-      // With automatic keywords on, clearing a word's effect would let the
-      // template pick it again, so every word is marked unpicked instead.
-      const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
-      setSubtitles((prev) => {
-        toolSnapshots.current.emphasis = prev;
-        return prev.map((s) => normalizeSubtitle({ ...s, words: s.words?.map((w) => ({ ...w, effect: cleared })) }));
-      });
-    } else {
-      if (toolSnapshots.current.emphasis) {
-        setSubtitles(toolSnapshots.current.emphasis);
-        toolSnapshots.current.emphasis = null;
-      }
+  // A merge can take away the selected caption; select the one playing instead.
+  useEffect(() => {
+    if (selectedId != null && !subtitles.some((s) => s.id === selectedId)) {
+      setSelectedId(findCaptionAt(sortedSubtitles, videoRef.current?.currentTime ?? 0)?.id ?? subtitles[0]?.id ?? null);
     }
+  }, [subtitles, sortedSubtitles, selectedId]);
+
+  /* ── Caption tools: each is one edit on the editor's undo history ── */
+  const handleRemovePunctuation = useCallback(() => {
+    setSubtitles((prev) => removePunctuation(prev));
   }, []);
 
-  const handleToggleRemoveGaps = useCallback((enabled) => {
-    if (enabled) {
-      setSubtitles((prev) => {
-        toolSnapshots.current.gaps = prev;
-        const sorted = [...prev].sort((a, b) => a.start - b.start);
-        return sorted.map((s, i) => {
-          if (i === 0) return s;
-          const p = sorted[i - 1];
-          return s.start > p.end + 0.02 ? normalizeSubtitle({ ...s, start: p.end }) : s;
-        });
-      });
-    } else {
-      if (toolSnapshots.current.gaps) {
-        setSubtitles(toolSnapshots.current.gaps);
-        toolSnapshots.current.gaps = null;
-      }
-    }
+  const handleRemoveEmphasis = useCallback(() => {
+    // With automatic keywords on, clearing a word's effect would let the
+    // template pick it again, so every word is marked unpicked instead.
+    const cleared = resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null;
+    setSubtitles((prev) => applyEmphasis(prev, () => cleared));
+  }, []);
+
+  const handleCloseGaps = useCallback(() => {
+    setSubtitles((prev) => closeGaps(prev));
   }, []);
 
   /**
@@ -595,7 +461,7 @@ const VideoEditor = () => {
    * maxChars  = max chars per block (0 = no limit)
    */
   const handleRechunk = useCallback(({ maxWords, maxChars, linesPerBlock }) => {
-    setSubtitles((prev) => regroupSubtitles(prev, {
+    setSubtitles((prev) => regroupCaptions(prev, {
       maxWords: Math.max(1, maxWords) * Math.max(1, linesPerBlock),
       maxChars: maxChars > 0 ? maxChars * Math.max(1, linesPerBlock) : 999,
       maxLines: Math.max(1, linesPerBlock),
@@ -762,9 +628,9 @@ const VideoEditor = () => {
 
   const splitAtPlayhead = useCallback(() => {
     if (!splitTarget) return;
-    const halves = splitCaptionAt(splitTarget.sub, splitTarget.idx);
-    if (halves) updateSubtitle(splitTarget.sub.id, { _replaceSplit: halves });
-  }, [splitTarget, updateSubtitle]);
+    const t = videoRef.current?.currentTime ?? currentTime;
+    setSubtitles((prev) => splitCaption(prev, splitTarget.sub.id, { time: t }));
+  }, [splitTarget, currentTime]);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;
@@ -906,12 +772,14 @@ const VideoEditor = () => {
             onRetranscribe={() => setRetranscribeOpen(true)}
             retranscribing={retranscribing}
             onEditClick={() => setPropertiesTab('style')}
-            onUpdateSubtitle={updateSubtitle}
+            onEditText={editCaptionText}
+            onSetWordEffect={setCaptionWordEffect}
+            onSplit={splitCaptionAtWord}
             onMergeToPrev={handleMergeToPrev}
             onMergeToNext={handleMergeToNext}
-            onRemoveEmphasis={handleToggleRemoveEmphasis}
-            onRemovePunctuation={handleToggleRemovePunctuation}
-            onRemoveGaps={handleToggleRemoveGaps}
+            onRemoveEmphasis={handleRemoveEmphasis}
+            onRemovePunctuation={handleRemovePunctuation}
+            onCloseGaps={handleCloseGaps}
             onRechunk={handleRechunk}
           />
         </section>

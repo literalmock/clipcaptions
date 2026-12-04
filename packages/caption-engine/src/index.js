@@ -3,7 +3,7 @@ export { EASINGS, EASING_NAMES, ease, springValue } from './easing.js';
 export { FONT_MANIFEST, FONT_FAMILIES, fontFamilyStack, resolveFace, fontString, loadFontsInBrowser, registerFontsInNode } from './fonts.js';
 export { sortCaptions, findCaptionAt, visibleCaptionsAt, activeWordIndexAt, lastStartedIndex, wordProgress } from './timing.js';
 export { tokenize, fallbackWords, wordsOf, textMatchesWords, realignWords, applyTextTransform } from './words.js';
-export { captionDocument, moveCaption, trimCaption, fromStored, SEED_DURATION } from './captionDocument.js';
+export { captionDocument, moveCaption, trimCaption, splitCaption, mergeIntoPrevious, mergeIntoNext, editText, shiftWordTiming, setWordEffect, regroupCaptions, removePunctuation, closeGaps, applyEmphasis, fromStored, SEED_DURATION } from './captionDocument.js';
 export { GROUPING_DEFAULTS, NO_BREAK_AFTER, NO_BREAK_BEFORE, visualLength, groupWords, captionsFromPlan, extendForReading, balancedBreaks, captionsToSrt, captionsFromSrt, seedCaptions } from './grouping.js';
 export { BASE_STYLE, TEMPLATES, TEMPLATE_IDS, TEMPLATE_TIERS, getTemplate } from './templates.js';
 export { deepMerge, overridesToPatch, resolveStyle, groupingFor, sameGrouping, exitTail, TEMPLATE_OWNED_KEYS, clearTemplateOverrides, repairLegacyStyle } from './style.js';
