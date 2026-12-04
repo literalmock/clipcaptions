@@ -238,12 +238,7 @@ export class CaptionRenderer {
   drawBox(ctx, style, box, viewport) {
     const b = style.box;
     ctx.save();
-    if (b.shadow) {
-      ctx.shadowColor = b.shadow.color;
-      ctx.shadowBlur = b.shadow.blur * viewport.scale;
-      ctx.shadowOffsetX = b.shadow.x * viewport.scale;
-      ctx.shadowOffsetY = b.shadow.y * viewport.scale;
-    }
+    if (b.shadow) applyShadow(ctx, b.shadow, viewport);
     ctx.fillStyle = b.color;
     roundRect(ctx, box.x, box.y, box.w, box.h, b.radius);
     ctx.fill();

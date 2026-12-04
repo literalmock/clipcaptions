@@ -157,6 +157,12 @@ export function resolveStyle(global, captionOverride) {
     style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
   }
   if (style.box && !style.box.color) style.box = null;
+  // Turning the drop shadow back on restores a template's own shadow list (a
+  // ledge under a soft shadow) instead of swapping it for the generic shadow.
+  // Single-shadow templates keep today's behaviour so saved projects export
+  // as they did.
+  const dropShadowOn = (captionOverride?.dropShadow ?? g.dropShadow) === true;
+  if (dropShadowOn && Array.isArray(template.shadow)) style.shadow = template.shadow;
   // A depth makes an extrusion; anything else set without one stays off.
   style.extrusion = style.extrusion?.depth > 0 ? { ...EXTRUSION_DEFAULTS, ...style.extrusion } : null;
   style.templateName = template.name;

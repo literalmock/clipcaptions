@@ -32,6 +32,7 @@ function find(data, [r, g, b], tol = 12) {
 }
 
 const WHITE = [255, 255, 255];
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const MAGENTA = [255, 0, 255];
 // White fill, no outline or shadow, so the only other colour is the extrusion.
 const plain = { template: 'classic', textStroke: false, dropShadow: false, highlightMode: 'none', fontSize: 90 };
@@ -103,9 +104,23 @@ const opaqueRows = (data) => {
   return rows;
 };
 
-test('slab is in the template list', () => {
-  assert.ok(TEMPLATE_IDS.includes('slab'));
+test('the premium templates are in the template list', () => {
+  for (const id of ['slab', 'ledge', 'pulse']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
+
+// A family node-canvas doesn't know silently falls back to sans-serif, and
+// every check that only looks for colour still passes. Measuring against the
+// fallback catches it.
+for (const id of TEMPLATE_IDS) {
+  test(`${id}: draws in its own font, not a fallback face`, () => {
+    const { font } = resolveStyle({ template: id });
+    const ctx = canvasLib.createCanvas(10, 10).getContext('2d');
+    ctx.font = fontString({ family: font.family, weight: font.weight, italic: font.italic, size: 80 });
+    const real = ctx.measureText('MOMOS raaste').width;
+    ctx.font = `${font.italic ? 'italic ' : ''}${font.weight} 80px sans-serif`;
+    assert.notEqual(Math.round(real), Math.round(ctx.measureText('MOMOS raaste').width), `${font.family} is registered`);
+  });
+}
 
 test('slab shows one word per caption', () => {
   const words = 'jahan log raaste ke momos'.split(' ').map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.28 }));
@@ -148,9 +163,9 @@ function columnBelowFace(data, faceRgb) {
       }
     }
   }
-  const alphas = [];
-  for (let y = best.y + 1; y < Math.min(H, best.y + 60); y++) alphas.push(data[(y * W + best.x) * 4 + 3]);
-  return alphas;
+  const pixels = [];
+  for (let y = best.y + 1; y < Math.min(H, best.y + 60); y++) pixels.push(Array.from(data.subarray((y * W + best.x) * 4, (y * W + best.x) * 4 + 4)));
+  return pixels;
 }
 
 test('a shadow list draws a hard ledge and a soft shadow under the face', () => {
@@ -159,17 +174,28 @@ test('a shadow list draws a hard ledge and a soft shadow under the face', () => 
   const hard = style.shadow.find((s) => !s.blur);
   const ledgePx = Math.round(hard.y * (H / 1000));
   const face = [255, 255, 255];
-  const alphas = columnBelowFace(render({ template: 'ledge', color: '#FFFFFF', highlightMode: 'none' }), face);
+  const pixels = columnBelowFace(render({ template: 'ledge', color: '#FFFFFF', highlightMode: 'none' }), face);
+  const alphas = pixels.map((p) => p[3]);
 
   // The ledge: solid for about its offset below the face...
   const solid = alphas.findIndex((a) => a < 250);
   assert.ok(Math.abs(solid - ledgePx) <= 2, `ledge is ${solid}px deep, offset is ${ledgePx}px (${alphas.slice(0, 20)})`);
+  // ...in the ledge's own colour, not the soft shadow's black.
+  const [r, g, b] = pixels[Math.floor(solid / 2)];
+  const want = hexRgb(hard.color);
+  assert.ok([r, g, b].every((v, k) => Math.abs(v - want[k]) <= 12), `ledge colour rgb(${r},${g},${b}), want ${hard.color}`);
   // ...ending in a hard edge: from solid to under half within two pixels.
   assert.ok(alphas[solid + 1] < 128, `hard edge: ${alphas.slice(solid - 1, solid + 3)}`);
   // The soft shadow carries on below it, fading out rather than stopping.
   const soft = alphas.slice(solid + 2, solid + 14);
   assert.ok(soft.every((a) => a > 0), `soft shadow below the ledge: ${soft}`);
   assert.ok(soft[0] > soft[soft.length - 1], `soft shadow fades: ${soft}`);
+});
+
+test('turning the drop shadow off and on keeps a template\'s own shadow list', () => {
+  const own = resolveStyle({ template: 'ledge' }).shadow;
+  assert.equal(resolveStyle({ template: 'ledge', dropShadow: false }).shadow, null);
+  assert.deepEqual(resolveStyle({ template: 'ledge', dropShadow: true }).shadow, own);
 });
 
 test('a word fading out under a shadow list keeps its face colour', () => {
