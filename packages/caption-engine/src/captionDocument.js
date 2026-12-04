@@ -255,7 +255,8 @@ function transferWords(doc, id, wordIndex, up, cleared) {
   if (!rest.length) {
     const [early, late] = up ? [dst, src] : [src, dst];
     const timed = early.words?.length || late.words?.length;
-    const earlyWords = timed ? wordsOf(early) : [];
+    // Line breaks count words, which for a caption without timings are its text's words.
+    const earlyWords = wordsOf(early);
     const breaks = [...breaksOf(early), ...breaksOf(late).map((b) => b + earlyWords.length)];
     const text = [early.text, late.text].filter(Boolean).join(' ');
     const merged = timed

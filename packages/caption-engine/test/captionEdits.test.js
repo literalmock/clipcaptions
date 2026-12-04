@@ -285,3 +285,13 @@ test('a merge that takes away a spotlight clears it the way the editor asks', ()
   const [m] = mergeIntoPrevious(doc, 'b', undefined, { cleared: 'none' });
   assert.deepEqual(m.words.map((x) => x.effect ?? null), ['none', null]);
 });
+
+test('merging two captions without word timings moves the later line breaks past the earlier words', () => {
+  const doc = captionDocument([
+    { id: 'a', start: 0, end: 1, text: 'one two three' },
+    { id: 'b', start: 1, end: 2, text: 'four five six', manualBreaks: [1] },
+  ]);
+  const [m] = mergeIntoPrevious(doc, 'b');
+  assert.equal(m.text, 'one two three four five six');
+  assert.deepEqual(m.manualBreaks, [4]);
+});
