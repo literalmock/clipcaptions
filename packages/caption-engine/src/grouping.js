@@ -55,6 +55,17 @@ export function visualLength(text) {
   return String(text || '').replace(/\p{M}/gu, '').length;
 }
 
+// Speech engines sometimes end a word after the next one has started. Each
+// word is cut at the next word's start, so a caption never runs into the one
+// after it and two captions are never on screen together.
+function untangle(words) {
+  for (let i = 0; i < words.length - 1; i++) {
+    const next = words[i + 1].start;
+    if (words[i].end > next) words[i].end = Math.max(words[i].start, next);
+  }
+  return words;
+}
+
 export function groupWords(rawWords, options = {}) {
   const o = { ...GROUPING_DEFAULTS, ...options };
   const words = [];
@@ -68,6 +79,7 @@ export function groupWords(rawWords, options = {}) {
     words.push(entry);
   }
   if (!words.length) return [];
+  untangle(words);
 
   const blocks = [];
   let group = [];
@@ -178,6 +190,7 @@ export function captionsFromPlan(rawWords, plan = {}, options = {}) {
     index.push(i);
   });
   if (!words.length) return [];
+  untangle(words);
   const toKept = new Map(index.map((raw, k) => [raw, k]));
   const kept = (list) => new Set((Array.isArray(list) ? list : []).map((i) => toKept.get(Number(i))).filter((k) => k !== undefined));
 

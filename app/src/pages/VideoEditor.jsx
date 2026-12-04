@@ -51,8 +51,6 @@ import {
   moveCaption,
   trimCaption,
   fromStored,
-  captionDocument,
-  captionsFromSrt,
   SEED_DURATION,
   resolveStyle,
 } from '@caption-engine';
@@ -630,7 +628,10 @@ const VideoEditor = () => {
           if (data.video.status === 'completed') {
             clearInterval(poll);
             setRetranscribing(false);
-            const parsed = captionDocument(captionsFromSrt(data.video.subtitleSrt));
+            // The worker saved word-level captions; load those like opening
+            // the editor does. Rebuilding from the SRT dropped every word's
+            // timing, so word effects, keywords and word animations stopped.
+            const parsed = fromStored(data.video).captions;
             setSubtitles(parsed);
             setSelectedId(parsed[0]?.id || null);
           } else if (data.video.status === 'failed') {

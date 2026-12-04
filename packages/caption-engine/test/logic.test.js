@@ -260,3 +260,16 @@ test('the Iman template turns off one-word captions', () => {
   assert.equal(groupingFor({ template: 'imanGadzhi' }).singleWords, false);
   assert.equal(groupingFor({ template: 'classic' }).singleWords, undefined);
 });
+
+test('a word the speech engine ends after the next one starts is cut at that start, so captions never overlap', () => {
+  // As transcribed: "language." runs to 4.76 but "If" starts at 4.54.
+  const words = [
+    { word: 'English', start: 3.72, end: 4.06 }, { word: 'language.', start: 4.06, end: 4.76 },
+    { word: 'If', start: 4.54, end: 5.12 }, { word: 'you', start: 5.12, end: 5.24 },
+  ];
+  for (const caps of [groupWords(words, { maxWords: 2 }), captionsFromPlan(words, { starts: [2] }, { maxWords: 2 })]) {
+    assert.equal(caps.length, 2);
+    assert.ok(caps[0].end <= caps[1].start, `first ends ${caps[0].end}, next starts ${caps[1].start}`);
+    assert.equal(caps[0].words[1].end, 4.54);
+  }
+});
