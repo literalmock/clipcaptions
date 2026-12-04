@@ -101,7 +101,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
 
   const hasBox = Boolean(defaults.box);
   const hasStroke = Boolean(defaults.stroke);
-  const hasExtrusion = defaults.extrusion?.depth > 0;
+  const hasExtrusion = Boolean(defaults.extrusion);
   const isProgressive = defaults.highlight.mode === 'progressive';
   const hasHighlight = defaults.highlight.mode !== 'none';
   const usesGlow = defaults.emphasis.emphasize.glow >= 0.5;
@@ -221,7 +221,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
             onReset={() => clear('extrusionDepth')}
           />
           <Range
-            label="Angle" min={0} max={360} step={5} value={resolved.extrusion?.angle ?? 90}
+            label="Angle" min={0} max={360} step={5} value={resolved.extrusion?.angle ?? defaults.extrusion.angle}
             changed={style.extrusionAngle !== undefined}
             onChange={(v) => set({ extrusionAngle: v })}
             onReset={() => clear('extrusionAngle')}

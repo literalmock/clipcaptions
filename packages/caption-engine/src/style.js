@@ -1,6 +1,9 @@
 import { BASE_STYLE, getTemplate } from './templates.js';
 import { ANIMATION_PRESETS } from './animation.js';
 
+// What an extrusion uses for anything its template or overrides leave unset.
+const EXTRUSION_DEFAULTS = { angle: 90, color: null };
+
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 export function deepMerge(base, patch) {
@@ -151,6 +154,8 @@ export function resolveStyle(global, captionOverride) {
     style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
   }
   if (style.box && !style.box.color) style.box = null;
+  // A depth makes an extrusion; anything else set without one stays off.
+  style.extrusion = style.extrusion?.depth > 0 ? { ...EXTRUSION_DEFAULTS, ...style.extrusion } : null;
   style.templateName = template.name;
   Object.freeze(style);
   inner.set(key, style);

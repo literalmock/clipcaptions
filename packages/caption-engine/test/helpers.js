@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerFontsInNode } from '../src/fonts.js';
+import { groupWords, groupingFor } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(here, '../../../worker/package.json'));
@@ -35,3 +36,11 @@ export const SAMPLE_CAPTIONS = [
     ],
   },
 ];
+
+// The sample words as a project using `template` would hold them: templates
+// with their own grouping (one word at a time, say) get them regrouped.
+const SAMPLE_WORDS = SAMPLE_CAPTIONS.flatMap((c) => c.words);
+export function sampleCaptionsFor(template) {
+  const grouping = groupingFor({ template });
+  return Object.keys(grouping).length ? groupWords(SAMPLE_WORDS, grouping) : SAMPLE_CAPTIONS;
+}

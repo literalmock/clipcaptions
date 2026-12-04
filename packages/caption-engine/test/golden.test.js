@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canvasLib, ensureFonts, SAMPLE_CAPTIONS } from './helpers.js';
+import { canvasLib, ensureFonts, sampleCaptionsFor } from './helpers.js';
 import { CaptionRenderer, makeViewport, TEMPLATE_IDS } from '../src/index.js';
 
 ensureFonts();
@@ -41,7 +41,7 @@ function renderStrip(template) {
     sctx.beginPath();
     sctx.rect(0, 0, W, H);
     sctx.clip();
-    renderer.renderFrame(sctx, { captions: SAMPLE_CAPTIONS, style: { template } }, t, makeViewport(W, H));
+    renderer.renderFrame(sctx, { captions: sampleCaptionsFor(template), style: { template } }, t, makeViewport(W, H));
     sctx.restore();
   });
   return strip;

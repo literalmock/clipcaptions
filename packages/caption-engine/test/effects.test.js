@@ -36,9 +36,12 @@ const MAGENTA = [255, 0, 255];
 // White fill, no outline or shadow, so the only other colour is the extrusion.
 const plain = { template: 'classic', textStroke: false, dropShadow: false, highlightMode: 'none', fontSize: 90 };
 
-test('extrusion is off in the base style', () => {
+test('extrusion is off in the base style and at depth 0', () => {
   assert.equal(resolveStyle({ template: 'classic' }).extrusion, null);
-  assert.equal(find(render(plain), MAGENTA).n, 0);
+  // A colour on its own doesn't turn extrusion on, and neither does depth 0.
+  assert.equal(find(render({ ...plain, extrusionColor: '#ff00ff', extrusionAngle: 90 }), MAGENTA).n, 0);
+  assert.equal(find(render({ ...plain, extrusionDepth: 0, extrusionColor: '#ff00ff', extrusionAngle: 90 }), MAGENTA).n, 0);
+  assert.ok(find(render({ ...plain, extrusionDepth: 14, extrusionColor: '#ff00ff', extrusionAngle: 90 }), MAGENTA).n > 0, 'same settings with depth do draw');
 });
 
 // 14 cu at 960 px tall is 13.4 px.

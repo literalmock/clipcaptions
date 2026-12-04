@@ -40,6 +40,15 @@ const BLUR_TAP_ALPHA = 0.12;
 const EXTRUSION_MAX_LAYERS = 24;
 const EXTRUSION_SHADE = 0.55;
 
+/** How far, in cu, the extrusion reaches out behind a word of `fontSize`. */
+function extrusionOffset(style, fontSize) {
+  const ex = style.extrusion;
+  if (!ex) return null;
+  const depth = ex.depth * (fontSize / style.font.size);
+  const angle = (ex.angle * Math.PI) / 180;
+  return { depth, dx: Math.cos(angle) * depth, dy: Math.sin(angle) * depth };
+}
+
 /** The colour an extrusion's side is drawn in behind a word of `wordColor`. */
 export function extrusionColor(style, wordColor) {
   return style.extrusion?.color || mixColor(wordColor || style.color, '#000000', EXTRUSION_SHADE);
@@ -135,18 +144,15 @@ export class CaptionRenderer {
     // A scaled word grows about its own centre, so it reaches half the growth
     // each way.
     const g = (look * pulse - 1) / 2;
-    // Extrusion pushes a copy of each word out along its angle, grown with
-    // the word.
-    const ex = style.extrusion;
-    const exAngle = ((ex?.angle ?? 90) * Math.PI) / 180;
-    const exDepth = ex?.depth > 0 ? ex.depth * look * pulse : 0;
     let x0 = box.x, y0 = box.y, x1 = box.x + box.w, y1 = box.y + box.h;
     for (const w of layout.words) {
       const half = w.fontSize / 2;
       const sx = w.fontSize * shake;
-      const d = exDepth * (w.fontSize / style.font.size);
-      const ex0 = Math.min(0, Math.cos(exAngle) * d), ex1 = Math.max(0, Math.cos(exAngle) * d);
-      const ey0 = Math.min(0, Math.sin(exAngle) * d), ey1 = Math.max(0, Math.sin(exAngle) * d);
+      // Extrusion pushes a copy of the word out along its angle, grown with
+      // the word.
+      const ex = extrusionOffset(style, w.fontSize * look * pulse) || { dx: 0, dy: 0 };
+      const ex0 = Math.min(0, ex.dx), ex1 = Math.max(0, ex.dx);
+      const ey0 = Math.min(0, ex.dy), ey1 = Math.max(0, ex.dy);
       x0 = Math.min(x0, w.x - px - w.w * g - sx + ex0);
       x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx + ex1);
       y0 = Math.min(y0, w.y - half - py - w.fontSize * g + ey0);
@@ -364,12 +370,9 @@ export class CaptionRenderer {
    * depth is large) so the side has no gaps. Returns whether anything was drawn.
    */
   drawExtrusion(ctx, w, spacing, level, wordSpec, word, t, look, style, viewport) {
-    const ex = style.extrusion;
-    const depth = (ex?.depth || 0) * (w.fontSize / style.font.size);
-    if (depth <= 0) return false;
-    const angle = ((ex.angle ?? 90) * Math.PI) / 180;
-    const ux = Math.cos(angle), uy = Math.sin(angle);
-    const layers = Math.max(1, Math.min(EXTRUSION_MAX_LAYERS, Math.ceil(depth * viewport.scale)));
+    const ex = extrusionOffset(style, w.fontSize);
+    if (!ex) return false;
+    const layers = Math.max(1, Math.min(EXTRUSION_MAX_LAYERS, Math.ceil(ex.depth * viewport.scale)));
     const color = extrusionColor(style, look.color);
     const lineWidth = style.stroke?.width > 0 ? style.stroke.width * (w.fontSize / style.font.size) : 0;
 
@@ -378,9 +381,8 @@ export class CaptionRenderer {
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
     for (let i = layers; i >= 1; i--) {
-      const d = (depth * i) / layers;
       ctx.save();
-      ctx.translate(ux * d, uy * d);
+      ctx.translate((ex.dx * i) / layers, (ex.dy * i) / layers);
       if (i === layers && style.shadow) {
         ctx.shadowColor = style.shadow.color;
         ctx.shadowBlur = style.shadow.blur * viewport.scale;
