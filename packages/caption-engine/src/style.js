@@ -52,6 +52,13 @@ export function overridesToPatch(o) {
   if (o.dropShadow === false) p.shadow = null;
   if (o.dropShadow === true) p.shadow = { color: 'rgba(0,0,0,0.85)', blur: 8, x: 0, y: 3 };
 
+  if (o.extrusionDepth !== undefined || o.extrusionAngle !== undefined || o.extrusionColor) {
+    p.extrusion = {};
+    if (o.extrusionDepth !== undefined) p.extrusion.depth = Number(o.extrusionDepth);
+    if (o.extrusionAngle !== undefined) p.extrusion.angle = Number(o.extrusionAngle);
+    if (o.extrusionColor) p.extrusion.color = o.extrusionColor;
+  }
+
   // Box keys are independent so changing only the padding or the radius keeps
   // the template's own colour, and vice versa.
   if (o.bgColor) p.box = { color: hexToRgba(o.bgColor, o.bgOpacity ?? 0.92) };
@@ -96,6 +103,7 @@ export const TEMPLATE_OWNED_KEYS = [
   'textTransform', 'textDecoration',
   'color', 'spokenColor', 'highlightColor', 'secondaryColor', 'highlightMode',
   'stroke', 'strokeWidth', 'textStroke', 'dropShadow',
+  'extrusionDepth', 'extrusionAngle', 'extrusionColor',
   'bgColor', 'bgOpacity', 'bgRadius', 'paddingVertical', 'paddingHorizontal', 'box',
   'maxLines', 'wordsPerLine', 'maxWidth',
   'emphasizeColor', 'spotlightColor',

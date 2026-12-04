@@ -3,7 +3,7 @@
 // no box controls and a new template gets the right controls for free.
 
 import { useMemo, useState } from 'react';
-import { resolveStyle, getTemplate, TEMPLATE_OWNED_KEYS } from '@caption-engine';
+import { resolveStyle, getTemplate, TEMPLATE_OWNED_KEYS, extrusionColor } from '@caption-engine';
 
 const rgbaToHex = (color) => {
   if (!color) return '#000000';
@@ -101,6 +101,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
 
   const hasBox = Boolean(defaults.box);
   const hasStroke = Boolean(defaults.stroke);
+  const hasExtrusion = defaults.extrusion?.depth > 0;
   const isProgressive = defaults.highlight.mode === 'progressive';
   const hasHighlight = defaults.highlight.mode !== 'none';
   const usesGlow = defaults.emphasis.emphasize.glow >= 0.5;
@@ -206,6 +207,31 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
             changed={style.strokeWidth !== undefined}
             onChange={(v) => set({ strokeWidth: v })}
             onReset={() => clear('strokeWidth')}
+          />
+        </div>
+      )}
+
+      {hasExtrusion && (
+        <div className="tpl-opts-group">
+          <span className="tpl-opts-group-label">Extrusion</span>
+          <Range
+            label="Depth" min={0} max={30} value={resolved.extrusion?.depth ?? 0}
+            changed={style.extrusionDepth !== undefined}
+            onChange={(v) => set({ extrusionDepth: v })}
+            onReset={() => clear('extrusionDepth')}
+          />
+          <Range
+            label="Angle" min={0} max={360} step={5} value={resolved.extrusion?.angle ?? 90}
+            changed={style.extrusionAngle !== undefined}
+            onChange={(v) => set({ extrusionAngle: v })}
+            onReset={() => clear('extrusionAngle')}
+          />
+          <Swatch
+            label="Side"
+            value={rgbaToHex(extrusionColor(resolved, resolved.color))}
+            changed={style.extrusionColor !== undefined}
+            onChange={(v) => set({ extrusionColor: v })}
+            onReset={() => clear('extrusionColor')}
           />
         </div>
       )}

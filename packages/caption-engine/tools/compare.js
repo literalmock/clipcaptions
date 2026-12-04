@@ -2,6 +2,7 @@
 //
 //   node tools/compare.js references/imanGadzhi            score the template
 //   node tools/compare.js references/imanGadzhi --fit      also search fonts and suggest values
+//   node tools/compare.js --bench [template ...]           per-frame draw time against the budget (tools/bench.js)
 //
 // A reference folder holds refs.json (committed) and frames/ (gitignored, their
 // footage). refs.json:
@@ -29,6 +30,10 @@ import { canvasLib, ensureFonts } from '../test/helpers.js';
 import { CaptionRenderer, makeViewport, FONT_MANIFEST } from '../src/index.js';
 
 const args = process.argv.slice(2);
+if (args.includes('--bench')) {
+  const { printBench } = await import('./bench.js');
+  process.exit(printBench(args.filter((a) => !a.startsWith('--'))) ? 0 : 1);
+}
 const dir = args.find((a) => !a.startsWith('--'));
 const FIT = args.includes('--fit');
 if (!dir) {

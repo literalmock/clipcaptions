@@ -2,7 +2,7 @@
 // Usage: node test/contact-sheet.js [out.png] [template ...]
 import { writeFileSync } from 'node:fs';
 import { canvasLib, ensureFonts, SAMPLE_CAPTIONS } from './helpers.js';
-import { CaptionRenderer, makeViewport, TEMPLATE_IDS, ANIMATION_PRESETS } from '../src/index.js';
+import { CaptionRenderer, makeViewport, TEMPLATE_IDS, ANIMATION_PRESETS, groupWords, groupingFor } from '../src/index.js';
 
 ensureFonts();
 const out = process.argv[2] || '/tmp/contact-sheet.png';
@@ -16,10 +16,18 @@ const sctx = sheet.getContext('2d');
 sctx.fillStyle = '#111';
 sctx.fillRect(0, 0, sheet.width, sheet.height);
 
+// Templates with their own grouping (one word at a time, say) are shown with
+// the sample words regrouped their way, as a project using them would be.
+const SAMPLE_WORDS = SAMPLE_CAPTIONS.flatMap((c) => c.words);
+const captionsFor = (template) => {
+  const grouping = groupingFor({ template });
+  return Object.keys(grouping).length ? groupWords(SAMPLE_WORDS, grouping) : SAMPLE_CAPTIONS;
+};
+
 const renderer = new CaptionRenderer();
 templates.forEach((template, row) => {
   const animation = process.env.ANIM || undefined;
-  const scene = { captions: SAMPLE_CAPTIONS, style: { template, animation } };
+  const scene = { captions: captionsFor(template), style: { template, animation } };
   times.forEach((t, col) => {
     const c = canvasLib.createCanvas(CW, CH);
     const ctx = c.getContext('2d');

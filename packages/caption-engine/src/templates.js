@@ -19,6 +19,10 @@ export const BASE_STYLE = {
   stroke: null,
   shadow: null,
   box: null,
+  // 3D depth behind each word: offset copies of the word in a darker shade.
+  // { depth (cu), angle (degrees, 0 = right, 90 = down), color (null = a
+  // darker shade of the word's colour) }. Off unless a template turns it on.
+  extrusion: null,
   layout: {
     mode: 'stack',
     maxWidth: 0.86,
@@ -238,6 +242,32 @@ export const TEMPLATES = {
       emphasize: { color: '#FF3FA4', weight: 400, glow: 0.7, scale: 1.08, italic: false },
       spotlight: { color: '#FFE600', weight: 400, glow: 0.7, scale: 1, italic: false },
     },
+  },
+
+  // One chunky word at a time with a solid 3D side. The side has no colour of
+  // its own, so it is a darker shade of whatever the word is drawn in,
+  // emphasised words included.
+  slab: {
+    id: 'slab',
+    name: 'Slab',
+    tags: ['3D', 'One word'],
+    font: { family: 'Luckiest Guy', weight: 400, size: 88, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.1 },
+    color: '#FFFFFF',
+    stroke: { color: '#000000', width: 5 },
+    shadow: { color: 'rgba(0,0,0,0.55)', blur: 10, x: 0, y: 6 },
+    extrusion: { depth: 10, angle: 65, color: null },
+    layout: { maxWidth: 0.9, maxLines: 1 },
+    position: { preset: 'custom', x: 0.5, y: 0.72 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'pop', out: 'fade', duration: 0.14, easing: 'easeOutBack' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FFD23F', weight: 400, glow: 0, scale: 1.08, italic: false },
+      spotlight: { color: '#4FD1FF', weight: 400, glow: 0, scale: 1.08, italic: false },
+    },
+    grouping: { maxWords: 1, minWords: 1 },
   },
 };
 

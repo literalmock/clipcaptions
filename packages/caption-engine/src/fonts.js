@@ -54,6 +54,11 @@ export const FONT_MANIFEST = {
     category: 'display',
     faces: [{ weight: 400, style: 'normal', file: 'ArchivoBlack-Regular.ttf' }],
   },
+  // Apache 2.0 (google/fonts apache/luckiestguy); licence in ../fonts/LuckiestGuy-LICENSE.txt.
+  'Luckiest Guy': {
+    category: 'display',
+    faces: [{ weight: 400, style: 'normal', file: 'LuckiestGuy-Regular.ttf' }],
+  },
   'DM Serif Display': {
     category: 'serif',
     faces: [

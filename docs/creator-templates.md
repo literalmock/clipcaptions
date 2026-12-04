@@ -84,8 +84,7 @@ template #20 the same work as template #2.
 - Older era: lowercase with each word going light to bold as it's spoken.
   Could ship as a second variant (`imanClassic`).
 
-Engine gaps: Montserrat files are currently deleted in the working tree (see
-below). Weight changes snap; the light-to-bold variant needs a crossfade
+Engine gaps: weight changes snap; the light-to-bold variant needs a crossfade
 between two static weights (draw both, alpha by progress), since we ship
 static font files, not variable fonts.
 
@@ -134,12 +133,16 @@ risk. Lower-risk options: short first-name labels like Submagic's "Beast" and
 "Iman", "inspired by" wording, and no creator photos or footage without
 permission. Worth a quick legal check before the gallery ships with avatars.
 
-## Working-tree issue found
+## Bundled fonts
 
-10 font files are deleted but not committed: all Montserrat faces,
-`Poppins-Bold.ttf`, `Anton-Regular.ttf`. `fonts.js` still lists them, so
-`glowCaption`, `boxed` and `viral` fall back to a default font, and Iman can't
-be built until they're restored (`git restore packages/caption-engine/fonts`).
+Every face `fonts.js` lists is in `packages/caption-engine/fonts/`, and the
+browser and the worker both load that folder, so a template can use any of
+them. Fonts added for premium templates ship with their licence file next to
+them, added only after the licence (OFL or Apache 2.0) is confirmed:
+
+| Family | Licence | Licence file | Used by |
+|---|---|---|---|
+| Luckiest Guy | Apache 2.0 (google/fonts `apache/luckiestguy`) | `LuckiestGuy-LICENSE.txt` | `slab` |
 
 ## Sources
 

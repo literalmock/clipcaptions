@@ -35,6 +35,15 @@ const BLUR_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0
 const BLUR_TAPS = [0.33, 0.66, 1].flatMap((r) => BLUR_DIRECTIONS.map(([x, y]) => [x * r, y * r]));
 // 25 copies at this alpha cover 1 - 0.88^25 = 96% where they all overlap.
 const BLUR_TAP_ALPHA = 0.12;
+// Extrusion: how many depth layers at most, and how far toward black the side
+// is when the style names no colour.
+const EXTRUSION_MAX_LAYERS = 24;
+const EXTRUSION_SHADE = 0.55;
+
+/** The colour an extrusion's side is drawn in behind a word of `wordColor`. */
+export function extrusionColor(style, wordColor) {
+  return style.extrusion?.color || mixColor(wordColor || style.color, '#000000', EXTRUSION_SHADE);
+}
 
 export class CaptionRenderer {
   constructor() {
@@ -126,14 +135,22 @@ export class CaptionRenderer {
     // A scaled word grows about its own centre, so it reaches half the growth
     // each way.
     const g = (look * pulse - 1) / 2;
+    // Extrusion pushes a copy of each word out along its angle, grown with
+    // the word.
+    const ex = style.extrusion;
+    const exAngle = ((ex?.angle ?? 90) * Math.PI) / 180;
+    const exDepth = ex?.depth > 0 ? ex.depth * look * pulse : 0;
     let x0 = box.x, y0 = box.y, x1 = box.x + box.w, y1 = box.y + box.h;
     for (const w of layout.words) {
       const half = w.fontSize / 2;
       const sx = w.fontSize * shake;
-      x0 = Math.min(x0, w.x - px - w.w * g - sx);
-      x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx);
-      y0 = Math.min(y0, w.y - half - py - w.fontSize * g);
-      y1 = Math.max(y1, w.y + half + py + w.fontSize * g);
+      const d = exDepth * (w.fontSize / style.font.size);
+      const ex0 = Math.min(0, Math.cos(exAngle) * d), ex1 = Math.max(0, Math.cos(exAngle) * d);
+      const ey0 = Math.min(0, Math.sin(exAngle) * d), ey1 = Math.max(0, Math.sin(exAngle) * d);
+      x0 = Math.min(x0, w.x - px - w.w * g - sx + ex0);
+      x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx + ex1);
+      y0 = Math.min(y0, w.y - half - py - w.fontSize * g + ey0);
+      y1 = Math.max(y1, w.y + half + py + w.fontSize * g + ey1);
     }
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
@@ -286,6 +303,10 @@ export class CaptionRenderer {
       ctx.restore();
     }
 
+    // An extruded word casts its shadow from the back layer, so the face
+    // doesn't shadow its own depth.
+    const extruded = this.drawExtrusion(ctx, w, spacing, level, wordSpec, word, t, look, style, viewport);
+
     const drawText = (fillColor, clipFrac) => {
       ctx.save();
       if (clipFrac !== undefined) {
@@ -293,7 +314,7 @@ export class CaptionRenderer {
         ctx.rect(w.x - 2, w.y - w.fontSize, w.w * clipFrac + 2, w.fontSize * 2);
         ctx.clip();
       }
-      if (style.shadow) {
+      if (style.shadow && !extruded) {
         ctx.shadowColor = style.shadow.color;
         ctx.shadowBlur = style.shadow.blur * viewport.scale;
         ctx.shadowOffsetX = style.shadow.x * viewport.scale;
@@ -334,6 +355,44 @@ export class CaptionRenderer {
       ctx.fillRect(w.x, w.y + w.fontSize * 0.42, w.w, Math.max(1.5, w.fontSize * 0.06));
     }
     ctx.restore();
+  }
+
+  /**
+   * Depth layers behind the word: copies of the outlined word stepped back
+   * along the extrusion angle, back to front, all in one colour so they read
+   * as a solid side. Layers sit at most a device pixel apart (fewer when the
+   * depth is large) so the side has no gaps. Returns whether anything was drawn.
+   */
+  drawExtrusion(ctx, w, spacing, level, wordSpec, word, t, look, style, viewport) {
+    const ex = style.extrusion;
+    const depth = (ex?.depth || 0) * (w.fontSize / style.font.size);
+    if (depth <= 0) return false;
+    const angle = ((ex.angle ?? 90) * Math.PI) / 180;
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    const layers = Math.max(1, Math.min(EXTRUSION_MAX_LAYERS, Math.ceil(depth * viewport.scale)));
+    const color = extrusionColor(style, look.color);
+    const lineWidth = style.stroke?.width > 0 ? style.stroke.width * (w.fontSize / style.font.size) : 0;
+
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    for (let i = layers; i >= 1; i--) {
+      const d = (depth * i) / layers;
+      ctx.save();
+      ctx.translate(ux * d, uy * d);
+      if (i === layers && style.shadow) {
+        ctx.shadowColor = style.shadow.color;
+        ctx.shadowBlur = style.shadow.blur * viewport.scale;
+        ctx.shadowOffsetX = style.shadow.x * viewport.scale;
+        ctx.shadowOffsetY = style.shadow.y * viewport.scale;
+      }
+      if (lineWidth) this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
+      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      ctx.restore();
+    }
+    ctx.restore();
+    return true;
   }
 
   // Character-level drawing handles letter spacing (both platforms draw glyph

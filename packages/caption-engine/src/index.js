@@ -10,4 +10,4 @@ export { deepMerge, overridesToPatch, resolveStyle, groupingFor, sameGrouping, e
 export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToFrame } from './placement.js';
 export { IDENTITY, PRIMITIVE_NAMES, transformAt, activeEffectAt, combine, ANIMATION_PRESETS, ANIMATION_PRESET_IDS } from './animation.js';
 export { Measurer, layoutStack, layoutHero } from './layout.js';
-export { CaptionRenderer, roundRect } from './renderer.js';
+export { CaptionRenderer, roundRect, extrusionColor } from './renderer.js';

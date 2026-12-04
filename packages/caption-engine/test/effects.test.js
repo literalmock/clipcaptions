@@ -1,0 +1,129 @@
+// Pixel tests for the drawing effects templates can turn on. Each renders one
+// frame through the renderer and looks for the effect's colour in the pixels.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { canvasLib, ensureFonts } from './helpers.js';
+import { CaptionRenderer, makeViewport, resolveStyle, groupWords, groupingFor, fontString, TEMPLATE_IDS } from '../src/index.js';
+
+ensureFonts();
+
+const W = 540, H = 960;
+const WORD = [{ id: 'w', start: 0, end: 2, text: 'HELLO', words: [{ word: 'HELLO', start: 0, end: 2 }] }];
+
+function render(style, captions = WORD, t = 1) {
+  const canvas = canvasLib.createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  new CaptionRenderer().renderFrame(ctx, { captions, style }, t, makeViewport(W, H));
+  return ctx.getImageData(0, 0, W, H).data;
+}
+
+// Count, centroid and bounding box of the opaque pixels within `tol` of an RGB colour.
+function find(data, [r, g, b], tol = 12) {
+  let n = 0, sx = 0, sy = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 250) continue;
+    if (Math.abs(data[i] - r) > tol || Math.abs(data[i + 1] - g) > tol || Math.abs(data[i + 2] - b) > tol) continue;
+    const p = i / 4, x = p % W, y = Math.floor(p / W);
+    n++; sx += x; sy += y;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return n ? { n, x: sx / n, y: sy / n, x0, y0, x1, y1 } : { n: 0 };
+}
+
+const WHITE = [255, 255, 255];
+const MAGENTA = [255, 0, 255];
+// White fill, no outline or shadow, so the only other colour is the extrusion.
+const plain = { template: 'classic', textStroke: false, dropShadow: false, highlightMode: 'none', fontSize: 90 };
+
+test('extrusion is off in the base style', () => {
+  assert.equal(resolveStyle({ template: 'classic' }).extrusion, null);
+  assert.equal(find(render(plain), MAGENTA).n, 0);
+});
+
+// 14 cu at 960 px tall is 13.4 px.
+const DEPTH_PX = 14 * (H / 1000);
+const near = (a, b, tol = 2) => Math.abs(a - b) <= tol;
+
+test('extrusion draws its colour offset from the glyph in the set direction', () => {
+  const glyph = find(render(plain), WHITE);
+  const down = find(render({ ...plain, extrusionDepth: 14, extrusionColor: '#ff00ff', extrusionAngle: 90 }), MAGENTA);
+  assert.ok(down.n > 200, `extrusion pixels drawn (${down.n})`);
+  assert.ok(near(down.y1, glyph.y1 + DEPTH_PX), `reaches depth below: ${down.y1} vs ${glyph.y1}`);
+  assert.ok(near(down.x0, glyph.x0) && near(down.x1, glyph.x1), `not sideways: ${down.x0}-${down.x1} vs ${glyph.x0}-${glyph.x1}`);
+
+  const left = find(render({ ...plain, extrusionDepth: 14, extrusionColor: '#ff00ff', extrusionAngle: 180 }), MAGENTA);
+  assert.ok(near(left.x0, glyph.x0 - DEPTH_PX), `reaches depth to the left: ${left.x0} vs ${glyph.x0}`);
+  assert.ok(left.x1 < glyph.x1, `nothing past the right edge: ${left.x1} vs ${glyph.x1}`);
+  assert.ok(left.y1 <= glyph.y1 + 1 && left.y0 >= glyph.y0 - 1, `not vertical: ${left.y0}-${left.y1} vs ${glyph.y0}-${glyph.y1}`);
+});
+
+test('extrusion sits behind the glyph', () => {
+  const glyph = find(render(plain), WHITE);
+  const withDepth = find(render({ ...plain, extrusionDepth: 14, extrusionColor: '#ff00ff', extrusionAngle: 90 }), WHITE);
+  // The white face is drawn last, so it keeps (nearly) all of its pixels.
+  assert.ok(withDepth.n > glyph.n * 0.97, `face kept: ${withDepth.n} of ${glyph.n}`);
+});
+
+test('extrusion without a colour is a darker shade of the text colour', () => {
+  const style = { ...plain, color: '#40a0ff', extrusionDepth: 14, extrusionAngle: 90 };
+  const data = render(style);
+  const face = find(data, [0x40, 0xa0, 0xff]);
+  // Sample just below the face, where only the extrusion is drawn.
+  let darker = 0;
+  for (let y = Math.round(face.y) + 30; y < Math.round(face.y) + 60; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (data[i + 3] < 250) continue;
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (b > r && b > g && b < 0xff - 40 && r + g + b < 0x40 + 0xa0 + 0xff - 60) darker++;
+    }
+  }
+  assert.ok(darker > 100, `darker blue pixels below the face: ${darker}`);
+});
+
+test('the reported box contains the extrusion', () => {
+  const canvas = canvasLib.createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  const style = { ...plain, extrusionDepth: 30, extrusionColor: '#ff00ff', extrusionAngle: 45 };
+  const [box] = new CaptionRenderer().renderFrame(ctx, { captions: WORD, style }, 1, makeViewport(W, H));
+  const side = find(ctx.getImageData(0, 0, W, H).data, MAGENTA);
+  assert.ok(side.n > 0, 'extrusion drawn');
+  assert.ok(side.x1 <= box.x + box.w + 1 && side.y1 <= box.y + box.h + 1, `extrusion ${JSON.stringify(side)} escapes box ${JSON.stringify(box)}`);
+});
+
+// ── Slab: one chunky extruded word at a time in Luckiest Guy ──────────────
+
+const opaqueRows = (data) => {
+  const rows = new Array(H).fill(0);
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 200) rows[Math.floor(i / 4 / W)]++;
+  return rows;
+};
+
+test('slab is in the template list', () => {
+  assert.ok(TEMPLATE_IDS.includes('slab'));
+});
+
+test('slab shows one word per caption', () => {
+  const words = 'jahan log raaste ke momos'.split(' ').map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.28 }));
+  const captions = groupWords(words, groupingFor({ template: 'slab' }));
+  assert.deepEqual(captions.map((c) => c.text), ['jahan', 'log', 'raaste', 'ke', 'momos']);
+});
+
+test('slab draws in Luckiest Guy, not a fallback face', () => {
+  const style = resolveStyle({ template: 'slab' });
+  assert.equal(style.font.family, 'Luckiest Guy');
+  const ctx = canvasLib.createCanvas(10, 10).getContext('2d');
+  ctx.font = fontString({ family: 'Luckiest Guy', weight: 400, italic: false, size: 80 });
+  const real = ctx.measureText('MOMOS').width;
+  ctx.font = '400 80px sans-serif';
+  assert.notEqual(Math.round(real), Math.round(ctx.measureText('MOMOS').width), 'Luckiest Guy is registered with node-canvas');
+});
+
+test('slab draws its extrusion below the face', () => {
+  const flat = opaqueRows(render({ template: 'slab', extrusionDepth: 0 }));
+  const deep = opaqueRows(render({ template: 'slab' }));
+  const lastRow = (rows) => rows.findLastIndex((n) => n > 0);
+  assert.ok(lastRow(flat) > 0, 'slab draws a word');
+  assert.ok(lastRow(deep) > lastRow(flat) + 4, `extrusion reaches below: ${lastRow(deep)} vs ${lastRow(flat)}`);
+});
