@@ -53,7 +53,9 @@ export const BASE_STYLE = {
   },
   animation: {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
-    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word' },
+    // trail: { ghosts, spacing, alpha } fading copies behind a word while it
+    // slides in (a motion blur); null = off.
+    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null },
     active: { effect: 'none', amount: 0.06 },
   },
   emphasis: {
@@ -376,6 +378,28 @@ export const TEMPLATES = {
       // Readable both on the video and on the lime pill when spoken.
       emphasize: { color: '#FF4D6D', weight: 400, glow: 0, scale: 1.06, italic: false },
       spotlight: { color: '#FF9F1C', weight: 400, glow: 0, scale: 1.06, italic: false },
+    },
+  },
+
+  // Words arrive one at a time, sliding in from the right with a motion blur.
+  drift: {
+    id: 'drift',
+    name: 'Drift',
+    tags: ['Slide', 'Motion blur'],
+    font: { family: 'Montserrat', weight: 800, size: 54, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.22 },
+    color: '#FFFFFF',
+    stroke: null,
+    shadow: { color: 'rgba(0,0,0,0.55)', blur: 10, x: 0, y: 4 },
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.28 },
+    position: { preset: 'custom', x: 0.5, y: 0.72 },
+    highlight: { mode: 'active', active: { color: '#FFB020', scale: 1 }, transition: 0.1 },
+    animation: {
+      line: { in: 'none', out: 'fade', duration: 0.16 },
+      word: { in: 'slideLeft', out: 'none', duration: 0.24, easing: 'easeOutQuart', level: 'word', trail: { ghosts: 5, spacing: 0.4, alpha: 0.5 } },
+    },
+    emphasis: {
+      emphasize: { color: '#7CF5FF', weight: 900, glow: 0, scale: 1.06, italic: false },
+      spotlight: { color: '#FF5FA2', weight: 900, glow: 0, scale: 1.06, italic: false },
     },
   },
 };

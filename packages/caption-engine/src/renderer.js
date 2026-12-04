@@ -331,6 +331,13 @@ export class CaptionRenderer {
     if (alpha <= 0.001) return;
 
     const wcx = w.x + w.w / 2, wcy = w.y;
+    // While a word slides in, fading copies trail behind it along the path
+    // it came from. Settled words have no offset, so draw no trail.
+    const trail = wordSpec.trail;
+    if (trail && level === 'word' && (wordT.dx || wordT.dy)) {
+      this.drawTrail(ctx, w, look, total, trail, style, layout, wordSpec, word, t, alpha);
+    }
+
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.translate(wcx + total.dx, wcy + total.dy);
@@ -426,6 +433,28 @@ export class CaptionRenderer {
     if (look.underline) {
       ctx.fillStyle = look.color;
       ctx.fillRect(w.x, w.y + w.fontSize * 0.42, w.w, Math.max(1.5, w.fontSize * 0.06));
+    }
+    ctx.restore();
+  }
+
+  /** Ghosts of a sliding word, further back along its slide and fainter the further back. */
+  drawTrail(ctx, w, look, total, trail, style, layout, wordSpec, word, t, alpha) {
+    const wcx = w.x + w.w / 2, wcy = w.y;
+    const spacing = layout.letterSpacing * (w.fontSize / layout.fontSize);
+    const scale = total.scale * look.scale;
+    ctx.save();
+    ctx.font = fontString({ family: style.font.family, weight: look.weight, italic: look.italic, size: w.fontSize });
+    ctx.fillStyle = look.color;
+    for (let k = trail.ghosts; k >= 1; k--) {
+      const f = 1 + k * trail.spacing;
+      ctx.save();
+      ctx.globalAlpha *= alpha * trail.alpha * (1 - k / (trail.ghosts + 1));
+      ctx.translate(wcx + total.dx * f, wcy + total.dy * f);
+      if (total.rotate) ctx.rotate(total.rotate);
+      ctx.scale(scale, scale);
+      ctx.translate(-wcx, -wcy);
+      this.fillChars(ctx, w, spacing, 'word', wordSpec, word, t);
+      ctx.restore();
     }
     ctx.restore();
   }

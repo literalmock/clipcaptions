@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker', 'drift']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -366,4 +366,37 @@ test('marker: the pill sits behind the active word only and moves with it', () =
   // second word's pill will be.
   const below = (d, fromY) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.floor(i / 4 / W) >= fromY && d[i + 3] >= 250 && Math.abs(d[i] - rgb[0]) < 12 && Math.abs(d[i + 1] - rgb[1]) < 12 && Math.abs(d[i + 2] - rgb[2]) < 12) n++; return n; };
   assert.equal(below(first, Math.round((b.y0 + b.y1) / 2)), 0, 'no pill on the second word while the first is spoken');
+});
+
+// ── Motion-blur trail: Drift's words slide in trailing ghosts ──────────────
+
+// Faint, partly transparent pixels in a band of rows (ghosts, not the face).
+function faintRows(data, y0, y1) {
+  let n = 0;
+  for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = 0; x < W; x++) {
+    const a = data[(y * W + x) * 4 + 3];
+    if (a > 10 && a < 200) n++;
+  }
+  return n;
+}
+
+test('a motion trail is off by default', () => {
+  assert.equal(resolveStyle({ template: 'classic', animation: 'wordSlide' }).animation.word.trail, null);
+});
+
+test('a sliding word trails faint ghosts on the side it came from, and none once settled', () => {
+  // wordSlide slides each word up from below over 0.16 s.
+  const sliding = { ...plain, animation: 'wordSlide' };
+  const trailing = { ...sliding, motionTrail: 4 };
+  const mid = 0.06;
+  const settledFace = find(render(sliding, WORD, 1), WHITE);
+  const withTrail = render(trailing, WORD, mid);
+  const without = render(sliding, WORD, mid);
+  // Below the settled word is where it came from.
+  const below = [settledFace.y1, settledFace.y1 + 120];
+  const above = [settledFace.y0 - 120, settledFace.y0];
+  assert.ok(faintRows(withTrail, ...below) > faintRows(without, ...below) + 300, `ghosts below: ${faintRows(withTrail, ...below)} vs ${faintRows(without, ...below)}`);
+  assert.ok(faintRows(withTrail, ...above) <= faintRows(without, ...above) + 20, 'no ghosts ahead of the word');
+  // Settled, the trail draws nothing at all.
+  assert.ok(Buffer.from(render(trailing, WORD, 1)).equals(Buffer.from(render(sliding, WORD, 1))), 'settled frame unchanged');
 });

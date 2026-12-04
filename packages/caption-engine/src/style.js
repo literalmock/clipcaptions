@@ -6,6 +6,9 @@ const EXTRUSION_DEFAULTS = { angle: 90, color: null };
 // Neon: how many glow passes and how far each spreads (blur per pass as a
 // fraction of the font size).
 const NEON_DEFAULTS = { layers: 3, spread: 0.12 };
+// Motion trail: how far apart the ghosts sit (as a fraction of the word's
+// current slide offset) and how strong the nearest one is.
+const TRAIL_DEFAULTS = { spacing: 0.4, alpha: 0.5 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -101,6 +104,7 @@ export function overridesToPatch(o) {
     if (preset.animation) p.animation = deepMerge(p.animation, preset.animation);
     if (preset.highlight) p.highlight = deepMerge(p.highlight, preset.highlight);
   }
+  if (o.motionTrail !== undefined) p.animation = deepMerge(p.animation, { word: { trail: { ghosts: Number(o.motionTrail) } } });
   if (o.animationDuration !== undefined) {
     p.animation = deepMerge(p.animation, { line: { duration: Number(o.animationDuration) }, word: { duration: Number(o.animationDuration) } });
   }
@@ -119,7 +123,7 @@ export const TEMPLATE_OWNED_KEYS = [
   'stroke', 'strokeWidth', 'textStroke', 'dropShadow',
   'extrusionDepth', 'extrusionAngle', 'extrusionColor',
   'activeGlow', 'activeGlowColor',
-  'neonColor', 'gradientTop', 'gradientBottom',
+  'neonColor', 'gradientTop', 'gradientBottom', 'motionTrail',
   'bgColor', 'bgOpacity', 'bgRadius', 'paddingVertical', 'paddingHorizontal', 'box',
   'maxLines', 'wordsPerLine', 'maxWidth',
   'emphasizeColor', 'spotlightColor',
@@ -167,6 +171,9 @@ export function resolveStyle(global, captionOverride) {
     style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
   }
   if (style.box && !style.box.color) style.box = null;
+  // Ghosts make a motion trail; zero ghosts is off.
+  const trail = style.animation.word.trail;
+  style.animation = { ...style.animation, word: { ...style.animation.word, trail: trail?.ghosts > 0 ? { ...TRAIL_DEFAULTS, ...trail } : null } };
   // A colour makes neon; a gradient needs a colour at either end.
   style.neon = style.neon?.color ? { ...NEON_DEFAULTS, ...style.neon } : null;
   style.gradient = style.gradient?.top || style.gradient?.bottom
