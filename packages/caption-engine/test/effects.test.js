@@ -267,3 +267,35 @@ test('with karaoke on, the glow stops at the sweep', () => {
   const ahead = xs.filter((x) => x > sweep + 3).length;
   assert.equal(ahead, 0, `glow pixels ahead of the sweep at x=${sweep.toFixed(0)}`);
 });
+
+
+test('pulse: the spoken word glows and grows', () => {
+  const style = resolveStyle({ template: 'pulse' });
+  assert.ok(style.highlight.mode === 'karaoke' && style.highlight.active.glow > 0);
+  // Near the end of the word, the sweep has covered almost all of it.
+  const lit = render({ template: 'pulse' }, WORD, 1.9);
+  const flat = render({ template: 'pulse', highlightMode: 'none' }, WORD, 1.9);
+  const green = hexRgb(style.highlight.active.color);
+  assert.ok(glowColumns(lit).length > glowColumns(flat).length + 300, 'glow around the spoken word');
+  const height = (data) => { const rows = new Set(); for (let i = 3; i < data.length; i += 4) if (data[i] > 200) rows.add(Math.floor(i / 4 / W)); return rows.size; };
+  assert.ok(height(lit) > height(flat) * 1.05, `grows: ${height(lit)} vs ${height(flat)} rows`);
+  assert.ok(find(lit, green, 20).n > 200, 'spoken word turns the active colour');
+});
+
+test('with karaoke on, an emphasised word\'s glow also stops at the sweep', () => {
+  const word = [{ id: 'w', start: 0, end: 2, text: 'HELLO', words: [{ word: 'HELLO', start: 0, end: 2, effect: 'emphasize' }] }];
+  const style = { ...glowing, highlightMode: 'karaoke', emphasizeColor: '#00ff00' };
+  const data = render(style, word, 0.6);
+  // The emphasised face is green too, so take its extent from the alpha.
+  let x0 = Infinity, x1 = -Infinity;
+  for (let i = 3; i < data.length; i += 4) if (data[i] >= 250) { const x = (i - 3) / 4 % W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const sweep = x0 + (x1 - x0) * 0.3;
+  // Ahead of the sweep only the emphasised face itself may be green, never a halo around it.
+  let halo = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const x = (i / 4) % W;
+    const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+    if (x > sweep + 3 && a > 8 && a < 200 && g > r + 40 && g > b + 40) halo++;
+  }
+  assert.equal(halo, 0, 'no glow halo ahead of the sweep');
+});

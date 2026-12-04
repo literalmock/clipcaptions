@@ -266,7 +266,8 @@ export class CaptionRenderer {
           base.underline = base.underline || h.active.underline;
           if (h.active.background) base.background = { ...h.active.background, alpha: ease('easeOutCubic', fadeIn) };
           if (h.mode === 'karaoke') base.karaoke = clamp((t - word.start) / Math.max(word.end - word.start, 0.05), 0, 1);
-          if (h.active.glow > 0) base.activeGlow = { color: h.active.glowColor || activeColor, amount: h.active.glow * ease('easeOutCubic', fadeIn) };
+          if (h.active.glow > 0) base.activeGlow = { color: h.active.glowColor, amount: h.active.glow * ease('easeOutCubic', fadeIn) };
+          if (h.mode === 'karaoke') base.sweeping = true;
         } else if (isSpoken && w.idx === activeIdx - 1 && fadeOut < 1) {
           const k = 1 - ease('easeOutCubic', fadeOut);
           base.color = mixColor(style.color, activeColor, k * 0.5);
@@ -384,11 +385,12 @@ export class CaptionRenderer {
       this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
       ctx.restore();
     };
-    if (look.glow) drawGlow(look.color, look.glow);
-    if (look.activeGlow) {
-      const sweeping = look.karaoke > 0 && look.karaoke < 1;
-      drawGlow(look.activeGlow.color, look.activeGlow.amount, sweeping ? look.karaoke : undefined);
-    }
+    // Where the active word glows, every glow on it travels with the karaoke
+    // sweep, the emphasis glow included. Templates without an active glow
+    // keep their emphasis glow whole, as they always drew it.
+    const sweepClip = look.sweeping ? look.karaoke : undefined;
+    if (look.glow) drawGlow(look.color, look.glow, look.activeGlow ? sweepClip : undefined);
+    if (look.activeGlow) drawGlow(look.activeGlow.color, look.activeGlow.amount, sweepClip);
 
     if (look.karaoke > 0 && look.karaoke < 1) {
       drawText(style.color);

@@ -248,7 +248,7 @@ const TemplateOptions = ({ captionStyle, onUpdateStyle }) => {
           />
           <Swatch
             label="Glow"
-            value={rgbaToHex(resolved.highlight.active.glowColor || resolved.highlight.active.color || resolved.color)}
+            value={rgbaToHex(resolved.highlight.active.glowColor)}
             changed={style.activeGlowColor !== undefined}
             onChange={(v) => set({ activeGlowColor: v })}
             onReset={() => clear('activeGlowColor')}

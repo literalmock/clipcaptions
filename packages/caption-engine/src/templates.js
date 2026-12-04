@@ -310,7 +310,7 @@ export const TEMPLATES = {
     shadow: { color: 'rgba(0,0,0,0.6)', blur: 8, x: 0, y: 3 },
     layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.4 },
     position: { preset: 'custom', x: 0.5, y: 0.72 },
-    highlight: { mode: 'karaoke', active: { color: '#7CFF6B', scale: 1.1, glow: 0.8, glowColor: null }, transition: 0.08 },
+    highlight: { mode: 'karaoke', active: { color: '#7CFF6B', scale: 1.1, glow: 0.8 }, transition: 0.08 },
     animation: {
       line: { in: 'pop', out: 'fade', duration: 0.14, easing: 'easeOutBack' },
       word: { in: 'none', duration: 0.1 },

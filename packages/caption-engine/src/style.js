@@ -157,6 +157,11 @@ export function resolveStyle(global, captionOverride) {
     style.box.color = template.box.color.replace(/[\d.]+\)$/, `${style.box.opacity})`);
   }
   if (style.box && !style.box.color) style.box = null;
+  // An active glow with no colour of its own glows in the active colour.
+  const active = style.highlight.active;
+  if (active.glow > 0 && !active.glowColor) {
+    style.highlight = { ...style.highlight, active: { ...active, glowColor: active.color || style.color } };
+  }
   // Turning the drop shadow back on restores a template's own shadow list (a
   // ledge under a soft shadow) instead of swapping it for the generic shadow.
   // Single-shadow templates keep today's behaviour so saved projects export
