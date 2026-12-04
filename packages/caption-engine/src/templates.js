@@ -17,6 +17,8 @@ export const BASE_STYLE = {
   },
   color: '#FFFFFF',
   stroke: null,
+  // One shadow { color, blur, x, y }, or a list of them drawn in order (say a
+  // soft shadow, then a hard unblurred ledge over it).
   shadow: null,
   box: null,
   // 3D depth behind each word: offset copies of the word in a darker shade.
@@ -268,6 +270,31 @@ export const TEMPLATES = {
       spotlight: { color: '#4FD1FF', weight: 400, glow: 0, scale: 1.08, italic: false },
     },
     grouping: { maxWords: 1, minWords: 1 },
+  },
+
+  // Chunky letters sitting on a hard ledge, with a soft shadow under both.
+  ledge: {
+    id: 'ledge',
+    name: 'Ledge',
+    tags: ['Chunky', 'Ledge'],
+    font: { family: 'Lilita One', weight: 400, size: 72, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.14 },
+    color: '#FFFFFF',
+    stroke: null,
+    shadow: [
+      { color: 'rgba(0,0,0,0.45)', blur: 18, x: 0, y: 12 },
+      { color: '#1E1B4B', blur: 0, x: 0, y: 7 },
+    ],
+    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.24 },
+    position: { preset: 'custom', x: 0.5, y: 0.7 },
+    highlight: { mode: 'active', active: { color: '#FFD23F', scale: 1.06 }, transition: 0.08 },
+    animation: {
+      line: { in: 'slideUp', out: 'fade', duration: 0.18, easing: 'easeOutCubic' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      emphasize: { color: '#FF8A5B', weight: 400, glow: 0, scale: 1.06, italic: false },
+      spotlight: { color: '#5EEAD4', weight: 400, glow: 0, scale: 1, italic: false },
+    },
   },
 };
 

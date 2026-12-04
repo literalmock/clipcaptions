@@ -130,3 +130,63 @@ test('slab draws its extrusion below the face', () => {
   assert.ok(lastRow(flat) > 0, 'slab draws a word');
   assert.ok(lastRow(deep) > lastRow(flat) + 4, `extrusion reaches below: ${lastRow(deep)} vs ${lastRow(flat)}`);
 });
+
+// ── Shadow list: Ledge stacks a hard offset ledge on a soft shadow ─────────
+
+// Alpha down one column, from the lowest face pixel of the word.
+function columnBelowFace(data, faceRgb) {
+  const face = find(data, faceRgb);
+  // The column whose face reaches lowest is where the ledge hangs clear.
+  let best = { x: -1, y: -1 };
+  for (let x = face.x0; x <= face.x1; x++) {
+    for (let y = face.y1; y >= face.y0; y--) {
+      const i = (y * W + x) * 4;
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (data[i + 3] >= 250 && Math.abs(r - faceRgb[0]) < 12 && Math.abs(g - faceRgb[1]) < 12 && Math.abs(b - faceRgb[2]) < 12) {
+        if (y > best.y) best = { x, y };
+        break;
+      }
+    }
+  }
+  const alphas = [];
+  for (let y = best.y + 1; y < Math.min(H, best.y + 60); y++) alphas.push(data[(y * W + best.x) * 4 + 3]);
+  return alphas;
+}
+
+test('a shadow list draws a hard ledge and a soft shadow under the face', () => {
+  const style = resolveStyle({ template: 'ledge' });
+  assert.ok(Array.isArray(style.shadow) && style.shadow.length === 2, 'ledge has two shadows');
+  const hard = style.shadow.find((s) => !s.blur);
+  const ledgePx = Math.round(hard.y * (H / 1000));
+  const face = [255, 255, 255];
+  const alphas = columnBelowFace(render({ template: 'ledge', color: '#FFFFFF', highlightMode: 'none' }), face);
+
+  // The ledge: solid for about its offset below the face...
+  const solid = alphas.findIndex((a) => a < 250);
+  assert.ok(Math.abs(solid - ledgePx) <= 2, `ledge is ${solid}px deep, offset is ${ledgePx}px (${alphas.slice(0, 20)})`);
+  // ...ending in a hard edge: from solid to under half within two pixels.
+  assert.ok(alphas[solid + 1] < 128, `hard edge: ${alphas.slice(solid - 1, solid + 3)}`);
+  // The soft shadow carries on below it, fading out rather than stopping.
+  const soft = alphas.slice(solid + 2, solid + 14);
+  assert.ok(soft.every((a) => a > 0), `soft shadow below the ledge: ${soft}`);
+  assert.ok(soft[0] > soft[soft.length - 1], `soft shadow fades: ${soft}`);
+});
+
+test('a word fading out under a shadow list keeps its face colour', () => {
+  // Shadow passes paint only the shadow, so a half-faded word is not drawn
+  // over itself and comes out exactly as translucent as with no shadow.
+  const exit = resolveStyle({ template: 'ledge' }).animation.line;
+  const mid = 2 + (exit.outDuration ?? exit.duration) / 2;
+  const faceAlpha = (style) => {
+    const data = render(style, WORD, mid);
+    let max = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) max = Math.max(max, data[i + 3]);
+    return max;
+  };
+  const shadowed = faceAlpha({ template: 'ledge', color: '#FFFFFF', highlightMode: 'none' });
+  const bare = faceAlpha({ template: 'ledge', color: '#FFFFFF', highlightMode: 'none', dropShadow: false });
+  assert.ok(bare > 20 && bare < 235, `mid-fade face alpha ${bare}`);
+  // The shadows show through a little under the translucent face; a face
+  // painted once per shadow would be far more opaque (about 1 - (1 - a)^3).
+  assert.ok(Math.abs(shadowed - bare) <= 16, `face alpha with shadows ${shadowed}, without ${bare}`);
+});

@@ -40,6 +40,40 @@ const BLUR_TAP_ALPHA = 0.12;
 const EXTRUSION_MAX_LAYERS = 24;
 const EXTRUSION_SHADE = 0.55;
 
+// Shadow-only passes draw their shape this many device pixels off the canvas
+// and offset the shadow back by as much, so only the shadow lands.
+const SHADOW_ONLY_SHIFT = 100000;
+
+function applyShadow(ctx, shadow, viewport) {
+  ctx.shadowColor = shadow.color;
+  ctx.shadowBlur = shadow.blur * viewport.scale;
+  ctx.shadowOffsetX = shadow.x * viewport.scale;
+  ctx.shadowOffsetY = shadow.y * viewport.scale;
+}
+
+/**
+ * Runs `draw` under a style's shadow. A single shadow is set on the context
+ * and cast by the shape as it is drawn. A list is drawn in order, one pass per
+ * shadow that paints only the shadow, then the shape once on top, so a
+ * translucent word isn't painted over itself once per shadow.
+ */
+function drawShadowed(ctx, shadow, viewport, draw) {
+  if (!shadow) { draw(); return; }
+  if (!Array.isArray(shadow)) { applyShadow(ctx, shadow, viewport); draw(); return; }
+  const m = ctx.getTransform();
+  const far = SHADOW_ONLY_SHIFT / Math.max(Math.hypot(m.a, m.b), 1e-6);
+  for (const s of shadow) {
+    ctx.save();
+    ctx.translate(far, 0);
+    applyShadow(ctx, s, viewport);
+    ctx.shadowOffsetX -= m.a * far;
+    ctx.shadowOffsetY -= m.b * far;
+    draw();
+    ctx.restore();
+  }
+  draw();
+}
+
 /** How far, in cu, the extrusion reaches out behind a word of `fontSize`. */
 function extrusionOffset(style, fontSize) {
   const ex = style.extrusion;
@@ -320,19 +354,15 @@ export class CaptionRenderer {
         ctx.rect(w.x - 2, w.y - w.fontSize, w.w * clipFrac + 2, w.fontSize * 2);
         ctx.clip();
       }
-      if (style.shadow && !extruded) {
-        ctx.shadowColor = style.shadow.color;
-        ctx.shadowBlur = style.shadow.blur * viewport.scale;
-        ctx.shadowOffsetX = style.shadow.x * viewport.scale;
-        ctx.shadowOffsetY = style.shadow.y * viewport.scale;
-      }
-      if (style.stroke && style.stroke.width > 0) {
-        ctx.strokeStyle = style.stroke.color;
-        ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
-        this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
-      }
-      ctx.fillStyle = fillColor;
-      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      drawShadowed(ctx, extruded ? null : style.shadow, viewport, () => {
+        if (style.stroke && style.stroke.width > 0) {
+          ctx.strokeStyle = style.stroke.color;
+          ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
+          this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
+        }
+        ctx.fillStyle = fillColor;
+        this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      });
       ctx.restore();
     };
 
@@ -383,14 +413,10 @@ export class CaptionRenderer {
     for (let i = layers; i >= 1; i--) {
       ctx.save();
       ctx.translate((ex.dx * i) / layers, (ex.dy * i) / layers);
-      if (i === layers && style.shadow) {
-        ctx.shadowColor = style.shadow.color;
-        ctx.shadowBlur = style.shadow.blur * viewport.scale;
-        ctx.shadowOffsetX = style.shadow.x * viewport.scale;
-        ctx.shadowOffsetY = style.shadow.y * viewport.scale;
-      }
-      if (lineWidth) this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
-      this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      drawShadowed(ctx, i === layers ? style.shadow : null, viewport, () => {
+        if (lineWidth) this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
+        this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
+      });
       ctx.restore();
     }
     ctx.restore();

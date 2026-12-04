@@ -59,6 +59,11 @@ export const FONT_MANIFEST = {
     category: 'display',
     faces: [{ weight: 400, style: 'normal', file: 'LuckiestGuy-Regular.ttf' }],
   },
+  // OFL (google/fonts ofl/lilitaone); licence in ../fonts/LilitaOne-OFL.txt.
+  'Lilita One': {
+    category: 'display',
+    faces: [{ weight: 400, style: 'normal', file: 'LilitaOne-Regular.ttf' }],
+  },
   'DM Serif Display': {
     category: 'serif',
     faces: [
