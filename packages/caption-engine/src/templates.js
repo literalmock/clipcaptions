@@ -427,6 +427,26 @@ export const TEMPLATES = {
     keywords: { auto: true, colors: ['#5CFF4D', '#E9FF3A'] },
     grouping: { maxWords: 5, minWords: 2, maxChars: 26, singleWords: false },
   },
+
+  // Quiet and clean: a few lowercase words at a time on a soft dark pill,
+  // each word arriving grey and turning white as it is spoken.
+  studio: {
+    id: 'studio',
+    name: 'Studio',
+    tier: 'premium',
+    tags: ['Clean', 'Word reveal'],
+    font: { family: 'Inter', weight: 500, size: 36, letterSpacing: -0.2, lineHeight: 1.3 },
+    color: '#FFFFFF',
+    box: { color: 'rgba(28,30,36,0.5)', radius: 16, padding: { top: 10, right: 20, bottom: 10, left: 20 }, shadow: null },
+    layout: { maxWidth: 0.78, maxLines: 1, wordSpacing: 0.26 },
+    position: { preset: 'custom', x: 0.5, y: 0.75 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'fade', out: 'fade', duration: 0.12, easing: 'easeOutCubic' },
+      word: { in: 'dimIn', out: 'none', duration: 0.24, easing: 'easeOutCubic', level: 'word' },
+    },
+    grouping: { maxWords: 3, minWords: 1, maxChars: 22, singleWords: true },
+  },
 };
 
 // How the picker sorts templates: premium and popular ones are featured at

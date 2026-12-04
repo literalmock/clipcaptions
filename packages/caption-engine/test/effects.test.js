@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight', 'spark']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight', 'spark', 'studio']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -546,4 +546,32 @@ test('without automatic keywords, unmarked words stay plain', () => {
   const data = render({ ...plain, fontSize: 60 }, ACCURACY(), 2.4);
   const emph = hexRgb(resolveStyle(plain).emphasis.emphasize.color);
   assert.equal(find(data, emph, 20).n, 0);
+});
+
+// ── Studio: quiet sans on a translucent pill, words arrive grey ────────────
+
+// Brightest red-channel value of opaque-ish pixels in the left or right half.
+function brightest(data, half) {
+  let peak = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const x = (i / 4) % W;
+    if ((half === 'left') === (x < W / 2) && data[i + 3] > 200) peak = Math.max(peak, data[i]);
+  }
+  return peak;
+}
+
+test('studio: a pill behind the caption, and the word being spoken arrives grey', () => {
+  const style = resolveStyle({ template: 'studio' });
+  assert.ok(style.box && style.box.color, 'has a pill');
+  assert.equal(style.animation.word.in, 'dimIn');
+  // Just after THERE starts, HELLO is white and THERE is still grey.
+  const data = render({ template: 'studio' }, TWO, 1.02);
+  const hello = brightest(data, 'left'), there = brightest(data, 'right');
+  assert.ok(hello > 230, `HELLO white: ${hello}`);
+  assert.ok(there < hello - 60, `THERE grey on arrival: ${there}`);
+  // The pill covers where THERE will be before it is spoken.
+  const before = render({ template: 'studio' }, TWO, 0.5);
+  let pillRight = 0;
+  for (let i = 0; i < before.length; i += 4) if ((i / 4) % W > W / 2 + 20 && before[i + 3] > 50) pillRight++;
+  assert.ok(pillRight > 200, 'pill spans the whole caption');
 });
