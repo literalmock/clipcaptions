@@ -7,22 +7,27 @@
 // Only animates while the card is on screen and the tab is visible.
 
 import { useEffect, useRef, memo } from 'react';
-import { CaptionRenderer, makeViewport, resolveStyle, exitTail, groupWords, groupingFor } from '@caption-engine';
+import { CaptionRenderer, makeViewport, groupWords, groupingFor } from '@caption-engine';
 import { ensureFonts, onFontsReady, fontsReady } from '../../editor/engine';
 
 // No word effects: emphasis paints every template the same colours and would
 // hide what separates them. Every template gets the same words.
 const SAMPLE_WORDS = [
-  { word: 'make', start: 0.2, end: 0.55 },
-  { word: 'every', start: 0.55, end: 0.95 },
-  { word: 'word', start: 0.95, end: 1.35 },
-  { word: 'count', start: 1.35, end: 1.95 },
+  { word: 'make', start: 0, end: 0.35 },
+  { word: 'every', start: 0.35, end: 0.75 },
+  { word: 'word', start: 0.75, end: 1.15 },
+  { word: 'count', start: 1.15, end: 1.75 },
 ];
 const REF_W = 1080;
 const REF_H = 1920;
 const PAD = 8;
-// Pause on an empty card before the loop starts again.
-const LOOP_REST = 0.5;
+// The finished caption holds this long, then fades out over FADE_OUT and the
+// loop starts again. Playing the template's own exit and an empty pause left
+// the card blank for most of a second on every loop.
+const HOLD = 1.1;
+const FADE_OUT = 0.18;
+// Just before the last word ends, so every word is fully on screen.
+const HOLD_EPSILON = 0.02;
 // How finely the loop is sampled to find the box every frame fits inside.
 const FIT_STEP = 0.1;
 // Room around that box (caption units) for what it doesn't count: shadows,
@@ -80,7 +85,9 @@ const TemplatePreview = ({ style, height = 76 }) => {
 
     const captions = sampleCaptions(style);
     const scene = { captions, style };
-    const loop = captions[captions.length - 1].end + exitTail(resolveStyle(style)) + LOOP_REST;
+    const lastEnd = captions[captions.length - 1].end;
+    const holdAt = lastEnd - HOLD_EPSILON;
+    const loop = lastEnd + HOLD;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // The moment a still card shows: the third word being spoken.
     const stillTime = SAMPLE_WORDS[2].start + 0.2;
@@ -99,7 +106,7 @@ const TemplatePreview = ({ style, height = 76 }) => {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       renderer.invalidate();
-      const box = loopBounds(scene, loop);
+      const box = loopBounds(scene, holdAt);
       if (!box) { frame = null; return; }
       // Device pixels throughout, so the renderer's blur sizes are right.
       const scale = Math.min((width - PAD * 2) / box.w, (height - PAD * 2) / box.h) * dpr;
@@ -113,10 +120,14 @@ const TemplatePreview = ({ style, height = 76 }) => {
     const draw = (t) => {
       const ctx = canvas.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (!frame) return;
       ctx.translate(frame.dx, frame.dy);
-      renderer.renderFrame(ctx, scene, t, frame.vp);
+      // Past the last word: hold the full caption, fading out at the very end.
+      const fade = (loop - t) / FADE_OUT;
+      if (t > holdAt) ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+      renderer.renderFrame(ctx, scene, Math.min(t, holdAt), frame.vp);
     };
 
     const tick = (now) => {
