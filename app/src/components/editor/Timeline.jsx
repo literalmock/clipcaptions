@@ -61,7 +61,8 @@ const Timeline = ({
   waveformPeaks = [],
   videoRef,
   onSelect,
-  onUpdateSubtitle,
+  onCaptionDrag,
+  onCaptionDragEnd,
   onSeek,
   onSplit,
   canSplit = false,
@@ -183,7 +184,8 @@ const Timeline = ({
                 duration={duration}
                 selectedId={selectedId}
                 onSelect={onSelect}
-                onUpdateSubtitle={onUpdateSubtitle}
+                onCaptionDrag={onCaptionDrag}
+                onCaptionDragEnd={onCaptionDragEnd}
                 syncOffset={syncOffset}
                 snap={snap}
                 getPlayhead={getPlayhead}

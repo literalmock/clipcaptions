@@ -17,10 +17,12 @@ const snapTo = (t, targets, range) => {
 
 /**
  * Caption clips on the timeline: drag the body to move, an edge to trim.
+ * Every mousemove reports where the drag is now through onCaptionDrag
+ * ({ id, mode: 'move' | 'start' | 'end', time }); onCaptionDragEnd marks its end.
  * With `snap` on, an edge that comes within SNAP_PX of a neighbouring
  * caption's edge or the playhead lands on it exactly.
  */
-const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubtitle, syncOffset = 0, snap = true, getPlayhead }) => {
+const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onCaptionDrag, onCaptionDragEnd, syncOffset = 0, snap = true, getPlayhead }) => {
   const laneRef = useRef(null);
   const [drag, setDrag] = useState(null);
 
@@ -45,22 +47,22 @@ const CaptionTrack = ({ subtitles, duration, selectedId, onSelect, onUpdateSubti
         const byEnd = s(start + len) - (start + len);
         if (byStart || byEnd) start += Math.abs(byStart) <= Math.abs(byEnd) && byStart ? byStart : byEnd;
         start = clamp(start, 0, Math.max(0, duration - len));
-        onUpdateSubtitle(drag.id, { start, end: start + len });
+        onCaptionDrag({ id: drag.id, mode: 'move', time: start });
       } else if (drag.mode === 'left') {
-        onUpdateSubtitle(drag.id, { start: clamp(s(drag.os + delta), 0, drag.oe - MIN_LEN) });
+        onCaptionDrag({ id: drag.id, mode: 'start', time: clamp(s(drag.os + delta), 0, drag.oe - MIN_LEN) });
       } else {
-        onUpdateSubtitle(drag.id, { end: clamp(s(drag.oe + delta), drag.os + MIN_LEN, duration) });
+        onCaptionDrag({ id: drag.id, mode: 'end', time: clamp(s(drag.oe + delta), drag.os + MIN_LEN, duration) });
       }
     };
 
-    const onUp = () => setDrag(null);
+    const onUp = () => { setDrag(null); onCaptionDragEnd?.(); };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [drag, duration, onUpdateSubtitle, snap]);
+  }, [drag, duration, onCaptionDrag, onCaptionDragEnd, snap]);
 
   const begin = (e, id, mode, sub) => {
     e.stopPropagation();

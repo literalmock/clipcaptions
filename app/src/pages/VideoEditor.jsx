@@ -51,6 +51,8 @@ import {
   repairLegacyStyle,
   groupingFor,
   sameGrouping,
+  moveCaption,
+  trimCaption,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
@@ -387,6 +389,19 @@ const VideoEditor = () => {
       }).sort((a, b) => a.start - b.start)
     );
   }, []);
+
+  // A timeline drag applies each step to the captions as they were when the
+  // drag began, so trimming an edge in past a word and back out again gives
+  // the word its timing back instead of leaving it clamped.
+  const dragBaseRef = useRef(null);
+  const dragCaption = useCallback(({ id, mode, time }) => {
+    setSubtitles((prev) => {
+      if (!dragBaseRef.current) dragBaseRef.current = prev;
+      const base = dragBaseRef.current;
+      return mode === 'move' ? moveCaption(base, id, time) : trimCaption(base, id, mode, time);
+    });
+  }, []);
+  const endCaptionDrag = useCallback(() => { dragBaseRef.current = null; }, []);
 
   /* Style is project-wide: one object drives every caption. */
   const updateCaptionStyle = useCallback((patch) => {
@@ -974,7 +989,8 @@ const VideoEditor = () => {
               if (found) seek(found.start);
             }}
             onSeek={seek}
-            onUpdateSubtitle={updateSubtitle}
+            onCaptionDrag={dragCaption}
+            onCaptionDragEnd={endCaptionDrag}
             onSplit={splitAtPlayhead}
             canSplit={Boolean(splitTarget)}
           />
