@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { RotateCcw, Check } from 'lucide-react';
+import { RotateCcw, Check, Sparkles, Flame } from 'lucide-react';
 import { TEMPLATES, TEMPLATE_IDS, ANIMATION_PRESETS, FONT_FAMILIES, SAFE_ZONE_PRESETS, resolveStyle } from '@caption-engine';
 import TemplatePreview from './TemplatePreview';
 import TemplateOptions from './TemplateOptions';
+import './templatePicker.css';
 
 // Templates first: most people pick a look, then adjust it.
 const TABS = [
@@ -187,31 +188,50 @@ const LayoutTab = ({ resolved, set }) => (
 // isn't restarted every time the panel re-renders.
 const TEMPLATE_STYLES = Object.fromEntries(TEMPLATE_IDS.map((id) => [id, { template: id }]));
 
+// Premium and popular templates are featured at the top with bigger, livelier
+// cards; the classic plain styles are listed below in a compact list.
+const FEATURED = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier !== 'classic')
+  .sort((a, b) => (TEMPLATES[a].tier === 'premium' ? 0 : 1) - (TEMPLATES[b].tier === 'premium' ? 0 : 1));
+const CLASSIC = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier === 'classic');
+const BADGES = {
+  premium: { label: 'Premium', Icon: Sparkles },
+  popular: { label: 'Popular', Icon: Flame },
+};
+
+const TemplateCard = ({ id, featured, active, captionStyle, set }) => {
+  const tpl = TEMPLATES[id];
+  const badge = BADGES[tpl.tier];
+  return (
+    <div>
+      <button
+        className={`template-card ${featured ? `featured tier-${tpl.tier}` : 'compact'} ${active ? 'active' : ''}`}
+        onClick={() => { if (!active) set({ template: id }); }}
+      >
+        <div className="template-preview"><TemplatePreview style={TEMPLATE_STYLES[id]} height={featured ? 104 : 56} /></div>
+        <div className="template-meta">
+          <span className="template-name">{tpl.name}</span>
+          {badge
+            ? <span className={`template-badge ${tpl.tier}`}><badge.Icon size={10} strokeWidth={2.5} />{badge.label}</span>
+            : <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>}
+        </div>
+        {active && <span className="template-check" aria-label="Selected"><Check size={12} strokeWidth={3} /></span>}
+      </button>
+      {/* Options sit with the template they belong to, not in a separate tab. */}
+      {active && <TemplateOptions captionStyle={captionStyle} onUpdateStyle={set} />}
+    </div>
+  );
+};
+
 const TemplatesTab = ({ captionStyle, resolved, set }) => (
   <div className="prop-body">
     <p className="prop-note top">Templates set typography, colour, highlight and motion in one click.</p>
+    <div className="template-section-label">Featured</div>
     <div className="template-grid">
-      {TEMPLATE_IDS.map((id) => {
-        const tpl = TEMPLATES[id];
-        const active = resolved.template === id;
-        return (
-          <div key={id}>
-            <button
-              className={`template-card ${active ? 'active' : ''}`}
-              onClick={() => { if (!active) set({ template: id }); }}
-            >
-              <div className="template-preview"><TemplatePreview style={TEMPLATE_STYLES[id]} /></div>
-              <div className="template-meta">
-                <span className="template-name">{tpl.name}</span>
-                <div className="template-tags">{(tpl.tags || []).map((t) => <span key={t}>{t}</span>)}</div>
-              </div>
-              {active && <span className="template-check" aria-label="Selected"><Check size={12} strokeWidth={3} /></span>}
-            </button>
-            {/* Options sit with the template they belong to, not in a separate tab. */}
-            {active && <TemplateOptions captionStyle={captionStyle} onUpdateStyle={set} />}
-          </div>
-        );
-      })}
+      {FEATURED.map((id) => <TemplateCard key={id} id={id} featured active={resolved.template === id} captionStyle={captionStyle} set={set} />)}
+    </div>
+    <div className="template-section-label">Classic</div>
+    <div className="template-grid">
+      {CLASSIC.map((id) => <TemplateCard key={id} id={id} active={resolved.template === id} captionStyle={captionStyle} set={set} />)}
     </div>
   </div>
 );

@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker', 'drift', 'spotlight']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -370,52 +370,6 @@ test('a word fading out of the highlight keeps its gradient under the fading col
   assert.ok(top.r > bottom.r + 40 && bottom.b > top.b + 40, `still a gradient mid-fade: top ${JSON.stringify(top)}, bottom ${JSON.stringify(bottom)}`);
 });
 
-test('voltage shows its neon glow and gradient', () => {
-  const style = resolveStyle({ template: 'voltage' });
-  const data = render({ template: 'voltage', highlightMode: 'none' });
-  // Neon: the tube colour glows below the word, where nothing else is drawn.
-  const below = columnBelowFace(data, hexRgb(style.gradient.bottom).map((v) => v));
-  const neon = hexRgb(style.neon.color);
-  const glowPx = below.slice(3, 15).filter(([r, g, b, a]) => a > 0 && Math.abs(b - neon[2]) < 60 && r < 120);
-  assert.ok(glowPx.length >= 6, `neon glow below the word: ${JSON.stringify(below.slice(3, 15))}`);
-  // Gradient: the face is lighter at the top than at the bottom.
-  const face = find(data, hexRgb(style.gradient.top), 40);
-  assert.ok(face.n > 0, 'gradient top colour on the face');
-});
-
-test('voltage draws emphasised words in its second colour', () => {
-  const style = resolveStyle({ template: 'voltage' });
-  const second = hexRgb(style.emphasis.emphasize.color);
-  const word = [{ id: 'w', start: 0, end: 2, text: 'HELLO', words: [{ word: 'HELLO', start: 0, end: 2, effect: 'emphasize' }] }];
-  assert.ok(find(render({ template: 'voltage' }, word), second, 16).n > 200, 'emphasised word in the second colour');
-});
-
-// ── Marker: a bright pill behind the spoken word ───────────────────────────
-
-test('marker: the pill sits behind the active word only and moves with it', () => {
-  const pill = resolveStyle({ template: 'marker' }).highlight.active.background;
-  assert.ok(pill && pill.color, 'marker has a pill');
-  const rgb = hexRgb(pill.color);
-  // One word per line, so whose pill it is reads off the rows.
-  const two = [{ id: 'w', start: 0, end: 2, text: 'MOM POP', words: [{ word: 'MOM', start: 0, end: 1 }, { word: 'POP', start: 1, end: 2 }] }];
-  const style = { template: 'marker', wordsPerLine: 1 };
-  const first = render(style, two, 0.6);
-  const second = render(style, two, 1.6);
-  const a = find(first, rgb), b = find(second, rgb);
-  assert.ok(a.n > 500 && b.n > 500, `pill drawn (${a.n}, ${b.n})`);
-  // The other word has no pill: the second pill sits a line below the first.
-  assert.ok(b.y0 > a.y1, `pill moved down to the second word: ${a.y0}-${a.y1} then ${b.y0}-${b.y1}`);
-  // Each pill is behind its own word only: neither frame has pill colour on
-  // the other word's line.
-  const inRows = (d, [y0, y1]) => find(d.map((v, i) => (Math.floor(i / 4 / W) >= y0 && Math.floor(i / 4 / W) <= y1 ? v : 0)), rgb).n;
-  assert.equal(inRows(first, [b.y0, b.y1]), 0, 'no pill on the second word while the first is spoken');
-  assert.equal(inRows(second, [a.y0, a.y1]), 0, 'no pill left on the first word once the second is spoken');
-  // Dark ink on the pill.
-  const ink = hexRgb(resolveStyle({ template: 'marker' }).highlight.active.color);
-  const onPill = find(first.map((v, i) => { const x = (i / 4) % W, y = Math.floor(i / 4 / W); return x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 ? v : 0; }), ink, 16);
-  assert.ok(onPill.n > 200, `dark text on the pill (${onPill.n})`);
-});
-
 // ── Motion-blur trail: Drift's words slide in trailing ghosts ──────────────
 
 // Faint, partly transparent pixels in a band of rows (ghosts, not the face).
@@ -521,4 +475,11 @@ test('spotlight stays inside the safe area in portrait and landscape, at every p
 test('context words below the hero show even when words animate in', () => {
   const bands = inkBands(render({ template: 'spotlight', dropShadow: false, animation: 'wordPop' }, THREE, 1.5));
   assert.equal(bands.length, 3, `three rows of words: ${JSON.stringify(bands)}`);
+});
+
+test('every template has a picker tier; the classic ones are the plain styles', async () => {
+  const { TEMPLATES, TEMPLATE_TIERS } = await import('../src/index.js');
+  for (const id of TEMPLATE_IDS) assert.ok(TEMPLATE_TIERS.includes(TEMPLATES[id].tier), `${id} has a tier`);
+  const classic = TEMPLATE_IDS.filter((id) => TEMPLATES[id].tier === 'classic').sort();
+  assert.deepEqual(classic, ['boxed', 'classic', 'editorial', 'minimal', 'neon']);
 });

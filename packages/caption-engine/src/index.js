@@ -5,7 +5,7 @@ export { sortCaptions, findCaptionAt, visibleCaptionsAt, activeWordIndexAt, last
 export { tokenize, fallbackWords, wordsOf, textMatchesWords, realignWords, applyTextTransform } from './words.js';
 export { captionDocument, moveCaption, trimCaption, fromStored, SEED_DURATION } from './captionDocument.js';
 export { GROUPING_DEFAULTS, NO_BREAK_AFTER, NO_BREAK_BEFORE, visualLength, groupWords, captionsFromPlan, extendForReading, balancedBreaks, captionsToSrt, captionsFromSrt, seedCaptions } from './grouping.js';
-export { BASE_STYLE, TEMPLATES, TEMPLATE_IDS, getTemplate } from './templates.js';
+export { BASE_STYLE, TEMPLATES, TEMPLATE_IDS, TEMPLATE_TIERS, getTemplate } from './templates.js';
 export { deepMerge, overridesToPatch, resolveStyle, groupingFor, sameGrouping, exitTail, TEMPLATE_OWNED_KEYS, clearTemplateOverrides, repairLegacyStyle } from './style.js';
 export { SAFE_ZONE_PRESETS, safeZoneFor, safeRect, anchorFor, clampPositionToFrame } from './placement.js';
 export { IDENTITY, PRIMITIVE_NAMES, transformAt, activeEffectAt, combine, ANIMATION_PRESETS, ANIMATION_PRESET_IDS } from './animation.js';

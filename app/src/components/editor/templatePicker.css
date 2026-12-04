@@ -1,0 +1,36 @@
+/* Template picker sections: featured (premium + popular) cards above, classic
+   ones below. Base card styles live in index.css. */
+.template-section-label {
+  margin: 14px 0 7px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.prop-note.top + .template-section-label { margin-top: 4px; }
+
+/* Featured: a taller live preview on a deeper stage, and a coloured edge. */
+.template-card.featured { padding: 8px 8px 10px; border-width: 1.5px; }
+.template-card.featured .template-preview {
+  background: radial-gradient(120% 140% at 50% 0%, #3a2f5c 0%, #1b1d2b 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+.template-card.featured.tier-premium { border-color: rgba(255, 196, 84, 0.35); }
+.template-card.featured.tier-popular { border-color: rgba(255, 112, 84, 0.3); }
+.template-card.featured:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.template-card.featured.tier-premium:hover { border-color: rgba(255, 196, 84, 0.7); }
+.template-card.featured.tier-popular:hover { border-color: rgba(255, 112, 84, 0.65); }
+.template-card.featured .template-name { font-size: 12.5px; }
+.template-card.featured.active { border-color: var(--accent); }
+
+.template-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px;
+}
+.template-badge.premium { color: #1a1407; background: linear-gradient(135deg, #ffd56b, #f5a524); }
+.template-badge.popular { color: #fff; background: linear-gradient(135deg, #ff7a59, #e8445a); }
+.template-card .template-check { z-index: 1; }
+
+/* Classic: quieter, shorter cards. */
+.template-card.compact { padding: 7px 8px; gap: 5px; }
+.template-card.compact .template-name { font-weight: 500; color: var(--text-secondary); }
+.template-card.compact.active .template-name { color: var(--text-primary); }

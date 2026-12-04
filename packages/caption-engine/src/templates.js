@@ -80,6 +80,7 @@ export const TEMPLATES = {
   classic: {
     id: 'classic',
     name: 'Classic',
+    tier: 'classic',
     tags: ['Bold', 'Shadow'],
     font: { family: 'Poppins', weight: 700, size: 48 },
     color: '#FFFFFF',
@@ -92,6 +93,7 @@ export const TEMPLATES = {
   viral: {
     id: 'viral',
     name: 'Viral',
+    tier: 'popular',
     tags: ['Uppercase', 'Pop'],
     font: { family: 'Anton', weight: 400, size: 66, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.2 },
     color: '#FFFFFF',
@@ -109,6 +111,7 @@ export const TEMPLATES = {
   aliAbdaal: {
     id: 'aliAbdaal',
     name: 'Ali Abdaal',
+    tier: 'popular',
     tags: ['Box', 'Progressive'],
     font: { family: 'Inter', weight: 600, size: 42, letterSpacing: 0, lineHeight: 1.15 },
     color: '#9ca3af',
@@ -135,6 +138,7 @@ export const TEMPLATES = {
   imanGadzhi: {
     id: 'imanGadzhi',
     name: 'Iman Gadzhi',
+    tier: 'popular',
     tags: ['Clean', 'Centered'],
     font: { family: 'Montserrat', weight: 800, size: 23.2, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.2 },
     color: '#FFFFFF',
@@ -157,6 +161,7 @@ export const TEMPLATES = {
   glowCaption: {
     id: 'glowCaption',
     name: 'Glow',
+    tier: 'popular',
     tags: ['Hero', 'Neon'],
     font: { family: 'Montserrat', weight: 800, size: 42, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.32 },
     color: '#FFFFFF',
@@ -177,6 +182,7 @@ export const TEMPLATES = {
   hormozi: {
     id: 'hormozi',
     name: 'Hormozi',
+    tier: 'popular',
     tags: ['Uppercase', 'Karaoke'],
     font: { family: 'Poppins', weight: 900, size: 60, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.18 },
     color: '#FFFFFF',
@@ -193,6 +199,7 @@ export const TEMPLATES = {
   boxed: {
     id: 'boxed',
     name: 'Boxed',
+    tier: 'classic',
     tags: ['Word box', 'Bounce'],
     font: { family: 'Montserrat', weight: 800, size: 54, lineHeight: 1.3 },
     color: '#FFFFFF',
@@ -214,6 +221,7 @@ export const TEMPLATES = {
   minimal: {
     id: 'minimal',
     name: 'Minimal',
+    tier: 'classic',
     tags: ['Clean', 'Pill'],
     font: { family: 'Inter', weight: 600, size: 40, letterSpacing: 0.2, lineHeight: 1.3 },
     color: '#FFFFFF',
@@ -226,6 +234,7 @@ export const TEMPLATES = {
   editorial: {
     id: 'editorial',
     name: 'Editorial',
+    tier: 'classic',
     tags: ['Serif', 'Italic'],
     font: { family: 'DM Serif Display', weight: 400, italic: true, size: 58, letterSpacing: 0, lineHeight: 1.2 },
     color: '#FFFFFF',
@@ -245,6 +254,7 @@ export const TEMPLATES = {
   neon: {
     id: 'neon',
     name: 'Neon',
+    tier: 'classic',
     tags: ['Glow', 'Spring'],
     font: { family: 'Bebas Neue', weight: 400, size: 76, letterSpacing: 2, lineHeight: 1.05, transform: 'uppercase' },
     color: '#E7FBFF',
@@ -267,6 +277,7 @@ export const TEMPLATES = {
   slab: {
     id: 'slab',
     name: 'Slab',
+    tier: 'premium',
     tags: ['3D', 'One word'],
     font: { family: 'Luckiest Guy', weight: 400, size: 88, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.1 },
     color: '#FFFFFF',
@@ -291,6 +302,7 @@ export const TEMPLATES = {
   ledge: {
     id: 'ledge',
     name: 'Ledge',
+    tier: 'premium',
     tags: ['Chunky', 'Ledge'],
     font: { family: 'Lilita One', weight: 400, size: 72, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.14 },
     color: '#FFFFFF',
@@ -316,6 +328,7 @@ export const TEMPLATES = {
   pulse: {
     id: 'pulse',
     name: 'Pulse',
+    tier: 'premium',
     tags: ['Karaoke', 'Glow'],
     font: { family: 'Archivo Black', weight: 400, size: 56, transform: 'uppercase', letterSpacing: 0.5, lineHeight: 1.22 },
     color: '#FFFFFF',
@@ -334,63 +347,11 @@ export const TEMPLATES = {
     },
   },
 
-  // A neon tube: words glow cyan, a hot pink glow sweeps along with the
-  // karaoke, and emphasised words switch to a second colour.
-  voltage: {
-    id: 'voltage',
-    name: 'Voltage',
-    tags: ['Neon', 'Sweep'],
-    font: { family: 'Bangers', weight: 400, size: 78, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.08 },
-    color: '#F4FDFF',
-    gradient: { top: '#FFFFFF', bottom: '#9BE7FF' },
-    neon: { color: '#00C2FF', layers: 3, spread: 0.1 },
-    stroke: null,
-    shadow: null,
-    layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.3 },
-    position: { preset: 'custom', x: 0.5, y: 0.7 },
-    highlight: { mode: 'karaoke', active: { color: '#FFFFFF', scale: 1.04, glow: 0.7, glowColor: '#FF2EC4' }, transition: 0.06 },
-    animation: {
-      line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
-      word: { in: 'none', duration: 0.1 },
-    },
-    emphasis: {
-      emphasize: { color: '#FFE14D', weight: 400, glow: 0.6, scale: 1.06, italic: false },
-      spotlight: { color: '#FF2EC4', weight: 400, glow: 0.6, scale: 1.06, italic: false },
-    },
-  },
-
-  // A highlighter pen: a bright pill jumps to each word as it is spoken,
-  // with the word in dark ink on it.
-  marker: {
-    id: 'marker',
-    name: 'Marker',
-    tags: ['Pill', 'Chunky'],
-    font: { family: 'Titan One', weight: 400, size: 58, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.36 },
-    color: '#FFFFFF',
-    stroke: { color: '#111111', width: 3 },
-    shadow: { color: 'rgba(0,0,0,0.6)', blur: 8, x: 0, y: 3 },
-    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.42 },
-    position: { preset: 'custom', x: 0.5, y: 0.72 },
-    highlight: {
-      mode: 'active',
-      active: { color: '#141414', background: { color: '#C6FF3D', radius: 22, padding: { x: 16, y: 8 } }, scale: 1.04 },
-      transition: 0.08,
-    },
-    animation: {
-      line: { in: 'pop', out: 'fade', duration: 0.14, easing: 'easeOutBack' },
-      word: { in: 'none', duration: 0.1 },
-    },
-    emphasis: {
-      // Readable both on the video and on the lime pill when spoken.
-      emphasize: { color: '#FF4D6D', weight: 400, glow: 0, scale: 1.06, italic: false },
-      spotlight: { color: '#FF9F1C', weight: 400, glow: 0, scale: 1.06, italic: false },
-    },
-  },
-
   // Words arrive one at a time, sliding in from the right with a motion blur.
   drift: {
     id: 'drift',
     name: 'Drift',
+    tier: 'premium',
     tags: ['Slide', 'Motion blur'],
     font: { family: 'Montserrat', weight: 800, size: 54, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.22 },
     color: '#FFFFFF',
@@ -414,6 +375,7 @@ export const TEMPLATES = {
   spotlight: {
     id: 'spotlight',
     name: 'Spotlight',
+    tier: 'premium',
     tags: ['Hero', 'One word'],
     font: { family: 'Luckiest Guy', weight: 400, size: 150, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.2 },
     color: '#FFFFFF',
@@ -434,6 +396,10 @@ export const TEMPLATES = {
     grouping: { maxWords: 3, minWords: 1 },
   },
 };
+
+// How the picker sorts templates: premium and popular ones are featured at
+// the top, classic ones are listed below.
+export const TEMPLATE_TIERS = ['premium', 'popular', 'classic'];
 
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
 
