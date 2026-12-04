@@ -448,3 +448,17 @@ test('a sliding word trails faint ghosts on the side it came from, and none once
   // Settled, the trail draws nothing at all.
   assert.ok(Buffer.from(render(trailing, WORD, 1)).equals(Buffer.from(render(sliding, WORD, 1))), 'settled frame unchanged');
 });
+
+test('drift: a word slides in from the right trailing ghosts', () => {
+  const style = resolveStyle({ template: 'drift' });
+  const word = { ...WORD[0] };
+  const mid = word.start + style.animation.word.duration * 0.3;
+  const faintCols = (data, from, to) => { let n = 0; for (let i = 0; i < data.length; i += 4) { const x = (i / 4) % W, a = data[i + 3]; if (x >= from && x < to && a > 10 && a < 200) n++; } return n; };
+  const settled = find(render({ template: 'drift', highlightMode: 'none' }, [word], 1), WHITE);
+  const trailing = render({ template: 'drift', highlightMode: 'none' }, [word], mid);
+  const bare = render({ template: 'drift', highlightMode: 'none', motionTrail: 0 }, [word], mid);
+  // It came from the right, so its ghosts are right of where it settles.
+  assert.ok(faintCols(trailing, settled.x1, W) > faintCols(bare, settled.x1, W) + 300, 'ghosts on the right');
+  assert.ok(faintCols(trailing, 0, settled.x0) <= faintCols(bare, 0, settled.x0), 'none on the left');
+});
+

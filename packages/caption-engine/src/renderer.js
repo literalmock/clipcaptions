@@ -339,8 +339,10 @@ export class CaptionRenderer {
     // While a word slides in, fading copies trail behind it along the path
     // it came from. Settled words have no offset, so draw no trail.
     const trail = wordSpec.trail;
-    if (trail && level === 'word' && (wordT.dx || wordT.dy)) {
-      this.drawTrail(ctx, w, look, total, trail, style, layout, wordSpec, word, t, alpha);
+    const span = Math.max(word.end - word.start, 0.05);
+    const entering = t >= word.start && t < word.start + Math.min(wordSpec.duration || 0.15, span / 2);
+    if (trail && level === 'word' && entering && (wordT.dx || wordT.dy)) {
+      this.drawTrail(ctx, w, look, total, wordT, trail, style, layout, wordSpec, word, t, alpha);
     }
 
     ctx.save();
@@ -458,7 +460,7 @@ export class CaptionRenderer {
   }
 
   /** Ghosts of a sliding word, further back along its slide and fainter the further back. */
-  drawTrail(ctx, w, look, total, trail, style, layout, wordSpec, word, t, alpha) {
+  drawTrail(ctx, w, look, total, slide, trail, style, layout, wordSpec, word, t, alpha) {
     const wcx = w.x + w.w / 2, wcy = w.y;
     const spacing = layout.letterSpacing * (w.fontSize / layout.fontSize);
     const scale = total.scale * look.scale;
@@ -469,7 +471,8 @@ export class CaptionRenderer {
       const f = 1 + k * trail.spacing;
       ctx.save();
       ctx.globalAlpha *= alpha * trail.alpha * (1 - k / (trail.ghosts + 1));
-      ctx.translate(wcx + total.dx * f, wcy + total.dy * f);
+      // Further back along the slide only; any shake on top stays as it is.
+      ctx.translate(wcx + total.dx + slide.dx * (f - 1), wcy + total.dy + slide.dy * (f - 1));
       if (total.rotate) ctx.rotate(total.rotate);
       ctx.scale(scale, scale);
       ctx.translate(-wcx, -wcy);
