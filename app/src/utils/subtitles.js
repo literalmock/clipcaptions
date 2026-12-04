@@ -1,7 +1,7 @@
 // Caption list helpers for the editor. Styling lives in the shared engine;
 // a caption carries only timing, text, words and an optional style override.
 
-import { captionsToSrt, captionsFromSrt } from '@caption-engine';
+import { captionsToSrt } from '@caption-engine';
 
 export const normalizeToLatin = (value) =>
   String(value || '')
@@ -33,9 +33,6 @@ export const normalizeSubtitle = (subtitle, index = 0) => {
 };
 
 export const subtitlesToSrt = (subtitles) => captionsToSrt(subtitles);
-
-export const parseSrtToSubtitles = (srtContent) =>
-  captionsFromSrt(srtContent).map((c, i) => normalizeSubtitle({ ...c, id: i + 1 }, i));
 
 /**
  * Splits a caption before word `wordIdx`, returning the two halves, or null

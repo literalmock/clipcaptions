@@ -140,12 +140,11 @@ export function fromStored(videoDoc) {
   if (stored.length) {
     source = 'captions';
     captions = stored;
-  } else if (v.subtitleSrt && captionsFromSrt(v.subtitleSrt).length) {
-    source = 'srt';
-    captions = captionsFromSrt(v.subtitleSrt);
-  } else if (seedCaptions(v.transcription, SEED_DURATION).length) {
-    source = 'transcript';
-    captions = seedCaptions(v.transcription, SEED_DURATION);
+  } else {
+    const fromSrt = captionsFromSrt(v.subtitleSrt);
+    const seeded = fromSrt.length ? [] : seedCaptions(v.transcription, SEED_DURATION);
+    if (fromSrt.length) { source = 'srt'; captions = fromSrt; }
+    else if (seeded.length) { source = 'transcript'; captions = seeded; }
   }
 
   // Older projects stored the same style on every caption, which would

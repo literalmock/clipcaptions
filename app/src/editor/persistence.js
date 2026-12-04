@@ -28,8 +28,8 @@ const keyOf = (subtitles, captionStyle) => JSON.stringify([subtitles, captionSty
  *   `flush` saves now if anything is pending and resolves true once the
  *   server holds the latest state.
  */
-export function useAutosave({ videoId, subtitles, captionStyle, ready, migrated = false }) {
-  const docKey = useMemo(() => keyOf(subtitles, captionStyle), [subtitles, captionStyle]);
+export function useAutosave({ videoId, captions, captionStyle, ready, migrated = false }) {
+  const docKey = useMemo(() => keyOf(captions, captionStyle), [captions, captionStyle]);
 
   // What the server holds. The document the editor opened with is already
   // saved, unless loading migrated it: then the server holds an older shape
@@ -39,13 +39,13 @@ export function useAutosave({ videoId, subtitles, captionStyle, ready, migrated 
   const [request, setRequest] = useState('idle'); // idle | saving | error
 
   // Callbacks run outside render, so they read the latest values from refs.
-  const latestRef = useRef({ subtitles, captionStyle, key: docKey });
+  const latestRef = useRef({ captions, captionStyle, key: docKey });
   const savedKeyRef = useRef(null);
   const inflightRef = useRef(null);
   const timerRef = useRef(null);
   const retryRef = useRef(null);
 
-  useEffect(() => { latestRef.current = { subtitles, captionStyle, key: docKey }; });
+  useEffect(() => { latestRef.current = { captions, captionStyle, key: docKey }; });
   useEffect(() => {
     if (savedKeyRef.current === null && savedKey !== null) savedKeyRef.current = savedKey;
   }, [savedKey]);
@@ -61,7 +61,7 @@ export function useAutosave({ videoId, subtitles, captionStyle, ready, migrated 
     if (inflightRef.current) await inflightRef.current;
 
     while (dirty()) {
-      const { subtitles: s, captionStyle: c, key } = latestRef.current;
+      const { captions: s, captionStyle: c, key } = latestRef.current;
       setRequest('saving');
       const run = api.post('/video/save-subtitles', buildSavePayload(videoId, s, c)).then(
         () => { savedKeyRef.current = key; setSavedKey(key); return true; },

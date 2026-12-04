@@ -36,7 +36,6 @@ import { Captions, SlidersHorizontal, ChevronLeft, Keyboard, Undo2, Redo2, Info 
 import {
   normalizeSubtitle,
   normalizeToLatin,
-  parseSrtToSubtitles,
   splitCaptionAt,
 } from '../utils/subtitles';
 import {
@@ -52,6 +51,8 @@ import {
   moveCaption,
   trimCaption,
   fromStored,
+  captionDocument,
+  captionsFromSrt,
   SEED_DURATION,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
@@ -161,7 +162,7 @@ const VideoEditor = () => {
      holds the old version, so it starts unsaved and autosave sends it. */
   const docReady = !loading && Boolean(video) && video.status !== 'failed' && !needsDurationSync;
   const { status: saveStatus, flush: flushSave } = useAutosave({
-    videoId: video?._id, subtitles, captionStyle, ready: docReady, migrated: loadedMigrated,
+    videoId: video?._id, captions: subtitles, captionStyle, ready: docReady, migrated: loadedMigrated,
   });
   const { undo, redo, canUndo, canRedo } = useHistory({
     subtitles, captionStyle, setSubtitles, setCaptionStyle, ready: docReady,
@@ -625,7 +626,7 @@ const VideoEditor = () => {
           if (data.video.status === 'completed') {
             clearInterval(poll);
             setRetranscribing(false);
-            const parsed = data.video.subtitleSrt ? parseSrtToSubtitles(data.video.subtitleSrt) : [];
+            const parsed = captionDocument(captionsFromSrt(data.video.subtitleSrt));
             setSubtitles(parsed);
             setSelectedId(parsed[0]?.id || null);
           } else if (data.video.status === 'failed') {
