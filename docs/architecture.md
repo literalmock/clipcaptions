@@ -40,6 +40,7 @@ worker. Everything below explains why it exists and how it is built.
 | Concern | Module |
 |---------|--------|
 | Word timestamps to caption blocks and line breaks | `grouping.js` |
+| Caption edits that keep words, timing and ids consistent | `captionDocument.js` |
 | Template catalogue | `templates.js` |
 | Flat overrides merged into a resolved style | `style.js` |
 | Safe zones and anchors per aspect ratio | `placement.js` |

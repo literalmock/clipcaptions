@@ -74,3 +74,27 @@ test('a moved caption stays at its new time when the words are regrouped', () =>
   assert.equal(second.start, 6);
   assert.deepEqual(second.words.map((x) => [x.word, x.start, x.end]), [['second', 6, 6.5], ['one', 6.5, 7]]);
 });
+
+test('every edit leaves words inside their caption, even ones that started outside it', () => {
+  const doc = captionDocument([
+    { id: 'a', start: 1, end: 2, text: 'early late', words: [w('early', 0.8, 1.2), w('late', 1.5, 2.3)] },
+  ]);
+  const inside = (c) => c.words.every((x) => x.start >= c.start && x.end <= c.end && x.start <= x.end);
+  assert.ok(inside(doc[0]));
+  assert.ok(inside(moveCaption(doc, 'a', 4)[0]));
+  assert.ok(inside(moveCaption([{ id: 'r', start: 1, end: 2, text: 'raw', words: [w('raw', 0.5, 2.5)] }], 'r', 3)[0]));
+});
+
+test('edits leave a caption without words without a words key', () => {
+  const doc = [{ id: 'a', start: 1, end: 2, text: 'plain' }];
+  assert.equal('words' in moveCaption(doc, 'a', 3)[0], false);
+  assert.equal('words' in trimCaption(doc, 'a', 'end', 1.5)[0], false);
+});
+
+test('captions that start together are ordered by end, as sortCaptions does', () => {
+  const doc = moveCaption([
+    { id: 'long', start: 0, end: 3, text: 'l' },
+    { id: 'short', start: 5, end: 6, text: 's' },
+  ], 'short', 0);
+  assert.deepEqual(doc.map((c) => c.id), ['short', 'long']);
+});
