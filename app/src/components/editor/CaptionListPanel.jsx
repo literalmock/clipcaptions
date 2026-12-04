@@ -14,7 +14,9 @@ import {
   Trash2, PanelLeftClose, PanelLeftOpen, Zap, Sparkles,
   Scissors, ChevronUp, ChevronDown as ChevronDn, Edit3,
 } from 'lucide-react';
+import { pickKeywords } from '@caption-engine';
 import { splitCaptionAt } from '../../utils/subtitles';
+import './captionKeywords.css';
 
 // Caption timing is edited to the hundredth, so it is shown to the hundredth.
 const fmt = (s) => {
@@ -29,7 +31,7 @@ const fmt = (s) => {
    CONTEXT MENU
 ════════════════════════════════════════════════════════════ */
 const ContextMenu = ({
-  x, y, word, wordIdx, sub,
+  x, y, word, wordIdx, sub, autoKeywords = false,
   onClose, onUpdateSubtitle, onSelectSubtitle, onEditClick, onDelete,
   onMergeToPrev, onMergeToNext,
 }) => {
@@ -46,14 +48,21 @@ const ContextMenu = ({
     };
   }, [onClose]);
 
+  // With automatic keywords on, a word with no effect of its own may be
+  // highlighted anyway. Turning a highlight off then stores 'none', so the
+  // automatic pick doesn't bring it back.
+  const autoPicked = autoKeywords && !word?.effect && pickKeywords(sub.words || []).has(wordIdx);
+
   /* Toggle word-level effect */
   const setWordEffect = useCallback((effect) => {
+    const on = effect === 'emphasize' ? word?.effect === 'emphasize' || autoPicked : word?.effect === effect;
+    const off = autoKeywords ? 'none' : null;
     const newWords = (sub.words || []).map((w, i) =>
-      i === wordIdx ? { ...w, effect: w.effect === effect ? null : effect } : w
+      i === wordIdx ? { ...w, effect: on ? off : effect } : w
     );
     onUpdateSubtitle(sub.id, { words: newWords });
     onClose();
-  }, [sub, wordIdx, onUpdateSubtitle, onClose]);
+  }, [sub, word, wordIdx, autoKeywords, autoPicked, onUpdateSubtitle, onClose]);
 
   /* Split caption at wordIdx */
   const handleSplit = useCallback(() => {
@@ -74,7 +83,7 @@ const ContextMenu = ({
     onClose();
   }, [sub.id, wordIdx, onMergeToNext, onClose]);
 
-  const isEmphasized = word?.effect === 'emphasize';
+  const isEmphasized = word?.effect === 'emphasize' || autoPicked;
   const isSpotlit    = word?.effect === 'spotlight';
   const wordCount    = sub.words?.length ?? 0;
 
@@ -82,7 +91,7 @@ const ContextMenu = ({
     {
       icon: <Zap size={13} />,
       label: isEmphasized ? '✓ Emphasize' : 'Emphasize',
-      sublabel: 'Make this word stand out',
+      sublabel: autoPicked ? 'Picked automatically. Click to turn off' : 'Make this word stand out',
       color: '#a3ff12', active: isEmphasized,
       onClick: () => setWordEffect('emphasize'),
     },
@@ -190,6 +199,7 @@ const CaptionListPanel = ({
   onRechunk,
   collapsed,
   onToggleCollapse,
+  autoKeywords = false,
 }) => {
   const listRef         = useRef(null);
   const toolsBtnRef     = useRef(null);
@@ -392,10 +402,11 @@ const CaptionListPanel = ({
                 <div className="caption-text-body"
                      onDoubleClick={(e) => { e.stopPropagation(); beginEdit(sub); }}>
                   {words
-                    ? words.map((w, wi) => {
+                    ? (() => { const picks = autoKeywords ? pickKeywords(words) : null; return words.map((w, wi) => {
                         const isCurrent  = isActive && wi === activeWordIndex;
                         const isSpoken   = isActive && wi < activeWordIndex;
-                        const eff        = w.effect;
+                        const auto       = !w.effect && Boolean(picks?.has(wi));
+                        const eff        = w.effect === 'none' ? null : (w.effect || (auto ? 'emphasize' : null));
                         const isHovered  = hoveredWord?.subId === sub.id && hoveredWord?.wordIdx === wi;
 
                         return (
@@ -408,8 +419,9 @@ const CaptionListPanel = ({
                               isActive && !isCurrent && !isSpoken && 'is-next',
                               isHovered && !eff && 'is-hover',
                               eff && `fx-${eff}`,
+                              auto && 'fx-auto',
                             ].filter(Boolean).join(' ')}
-                            title="Right-click for effects"
+                            title={auto ? 'Keyword picked automatically. Right-click to change' : 'Right-click for effects'}
                             onMouseEnter={() => handleWordMouseEnter(wi, sub)}
                             onMouseLeave={handleWordMouseLeave}
                             onContextMenu={(e) => handleWordRightClick(e, w, wi, sub)}
@@ -417,7 +429,7 @@ const CaptionListPanel = ({
                             {w.word}
                           </span>
                         );
-                      })
+                      }); })()
                     : <span>{sub.text}</span>
                   }
                 </div>
@@ -459,6 +471,7 @@ const CaptionListPanel = ({
           word={contextMenu.word}
           wordIdx={contextMenu.wordIdx}
           sub={contextMenu.sub}
+          autoKeywords={autoKeywords}
           onClose={closeMenu}
           onUpdateSubtitle={onUpdateSubtitle}
           onSelectSubtitle={onSelectSubtitle}

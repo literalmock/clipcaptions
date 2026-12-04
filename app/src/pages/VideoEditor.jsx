@@ -54,6 +54,7 @@ import {
   captionDocument,
   captionsFromSrt,
   SEED_DURATION,
+  resolveStyle,
 } from '@caption-engine';
 import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
@@ -893,6 +894,7 @@ const VideoEditor = () => {
             videoRef={videoRef}
             isVertical={isVertical}
             collapsed={captionsCollapsed}
+            autoKeywords={resolveStyle(captionStyle).keywords.auto}
             onToggleCollapse={() => setCaptionsCollapsed(c => !c)}
             onSelectSubtitle={(uid) => setSelectedId(uid)}
             onAddSubtitle={addSubtitle}
