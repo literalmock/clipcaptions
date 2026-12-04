@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'voltage']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'voltage', 'marker']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -345,4 +345,25 @@ test('voltage draws emphasised words in its second colour', () => {
   const second = hexRgb(style.emphasis.emphasize.color);
   const word = [{ id: 'w', start: 0, end: 2, text: 'HELLO', words: [{ word: 'HELLO', start: 0, end: 2, effect: 'emphasize' }] }];
   assert.ok(find(render({ template: 'voltage' }, word), second, 16).n > 200, 'emphasised word in the second colour');
+});
+
+// ── Marker: a bright pill behind the spoken word ───────────────────────────
+
+test('marker: the pill sits behind the active word only and moves with it', () => {
+  const pill = resolveStyle({ template: 'marker' }).highlight.active.background;
+  assert.ok(pill && pill.color, 'marker has a pill');
+  const rgb = hexRgb(pill.color);
+  // One word per line, so whose pill it is reads off the rows.
+  const two = [{ id: 'w', start: 0, end: 2, text: 'MOM POP', words: [{ word: 'MOM', start: 0, end: 1 }, { word: 'POP', start: 1, end: 2 }] }];
+  const style = { template: 'marker', wordsPerLine: 1 };
+  const first = render(style, two, 0.6);
+  const second = render(style, two, 1.6);
+  const a = find(first, rgb), b = find(second, rgb);
+  assert.ok(a.n > 500 && b.n > 500, `pill drawn (${a.n}, ${b.n})`);
+  // The other word has no pill: the second pill sits a line below the first.
+  assert.ok(b.y0 > a.y1, `pill moved down to the second word: ${a.y0}-${a.y1} then ${b.y0}-${b.y1}`);
+  // While the first word is spoken, nothing in the pill colour sits where the
+  // second word's pill will be.
+  const below = (d, fromY) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.floor(i / 4 / W) >= fromY && d[i + 3] >= 250 && Math.abs(d[i] - rgb[0]) < 12 && Math.abs(d[i + 1] - rgb[1]) < 12 && Math.abs(d[i + 2] - rgb[2]) < 12) n++; return n; };
+  assert.equal(below(first, Math.round((b.y0 + b.y1) / 2)), 0, 'no pill on the second word while the first is spoken');
 });

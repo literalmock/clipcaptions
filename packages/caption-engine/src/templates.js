@@ -350,6 +350,34 @@ export const TEMPLATES = {
       spotlight: { color: '#FF2EC4', weight: 400, glow: 0.6, scale: 1.06, italic: false },
     },
   },
+
+  // A highlighter pen: a bright pill jumps to each word as it is spoken,
+  // with the word in dark ink on it.
+  marker: {
+    id: 'marker',
+    name: 'Marker',
+    tags: ['Pill', 'Chunky'],
+    font: { family: 'Titan One', weight: 400, size: 58, transform: 'uppercase', letterSpacing: 0, lineHeight: 1.36 },
+    color: '#FFFFFF',
+    stroke: { color: '#111111', width: 3 },
+    shadow: { color: 'rgba(0,0,0,0.6)', blur: 8, x: 0, y: 3 },
+    layout: { maxWidth: 0.88, maxLines: 2, wordSpacing: 0.42 },
+    position: { preset: 'custom', x: 0.5, y: 0.72 },
+    highlight: {
+      mode: 'active',
+      active: { color: '#141414', background: { color: '#C6FF3D', radius: 22, padding: { x: 16, y: 8 } }, scale: 1.04 },
+      transition: 0.08,
+    },
+    animation: {
+      line: { in: 'pop', out: 'fade', duration: 0.14, easing: 'easeOutBack' },
+      word: { in: 'none', duration: 0.1 },
+    },
+    emphasis: {
+      // Readable both on the video and on the lime pill when spoken.
+      emphasize: { color: '#FF4D6D', weight: 400, glow: 0, scale: 1.06, italic: false },
+      spotlight: { color: '#FF9F1C', weight: 400, glow: 0, scale: 1.06, italic: false },
+    },
+  },
 };
 
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
