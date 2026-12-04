@@ -104,6 +104,8 @@ export function extrusionColor(style, wordColor) {
 
 // Each ghost block ahead of a typewriter cursor is this much fainter.
 const CURSOR_GHOST_FADE = 0.45;
+// Opacity a typewriter letter starts at when the word sets typeFade.
+const TYPE_FADE_FROM = 0.35;
 
 // With automatic keywords on, a caption's keywords are drawn as emphasised
 // words, coloured in turn from the style's keyword colours by their slot.
@@ -495,8 +497,8 @@ export class CaptionRenderer {
 
   /**
    * A typewriter's block cursor after the last typed letter of the word being
-   * typed. While letters are still to come, fainter ghost blocks run ahead of
-   * it where they will land.
+   * typed. While the word is still being typed, fainter ghost blocks trail
+   * back over the letters just typed.
    */
   drawCursor(ctx, w, spacing, wordSpec, word, t, textColor) {
     const cursor = wordSpec.cursor;
@@ -507,15 +509,15 @@ export class CaptionRenderer {
     const typed = Math.max(0, Math.min(n, Math.floor((t - word.start) / per) + 1));
     const typedW = typed ? ctx.measureText(chars.slice(0, typed).join('')).width + spacing * typed : 0;
     const bw = ctx.measureText('M').width;
-    const bh = w.fontSize * 0.92;
-    // Ghosts only where letters are still to come.
-    const ghosts = Math.min(cursor.ghosts, n - typed);
+    const bh = w.fontSize * (cursor.height || 0.92);
+    // Ghosts only while typing, and only over letters already typed.
+    const ghosts = typed < n ? Math.min(cursor.ghosts, typed) : 0;
     ctx.save();
     ctx.fillStyle = cursor.color || textColor;
     for (let k = ghosts; k >= 0; k--) {
       ctx.save();
       ctx.globalAlpha *= cursor.alpha * Math.pow(CURSOR_GHOST_FADE, k);
-      ctx.fillRect(w.x + typedW + k * (bw + spacing), w.y - bh / 2, bw, bh);
+      ctx.fillRect(w.x + typedW - k * (bw + spacing), w.y - bh / 2, bw, bh);
       ctx.restore();
     }
     ctx.restore();
@@ -606,6 +608,12 @@ export class CaptionRenderer {
           ctx.translate(ccx + tr.dx, w.y + tr.dy);
           ctx.scale(tr.scale, tr.scale);
           ctx.translate(-ccx, -w.y);
+          draw(ch, x, w.y);
+          ctx.restore();
+        } else if (wordSpec.typeFade > 0) {
+          // The letter just typed comes in grey and turns white.
+          ctx.save();
+          ctx.globalAlpha *= lerp(TYPE_FADE_FROM, 1, clamp((t - cStart) / wordSpec.typeFade, 0, 1));
           draw(ch, x, w.y);
           ctx.restore();
         } else {

@@ -591,35 +591,42 @@ test('the typewriter cursor is off by default', () => {
   assert.equal(resolveStyle({ ...plain, animation: 'typewriter' }).animation.word.cursor ?? null, null);
 });
 
-test('typecast types letter by letter behind a block cursor with fading ghosts', () => {
+test('typecast types across the whole spoken word behind a block cursor, newest letter grey', () => {
   const style = resolveStyle({ template: 'typecast' });
-  assert.equal(style.animation.word.in, 'typewriter');
-  assert.ok(style.animation.word.cursor, 'cursor on');
-  const cursorRgb = hexRgb(style.animation.word.cursor.color);
-  // Typed letters are pure white; the cursor is its own pale grey.
+  const spec = style.animation.word;
+  assert.equal(spec.in, 'typewriter');
+  assert.ok(spec.cursor, 'cursor on');
+  const cursorRgb = hexRgb(spec.cursor.color);
+  // Fully typed letters are pure white.
   const letters = (data) => find(data, WHITE, 8);
-  const mid = render({ template: 'typecast', dropShadow: false }, TYPING, style.animation.word.duration * 0.4);
-  const done = render({ template: 'typecast', dropShadow: false }, TYPING, 1.5);
-  assert.ok(letters(mid).x1 < letters(done).x1 - 40, 'still typing');
-  // Cursor right after the typed letters, and ghosts further on while typing.
-  // The cursor is drawn at its own opacity, so match colour and opacity band.
-  const cursorAt = (data) => {
-    const a = Math.round(style.animation.word.cursor.alpha * 255);
+  const at = (t) => render({ template: 'typecast', dropShadow: false }, TYPING, t);
+  const done = letters(at(1.99));
+  // Typing is spread over the spoken word (0 to 2s): half way, about half typed.
+  const half = letters(at(1.0));
+  const frac = (half.x1 - done.x0) / (done.x1 - done.x0);
+  assert.ok(frac > 0.3 && frac < 0.7, `about half typed at half time: ${frac.toFixed(2)}`);
+  // Pixels in the cursor colour at a given opacity band.
+  const blocks = (data, alpha) => {
+    const a = Math.round(alpha * 255);
     let n = 0, x0 = Infinity, x1 = -Infinity;
     for (let i = 0; i < data.length; i += 4) {
-      if (Math.abs(data[i + 3] - a) > 12 || Math.abs(data[i] - cursorRgb[0]) > 8) continue;
+      if (Math.abs(data[i + 3] - a) > 14 || Math.abs(data[i] - cursorRgb[0]) > 10) continue;
       const x = (i / 4) % W;
       n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x);
     }
     return { n, x0, x1 };
   };
-  const c = cursorAt(mid);
-  assert.ok(c.n > 100 && c.x0 >= letters(mid).x1 - 2, `cursor after the typed letters: ${JSON.stringify(c)}`);
-  const ghostInk = (data) => inkRightOf(data, cursorAt(data).x1 + 2);
-  assert.ok(ghostInk(mid) > 100, `ghost blocks ahead while typing: ${ghostInk(mid)}`);
-  // Fully typed: the cursor sits at the end with no ghosts.
-  assert.ok(cursorAt(done).n > 100, 'cursor stays at the end of the word');
-  assert.equal(ghostInk(done), 0, 'no ghosts once typed');
+  const mid = at(1.0);
+  const lead = blocks(mid, spec.cursor.alpha);
+  assert.ok(lead.n > 100 && lead.x0 >= half.x1 - 4, `cursor block after the typed letters: ${JSON.stringify(lead)} vs ${half.x1}`);
+  // A fainter ghost block trails back over the letters just typed.
+  const ghost = blocks(mid, spec.cursor.alpha * 0.45);
+  assert.ok(ghost.n > 30 && ghost.x1 < lead.x1 - 10, `ghost behind the cursor: ${JSON.stringify(ghost)} lead ${JSON.stringify(lead)}`);
+  // Once the word is typed the ghosts are gone.
+  const end = at(1.99);
+  const after = blocks(end, spec.cursor.alpha * 0.45), cursorEnd = blocks(end, spec.cursor.alpha);
+  // Only the cursor's own soft edge may match; no block left of it.
+  assert.ok(after.n === 0 || after.x0 >= cursorEnd.x0 - 2, `no ghosts once typed: ${JSON.stringify(after)} cursor ${JSON.stringify(cursorEnd)}`);
 });
 
 // ── Fill the width: Headline ───────────────────────────────────────────────

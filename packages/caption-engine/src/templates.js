@@ -68,7 +68,7 @@ export const BASE_STYLE = {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
     // trail: { ghosts, spacing, alpha } fading copies behind a word while it
     // slides in (a motion blur); null = off. Word-level entries only.
-    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null, cursor: null },
+    word: { in: 'none', out: 'none', duration: 0.12, easing: 'easeOutBack', level: 'word', trail: null, cursor: null, typeFade: 0 },
     active: { effect: 'none', amount: 0.06 },
   },
   emphasis: {
@@ -460,16 +460,22 @@ export const TEMPLATES = {
     tags: ['Typewriter', 'Mono'],
     font: { family: 'IBM Plex Mono', weight: 600, size: 38, letterSpacing: 0, lineHeight: 1.25 },
     color: '#FFFFFF',
-    shadow: { color: 'rgba(0,0,0,0.75)', blur: 10, x: 0, y: 2 },
+    // A soft white bloom around the letters over a tight dark shadow.
+    shadow: [
+      { color: 'rgba(255,255,255,0.45)', blur: 14, x: 0, y: 0 },
+      { color: 'rgba(0,0,0,0.8)', blur: 4, x: 0, y: 2 },
+    ],
     layout: { maxWidth: 0.86, maxLines: 2, wordSpacing: 0.6 },
     position: { preset: 'custom', x: 0.5, y: 0.72 },
     highlight: { mode: 'none' },
     animation: {
       line: { in: 'none', out: 'fade', duration: 0.12 },
-      word: { in: 'typewriter', out: 'none', duration: 0.32, level: 'char', cursor: { color: '#E8E8E8', alpha: 0.85, ghosts: 2 } },
+      // A long duration types each word across the whole time it is spoken.
+      word: { in: 'typewriter', out: 'none', duration: 10, level: 'char', typeFade: 0.12, cursor: { color: '#EDEDED', alpha: 0.85, ghosts: 1, height: 1.15 } },
     },
     grouping: { maxWords: 6, minWords: 2, maxChars: 34, singleWords: false },
   },
+
 
   // Magazine headline: one or two words at a time in a tall serif, each line
   // grown to span the frame, stacked tight in red.
