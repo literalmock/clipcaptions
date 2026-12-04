@@ -5,6 +5,7 @@ import { visibleCaptionsAt, activeWordIndexAt } from './timing.js';
 import { transformAt, activeEffectAt, combine, IDENTITY } from './animation.js';
 import { ease } from './easing.js';
 import { wordsOf } from './words.js';
+import { pickKeywords } from './keywords.js';
 import { clamp, lerp } from './units.js';
 
 function parseColor(color) {
@@ -99,6 +100,26 @@ function extrusionOffset(style, fontSize) {
 /** The colour an extrusion's side is drawn in behind a word of `wordColor`. */
 export function extrusionColor(style, wordColor) {
   return style.extrusion?.color || mixColor(wordColor || style.color, '#000000', EXTRUSION_SHADE);
+}
+
+// With automatic keywords on, a caption's keywords are drawn as emphasised
+// words, coloured in turn from the style's keyword colours. Cached per words
+// array and keyword setting, so a frame doesn't re-score its caption.
+const keywordCache = new WeakMap();
+function withKeywords(words, style) {
+  const kw = style.keywords;
+  if (!kw?.auto) return words;
+  const cached = keywordCache.get(words);
+  if (cached?.kw === kw) return cached.out;
+  const picks = [...pickKeywords(words)];
+  const out = words.map((w, i) => {
+    const n = picks.indexOf(i);
+    if (n < 0) return w;
+    const color = kw.colors.length ? kw.colors[n % kw.colors.length] : null;
+    return { ...w, effect: w.effect === 'spotlight' ? 'spotlight' : 'emphasize', keywordColor: color };
+  });
+  keywordCache.set(words, { kw, out });
+  return out;
 }
 
 export class CaptionRenderer {
@@ -211,7 +232,7 @@ export class CaptionRenderer {
   }
 
   drawCaption(ctx, caption, style, t, viewport, visibleEnd) {
-    const words = wordsOf(caption);
+    const words = withKeywords(wordsOf(caption), style);
     const activeIdx = activeWordIndexAt(words, t);
     const revealed = activeIdx + 1;
     const layout = this.layoutFor(ctx, caption, style, viewport, revealed);
@@ -265,7 +286,8 @@ export class CaptionRenderer {
     const isActive = w.idx === activeIdx;
     const isSpoken = w.idx < activeIdx;
     const base = { color: style.color, weight: w.weight, italic: w.italic, opacity: 1, scale: 1, underline: style.font.underline, background: null, karaoke: 0 };
-    const effect = word.effect === 'emphasize' || word.effect === 'spotlight' ? style.emphasis[word.effect] : null;
+    const emphasis = word.effect === 'emphasize' || word.effect === 'spotlight' ? style.emphasis[word.effect] : null;
+    const effect = emphasis && word.keywordColor ? { ...emphasis, color: word.keywordColor } : emphasis;
 
     if (h.mode !== 'none') {
       const activeColor = h.active.color || style.color;

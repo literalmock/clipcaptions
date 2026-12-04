@@ -105,7 +105,7 @@ const opaqueRows = (data) => {
 };
 
 test('the premium templates are in the template list', () => {
-  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight']) assert.ok(TEMPLATE_IDS.includes(id), id);
+  for (const id of ['slab', 'ledge', 'pulse', 'drift', 'spotlight', 'spark']) assert.ok(TEMPLATE_IDS.includes(id), id);
 });
 
 // A family node-canvas doesn't know silently falls back to sans-serif, and
@@ -513,4 +513,37 @@ test('word reveal: a word arrives dim as it is spoken, then brightens; later wor
   // Midway it is between the two.
   const mid = peakAlpha(render(style, TWO, spec.duration / 2), 'left');
   assert.ok(mid > dim + 20 && mid < 250, `HELLO brightening: ${mid}`);
+});
+
+// ── Spark: glowing caps, keywords picked automatically in turn ─────────────
+
+const ACCURACY = (effects = {}) => [{ id: 'k', start: 0, end: 2.5, text: 'our accuracy is above 90%', words:
+  'our accuracy is above 90%'.split(' ').map((word, i) => ({ word, start: i * 0.4, end: i * 0.4 + 0.4, ...(effects[i] ? { effect: effects[i] } : {}) })) }];
+
+test('spark colours its keywords automatically, alternating colours', () => {
+  const style = resolveStyle({ template: 'spark' });
+  assert.equal(style.keywords.auto, true);
+  const [first, second] = style.keywords.colors.map(hexRgb);
+  const data = render({ template: 'spark', dropShadow: false }, ACCURACY(), 2.4);
+  assert.ok(find(data, first, 20).n > 150, 'first keyword (ACCURACY) in the first colour');
+  assert.ok(find(data, second, 20).n > 150, 'second keyword (90%) in the second colour');
+});
+
+test('spark: a word the creator unpicks stays plain, one they pick is coloured', () => {
+  const style = resolveStyle({ template: 'spark' });
+  const [first, second] = style.keywords.colors.map(hexRgb);
+  // ACCURACY unpicked: 90% is now the first keyword, and nothing is in the second colour.
+  const unpicked = render({ template: 'spark', dropShadow: false }, ACCURACY({ 1: 'none' }), 2.4);
+  assert.equal(find(unpicked, second, 20).n, 0, 'no second keyword');
+  assert.ok(find(unpicked, first, 20).n > 50, '90% takes the first colour');
+  // Picking IS as well gives three keywords, so the first colour returns for 90%.
+  const plainCount = find(render({ template: 'spark', dropShadow: false }, ACCURACY(), 2.4), first, 20).n;
+  const withIs = find(render({ template: 'spark', dropShadow: false }, ACCURACY({ 2: 'emphasize' }), 2.4), first, 20).n;
+  assert.ok(withIs > plainCount + 50, `picked word adds to the coloured words: ${plainCount} -> ${withIs}`);
+});
+
+test('without automatic keywords, unmarked words stay plain', () => {
+  const data = render({ ...plain, fontSize: 60 }, ACCURACY(), 2.4);
+  const emph = hexRgb(resolveStyle(plain).emphasis.emphasize.color);
+  assert.equal(find(data, emph, 20).n, 0);
 });

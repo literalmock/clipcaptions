@@ -57,6 +57,10 @@ export const BASE_STYLE = {
     upcoming: { color: null, opacity: 1, weight: null },
     transition: 0.08,
   },
+  // Automatic keywords (see keywords.js): when auto is on, the words that
+  // carry each caption are drawn like emphasised words, in these colours in
+  // turn (empty = the emphasis colour).
+  keywords: { auto: false, colors: [] },
   animation: {
     line: { in: 'fade', out: 'fade', duration: 0.16, easing: 'easeOutCubic' },
     // trail: { ghosts, spacing, alpha } fading copies behind a word while it
@@ -394,6 +398,34 @@ export const TEMPLATES = {
     },
     // Short captions, so the context is the word before and the word after.
     grouping: { maxWords: 3, minWords: 1 },
+  },
+
+  // Heavy glowing caps that breathe in word by word, with the words that
+  // carry each caption picked out automatically in green and yellow.
+  spark: {
+    id: 'spark',
+    name: 'Spark',
+    tier: 'premium',
+    tags: ['Auto keywords', 'Glow'],
+    font: { family: 'Montserrat', weight: 900, size: 46, transform: 'uppercase', letterSpacing: 1, lineHeight: 1.18 },
+    color: '#FFFFFF',
+    shadow: [
+      { color: 'rgba(255,255,255,0.55)', blur: 16, x: 0, y: 0 },
+      { color: 'rgba(0,0,0,0.55)', blur: 6, x: 0, y: 2 },
+    ],
+    layout: { maxWidth: 0.8, maxLines: 2, wordSpacing: 0.26 },
+    position: { preset: 'custom', x: 0.5, y: 0.62 },
+    highlight: { mode: 'none' },
+    animation: {
+      line: { in: 'none', out: 'fade', duration: 0.12 },
+      word: { in: 'dimIn', out: 'none', duration: 0.22, easing: 'easeOutCubic', level: 'word' },
+    },
+    emphasis: {
+      emphasize: { color: '#5CFF4D', weight: 900, glow: 0.7, scale: 1, italic: false },
+      spotlight: { color: '#E9FF3A', weight: 900, glow: 0.7, scale: 1, italic: false },
+    },
+    keywords: { auto: true, colors: ['#5CFF4D', '#E9FF3A'] },
+    grouping: { maxWords: 5, minWords: 2, maxChars: 26, singleWords: false },
   },
 };
 
