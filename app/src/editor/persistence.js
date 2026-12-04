@@ -24,11 +24,15 @@ const STORED_BEFORE_MIGRATION = 'stored-before-migration';
 const keyOf = (subtitles, captionStyle) => JSON.stringify([subtitles, captionStyle ?? null]);
 
 /**
+ * `baseline` names the version of the document the server holds. Changing it
+ * (a re-transcribe reloaded what the worker wrote) makes the document on
+ * screen the saved one, so autosave never writes an older copy back over it.
+ *
  * @returns {{ status: 'saved'|'unsaved'|'saving'|'error', flush: () => Promise<boolean> }}
  *   `flush` saves now if anything is pending and resolves true once the
  *   server holds the latest state.
  */
-export function useAutosave({ videoId, captions, captionStyle, ready, migrated = false }) {
+export function useAutosave({ videoId, captions, captionStyle, ready, migrated = false, baseline = 0 }) {
   const docKey = useMemo(() => keyOf(captions, captionStyle), [captions, captionStyle]);
 
   // What the server holds. The document the editor opened with is already
@@ -36,6 +40,11 @@ export function useAutosave({ videoId, captions, captionStyle, ready, migrated =
   // that matches nothing the editor can show, so the document starts unsaved.
   const [savedKey, setSavedKey] = useState(null);
   if (ready && savedKey === null) setSavedKey(migrated ? STORED_BEFORE_MIGRATION : docKey);
+  const [baselineSeen, setBaselineSeen] = useState(baseline);
+  if (baseline !== baselineSeen) {
+    setBaselineSeen(baseline);
+    if (ready) setSavedKey(docKey);
+  }
   const [request, setRequest] = useState('idle'); // idle | saving | error
 
   // Callbacks run outside render, so they read the latest values from refs.
@@ -46,9 +55,9 @@ export function useAutosave({ videoId, captions, captionStyle, ready, migrated =
   const retryRef = useRef(null);
 
   useEffect(() => { latestRef.current = { captions, captionStyle, key: docKey }; });
-  useEffect(() => {
-    if (savedKeyRef.current === null && savedKey !== null) savedKeyRef.current = savedKey;
-  }, [savedKey]);
+  // saveNow sets the ref with the state; this catches the first load and a
+  // new baseline, both of which set only the state.
+  useEffect(() => { savedKeyRef.current = savedKey; }, [savedKey]);
 
   const dirty = useCallback(
     () => savedKeyRef.current !== null && latestRef.current.key !== savedKeyRef.current,

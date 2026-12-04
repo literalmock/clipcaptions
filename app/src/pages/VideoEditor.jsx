@@ -106,6 +106,7 @@ const VideoEditor = () => {
   const [isPlaying,      setIsPlaying]      = useState(false);
   const [needsDurationSync, setNeedsDurationSync] = useState(false);
   const [loadedMigrated, setLoadedMigrated] = useState(false);
+  const [savedBaseline,  setSavedBaseline]  = useState(0); // bumped when the server's captions are reloaded
   const [isVertical,     setIsVertical]     = useState(false);
   const [loading,        setLoading]        = useState(true);
   const [retranscribing, setRetranscribing] = useState(false);
@@ -160,6 +161,7 @@ const VideoEditor = () => {
   const docReady = !loading && Boolean(video) && video.status !== 'failed' && !needsDurationSync;
   const { status: saveStatus, flush: flushSave } = useAutosave({
     videoId: video?._id, captions: subtitles, captionStyle, ready: docReady, migrated: loadedMigrated,
+    baseline: savedBaseline,
   });
   const { undo, redo, canUndo, canRedo } = useHistory({
     subtitles, captionStyle, setSubtitles, setCaptionStyle, ready: docReady,
@@ -487,6 +489,8 @@ const VideoEditor = () => {
     if (!video?._id || retranscribing) return;
     try {
       setRetranscribing(true);
+      // Nothing may still be waiting to save once the worker starts writing.
+      await flushSave();
       await api.post(`/video/${video._id}/retranscribe`, {});
       const poll = setInterval(async () => {
         try {
@@ -497,9 +501,12 @@ const VideoEditor = () => {
             // The worker saved word-level captions; load those like opening
             // the editor does. Rebuilding from the SRT dropped every word's
             // timing, so word effects, keywords and word animations stopped.
+            // They are what the server holds, so they become the saved
+            // baseline: autosave must not write the old captions back.
             const parsed = fromStored(data.video).captions;
             setSubtitles(parsed);
             setSelectedId(parsed[0]?.id || null);
+            setSavedBaseline((n) => n + 1);
           } else if (data.video.status === 'failed') {
             clearInterval(poll);
             setRetranscribing(false);
@@ -511,7 +518,7 @@ const VideoEditor = () => {
       setRetranscribing(false);
       setError(err.response?.data?.message || 'Failed to start re-transcription');
     }
-  }, [video, retranscribing, setError]);
+  }, [video, retranscribing, setError, flushSave]);
 
   /* ── Exports ─────────────────────────────────────────────────────────── */
   const handleExportSRT = useCallback(() => {
