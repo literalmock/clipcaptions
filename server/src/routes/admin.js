@@ -3,29 +3,26 @@ import InviteCode from '../models/InviteCode.js';
 import BetaUser from '../models/BetaUser.js';
 import Waitlist from '../models/Waitlist.js';
 import Feedback from '../models/Feedback.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
+import UsageEvent, { EVENT_TYPES } from '../models/UsageEvent.js';
+import {
+  getOverview, listUsers, getUser, updateUser, setPlan, listFeedback, updateFeedback,
+} from '../controllers/adminController.js';
 
 const router = express.Router();
 
-/**
- * Admin Authentication Middleware
- * Validates x-admin-secret header against process.env.ADMIN_SECRET
- */
-const requireAdmin = (req, res, next) => {
-  const secret = process.env.ADMIN_SECRET;
-  if (!secret) {
-    console.error('ADMIN_SECRET not configured in environment variables');
-    return res.status(500).json({ success: false, message: 'Server configuration error.' });
-  }
-
-  const providedSecret = req.headers['x-admin-secret'];
-  if (!providedSecret || providedSecret !== secret) {
-    return res.status(401).json({ success: false, message: 'Unauthorized. Admin access required.' });
-  }
-
-  next();
-};
-
+// Every admin route needs a signed-in account with the admin role (see middleware/requireAdmin.js).
 router.use(requireAdmin);
+
+// Lets the app ask "am I an admin?" (requireAdmin already answered by now).
+router.get('/me', (req, res) => res.json({ success: true, admin: true, email: req.adminUser.email }));
+router.get('/overview', getOverview);
+router.get('/users', listUsers);
+router.get('/users/:email', getUser);
+router.patch('/users/:email', updateUser);
+router.post('/users/:email/plan', setPlan);
+router.get('/feedback', listFeedback);
+router.patch('/feedback/:id', updateFeedback);
 
 /**
  * GET /api/admin/stats
@@ -119,28 +116,40 @@ router.get('/waitlist', async (req, res) => {
 });
 
 /**
- * GET /api/admin/users
- * List beta users
+ * GET /api/admin/events
+ * The usage event log, newest first.
+ *   ?email=     one account
+ *   ?type=      one type, or a prefix like "transcribe" / "export"
+ *   ?videoId=   one video
+ *   ?since=     ISO date, inclusive
+ *   ?before=    ISO date cursor: pass the last row's createdAt to get the next page
+ *   ?limit=     1–200 (default 50)
  */
-router.get('/users', async (req, res) => {
+router.get('/events', async (req, res) => {
   try {
-    const users = await BetaUser.find().sort({ lastActiveAt: -1 }).limit(100);
-    res.json({ success: true, users });
+    const { email, type, videoId, since, before } = req.query;
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const q = {};
+    if (email) q.email = String(email).toLowerCase().trim();
+    if (type) {
+      const t = String(type);
+      q.type = EVENT_TYPES.includes(t) ? t : { $in: EVENT_TYPES.filter((x) => x.startsWith(`${t}.`) || x === t) };
+    }
+    if (videoId) q.videoId = videoId;
+    if (since || before) {
+      q.createdAt = {};
+      if (since) q.createdAt.$gte = new Date(since);
+      if (before) q.createdAt.$lt = new Date(before);
+    }
+    const events = await UsageEvent.find(q).sort({ createdAt: -1 }).limit(limit).lean();
+    res.json({
+      success: true,
+      count: events.length,
+      next: events.length === limit ? events[events.length - 1].createdAt : null,
+      events,
+    });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-/**
- * GET /api/admin/feedback
- * List feedback submissions
- */
-router.get('/feedback', async (req, res) => {
-  try {
-    const feedback = await Feedback.find().sort({ createdAt: -1 }).limit(100);
-    res.json({ success: true, feedback });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(400).json({ success: false, message: err.message });
   }
 });
 

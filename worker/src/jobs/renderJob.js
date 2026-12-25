@@ -6,6 +6,7 @@ import { burnSubtitles } from '../pipeline/burnSubtitles.js';
 import { renderCaptionsWithFallback, probeVideo } from '../pipeline/renderCaptions.js';
 import { uploadProcessed } from '../pipeline/upload.js';
 import { cleanup } from '../utils/cleanup.js';
+import { recordEvent } from '../utils/usageEvents.js';
 import { fromStored } from '../../../packages/caption-engine/src/index.js';
 
 const PROGRESS_INTERVAL_MS = 600;
@@ -13,11 +14,12 @@ const PROGRESS_INTERVAL_MS = 600;
 // Editor export: download → burn captions with the shared engine → upload.
 // Falls back to an SRT burn only for videos saved before word data existed.
 export const processRenderJob = async (job) => {
-  const { videoId, originalUrl, srt, captionsJson, captionStyle } = job.data;
+  const { videoId, originalUrl, srt, captionsJson, captionStyle, email = null } = job.data;
   // Jobs queued by an older server carry the project as stored, so read it
   // the way the editor does: source precedence, hoisting and style repair.
   const stored = fromStored({ captionsJson, captionStyle, subtitleSrt: srt });
   const wordLevel = stored.source === 'captions';
+  const startedAt = Date.now();
   console.log(`\n🎬 Render job ${job.id} | videoId: ${videoId}`);
 
   let inputPath, subPath, outputPath;
@@ -75,10 +77,12 @@ export const processRenderJob = async (job) => {
 
     await job.updateProgress(100);
     console.log(`✅ Render job ${job.id} completed → ${url}`);
+    await recordEvent({ email, type: 'export.completed', videoId, detail: { outputUrl: url, renderMs: Date.now() - startedAt, renderer: wordLevel ? 'captions' : 'srt' } });
     return { success: true, outputUrl: url };
   } catch (err) {
     console.error(`❌ Render job ${job.id} failed:`, err.message);
     await Video.findByIdAndUpdate(videoId, { status: 'failed', errorMessage: err.message, renderProgress: 0 });
+    await recordEvent({ email, type: 'export.failed', videoId, detail: { error: err.message, renderMs: Date.now() - startedAt } });
     throw err;
   } finally {
     cleanup(inputPath, subPath, outputPath);

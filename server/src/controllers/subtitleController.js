@@ -3,6 +3,7 @@ import { fromStored } from '../../../packages/caption-engine/src/index.js';
 import { videoQueue, redisConnection } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { incrementExportUsage } from '../middleware/betaLimits.js';
+import { recordEvent } from '../lib/usageEvents.js';
 
 // ── Helpers ───────────────────────────────────────────
 
@@ -118,9 +119,11 @@ export const renderVideo = async (req, res, next) => {
       srt: video.subtitleSrt,
       captionsJson: source === 'captions' ? captions : null,
       captionStyle: style,
+      email: req.user.email,
     });
 
     await incrementExportUsage(req.user.email);
+    recordEvent({ email: req.user.email, type: 'export.requested', plan: req.betaUser?.tier, videoId: video._id, durationSec: video.durationSec ?? null });
     res.json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);

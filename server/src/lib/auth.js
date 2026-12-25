@@ -1,9 +1,12 @@
 import 'dotenv/config';
 import { betterAuth } from 'better-auth';
+import { admin } from 'better-auth/plugins';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import { MongoClient } from 'mongodb';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
+import { ensureFreeAccount } from '../config/plans.js';
+import { recordEvent } from './usageEvents.js';
 
 // Native MongoDB client for BetterAuth (separate from Mongoose connection)
 const client = new MongoClient(process.env.MONGODB_URI);
@@ -44,6 +47,12 @@ export const auth = betterAuth({
     },
   },
 
+  // Roles and bans. Adds user.role (default "user"); accounts with role "admin"
+  // can use /api/admin. Grant it with: node scripts/admin.js make-admin <email>
+  plugins: [
+    admin({ defaultRole: 'user', adminRoles: ['admin'] }),
+  ],
+
   // Session cookie settings matching current environment
   session: {
     cookieCache: {
@@ -73,6 +82,13 @@ export const auth = betterAuth({
             );
           } catch (err) {
             console.error('⚠️  Failed to sync BetterAuth user to Mongoose:', err.message);
+          }
+          // Every new account starts on the Free plan (requireBetaAccess also backfills this).
+          try {
+            await ensureFreeAccount(betterAuthUser.email);
+            recordEvent({ email: betterAuthUser.email, type: 'account.created', plan: 'free', detail: { name: betterAuthUser.name } });
+          } catch (err) {
+            console.error('⚠️  Failed to create Free plan record:', err.message);
           }
         },
       },

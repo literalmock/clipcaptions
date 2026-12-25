@@ -12,6 +12,8 @@ const betaUserSchema = new mongoose.Schema(
     inviteCode: {
       type: String,
     },
+    // Plan id: free | editor | creator (see config/plans.js). Older accounts may
+    // still carry beta, founder or vip from invite codes.
     tier: {
       type: String,
       default: 'beta',
@@ -26,14 +28,22 @@ const betaUserSchema = new mongoose.Schema(
       totalVideos: { type: Number, default: 0 },
       totalExports: { type: Number, default: 0 },
       lastUsageReset: { type: Date, default: Date.now },
+      // Transcription time used in the current period (seconds of source audio).
+      transcriptionSecondsUsed: { type: Number, default: 0 },
+      transcriptionPeriodStart: { type: Date, default: Date.now },
     },
     limits: {
+      // null = unmetered (accounts from before plans existed).
+      transcriptionSeconds: { type: Number, default: null },
+      transcriptionPeriod: { type: String, enum: ['lifetime', 'month', null], default: null },
       maxVideosPerDay: { type: Number, default: 5 },
       maxExportsPerDay: { type: Number, default: 10 },
       maxVideoDurationSec: { type: Number, default: 180 }, // 3 min
       maxFileSizeMB: { type: Number, default: 250 },
       maxStoredProjects: { type: Number, default: 20 },
       maxStorageBytes: { type: Number, default: 2 * 1024 * 1024 * 1024 }, // 2GB
+      // Days a project is kept before it is deleted with its files. null = forever.
+      projectRetentionDays: { type: Number, default: null },
     },
     lastActiveAt: {
       type: Date,

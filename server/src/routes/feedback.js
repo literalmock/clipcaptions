@@ -18,6 +18,13 @@ router.post('/', async (req, res) => {
     if (!message || message.trim().length === 0) {
       return res.status(400).json({ success: false, message: 'Message is required.' });
     }
+    // Public endpoint (app feedback and the website contact form): keep inputs bounded.
+    if (message.length > 5000) {
+      return res.status(400).json({ success: false, message: 'Message is too long (5000 characters max).' });
+    }
+    if (email && (typeof email !== 'string' || email.length > 254)) {
+      return res.status(400).json({ success: false, message: 'Invalid email.' });
+    }
 
     const userAgent = req.headers['user-agent'];
 
@@ -25,8 +32,8 @@ router.post('/', async (req, res) => {
       email: email?.toLowerCase()?.trim(),
       type,
       message,
-      url,
-      userAgent,
+      url: typeof url === 'string' ? url.slice(0, 500) : undefined,
+      userAgent: userAgent?.slice(0, 300),
     });
 
     // Console log with visible formatting for backend monitor

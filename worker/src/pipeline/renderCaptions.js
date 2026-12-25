@@ -14,10 +14,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ffmpegPath from 'ffmpeg-static';
 import ffmpeg from 'fluent-ffmpeg';
+import { FFPROBE_BIN } from '../config/binaries.js';
 import { createCanvas, registerFont } from 'canvas';
 import { CaptionRenderer, makeViewport, sortCaptions, registerFontsInNode, resolveStyle, exitTail, visibleCaptionsAt } from '../../../packages/caption-engine/src/index.js';
 
 ffmpeg.setFfmpegPath(ffmpegPath);
+ffmpeg.setFfprobePath(FFPROBE_BIN);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FONTS_DIR = path.resolve(here, '../../../packages/caption-engine/fonts');

@@ -5,6 +5,7 @@ import InviteCode from '../src/models/InviteCode.js';
 import BetaUser from '../src/models/BetaUser.js';
 import Waitlist from '../src/models/Waitlist.js';
 import Feedback from '../src/models/Feedback.js';
+import { applyPlan, PLAN_IDS } from '../src/config/plans.js';
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -27,6 +28,10 @@ Commands:
   users                 - List beta users
   invite <email>        - Invite a specific email from waitlist
   feedback              - List feedback
+  plan <email> <plan>   - Move an account onto a plan (free, editor, creator)
+  admins                - List accounts with the admin role
+  make-admin <email>    - Give an account the admin role (it must have signed up)
+  remove-admin <email>  - Take the admin role away
   `);
   process.exit(0);
 };
@@ -123,6 +128,34 @@ const run = async () => {
         if(f.url) console.log(`URL: ${f.url}`);
       });
       console.log('\n');
+    }
+    else if (command === 'admins' || command === 'make-admin' || command === 'remove-admin') {
+      // Better Auth keeps accounts in the "user" collection; the admin plugin reads user.role.
+      const users = mongoose.connection.db.collection('user');
+      if (command === 'admins') {
+        const list = await users.find({ role: { $regex: '(^|,)\\s*admin\\s*(,|$)' } }).project({ email: 1, name: 1 }).toArray();
+        console.table(list.map((u) => ({ Email: u.email, Name: u.name })));
+      } else {
+        const email = (args[0] || '').toLowerCase().trim();
+        if (!email) {
+          console.error(`Usage: ${command} <email>`);
+        } else {
+          const role = command === 'make-admin' ? 'admin' : 'user';
+          const { matchedCount } = await users.updateOne({ email }, { $set: { role } });
+          console.log(matchedCount
+            ? `✅ ${email} now has role "${role}". It applies on their next request.`
+            : `❌ No account for ${email}. They need to sign up first.`);
+        }
+      }
+    }
+    else if (command === 'plan') {
+      const [email, plan] = args;
+      if (!email || !PLAN_IDS.includes(plan)) {
+        console.error(`Usage: plan <email> <${PLAN_IDS.join('|')}>`);
+      } else {
+        const u = await applyPlan(email, plan, { by: 'cli' });
+        console.log(`✅ ${u.email} is now on ${plan}. Transcription: ${u.limits.transcriptionSeconds / 60} min per ${u.limits.transcriptionPeriod}.`);
+      }
     }
     else {
       console.log('Unknown command:', command);

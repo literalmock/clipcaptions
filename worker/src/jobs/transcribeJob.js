@@ -23,7 +23,9 @@ import { createPreview } from '../pipeline/createPreview.js';
 import { extractAudio } from '../pipeline/extractAudio.js';
 import { uploadVideoAssetToR2 } from '../config/r2.js';
 import { cleanup } from '../utils/cleanup.js';
-import { splitAudioIntoChunks } from '../pipeline/audioChunker.js';
+import { splitAudioIntoChunks, getAudioDuration } from '../pipeline/audioChunker.js';
+import { reserveTranscription, refundTranscription } from '../utils/planUsage.js';
+import { recordEvent } from '../utils/usageEvents.js';
 import { createTranscriber } from '../pipeline/transcription/TranscriberFactory.js';
 import { splitCaptions } from '../pipeline/aiSplitter.js';
 import ffmpegStatic from 'ffmpeg-static';
@@ -359,6 +361,7 @@ export const processTranscribeJob = async (job) => {
   const {
     videoId,
     originalUrl,
+    email = null, // set by the server; older jobs without it are not metered
     language = 'hinglish',
     provider = process.env.DEFAULT_TRANSCRIBER || 'sarvam',
     // Cached assets for re-transcription
@@ -386,6 +389,8 @@ export const processTranscribeJob = async (job) => {
   }
 
   let inputPath, audioPath, previewPath;
+  let charged = 0;
+  let durationSec = null;
   let previewAsset = {
     url: existingPreviewUrl || videoDoc.previewUrl || null,
     key: existingPreviewPublicId || videoDoc.previewPublicId || null,
@@ -435,7 +440,29 @@ export const processTranscribeJob = async (job) => {
       await job.updateProgress(40);
     }
 
-    // 3. Transcribe
+    // 3. Charge the plan for the real length before spending engine time
+    durationSec = await getAudioDuration(audioPath);
+    await Video.findByIdAndUpdate(videoId, { durationSec });
+    if (email) {
+      const reservation = await reserveTranscription(email, durationSec);
+      if (!reservation.ok) {
+        console.warn(`⛔ Plan limit for ${email}: ${reservation.reason}`);
+        await Video.findByIdAndUpdate(videoId, {
+          status: 'failed',
+          errorMessage: reservation.reason,
+          previewUrl: previewAsset.url,
+          previewPublicId: previewAsset.key,
+          audioUrl: audioAsset.url,
+          audioPublicId: audioAsset.key,
+        });
+        await recordEvent({ email, type: 'transcribe.blocked', videoId, durationSec, detail: { reason: reservation.reason } });
+        return { success: false, reason: 'plan_limit' }; // not retried
+      }
+      charged = reservation.charged;
+      console.log(`⏱️  Charged ${charged}s of transcription to ${email}`);
+    }
+
+    // 4. Transcribe
     console.log(`🚀 Transcribing audio with provider: ${provider}…`);
     const transcription = await transcribeAudio(audioPath, { provider, language });
     await job.updateProgress(75);
@@ -482,6 +509,10 @@ export const processTranscribeJob = async (job) => {
 
     await job.updateProgress(100);
     console.log(`✅ Transcription job completed (${captions.length} captions)`);
+    await recordEvent({
+      email, type: 'transcribe.completed', videoId, durationSec, chargedSec: charged,
+      detail: { provider, language, words: transcription.words?.length || 0, captions: captions.length, attempt: (videoDoc.failureCount || 0) + 1 },
+    });
 
     // 6. Extract waveform peaks (fire-and-forget — never blocks the job)
     if (audioPath && fs.existsSync(audioPath)) {
@@ -496,6 +527,12 @@ export const processTranscribeJob = async (job) => {
     return { success: true, captions };
   } catch (err) {
     console.error(`❌ Transcribe job failed:`, err.message);
+    // The user did not get captions, so they do not pay for the time.
+    await refundTranscription(email, charged);
+    await recordEvent({
+      email, type: 'transcribe.failed', videoId, durationSec, chargedSec: 0,
+      detail: { provider, language, error: err.message, refundedSec: charged, attempt: (videoDoc.failureCount || 0) + 1 },
+    });
     const newCount = (videoDoc.failureCount || 0) + 1;
     await Video.findByIdAndUpdate(videoId, {
       status: 'failed',

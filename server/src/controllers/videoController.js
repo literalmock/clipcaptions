@@ -12,7 +12,10 @@ import {
   getOriginalUploadPartUrl,
   uploadOriginalToR2,
 } from '../config/r2.js';
-import { incrementVideoUsage } from '../middleware/betaLimits.js';
+import { incrementVideoUsage, transcriptionBlockReason } from '../middleware/betaLimits.js';
+import { recordEvent } from '../lib/usageEvents.js';
+import { purgeVideoAssets, projectExpiresAt } from '../lib/videoCleanup.js';
+import BetaUser from '../models/BetaUser.js';
 import { fromStored, regroupCaptions as regroupDocument, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
@@ -31,7 +34,7 @@ export const getTranscriptionProviders = (_req, res) => {
     },
     {
       id: 'groq',
-      label: 'Fastest Engine (beta testing)',
+      label: 'Fastest Engine (experimental)',
       emoji: '⚡',
       hasKey: Boolean(process.env.GROQ_API_KEY),
       languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
@@ -161,9 +164,14 @@ export const completeR2MultipartUpload = async (req, res, next) => {
       originalPublicId: r2Result.key,
       language,
       provider,
+      email: req.user.email,
     });
 
     await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -208,9 +216,14 @@ export const registerVideo = async (req, res, next) => {
       originalPublicId: cloudinaryPublicId,
       language,
       provider,
+      email: req.user.email,
     });
 
     await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -256,6 +269,7 @@ export const uploadLocalVideo = async (req, res, next) => {
       originalPublicId: r2Result.key,
       language,
       provider,
+      email: req.user.email,
     });
 
     // 4. Delete the local temporary file
@@ -267,6 +281,10 @@ export const uploadLocalVideo = async (req, res, next) => {
     }
 
     await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -280,18 +298,23 @@ export const listVideos = async (req, res, next) => {
     const limit = Math.min(50, parseInt(req.query.limit) || 20);
     const skip = (page - 1) * limit;
 
-    const [videos, total] = await Promise.all([
+    const [videos, total, account] = await Promise.all([
       Video.find({ userId: req.user._id })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Video.countDocuments({ userId: req.user._id }),
+      BetaUser.findOne({ email: req.user.email }, { 'limits.projectRetentionDays': 1 }).lean(),
     ]);
+    const retentionDays = account?.limits?.projectRetentionDays;
 
     res.json({
       success: true,
-      videos: videos.map((video) => serializeVideoForClient(req, video)),
+      videos: videos.map((video) => ({
+        ...serializeVideoForClient(req, video),
+        expiresAt: projectExpiresAt(video.createdAt, retentionDays),
+      })),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (err) {
@@ -398,6 +421,13 @@ export const retranscribeVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
+    // Re-transcribing runs the engine again, so it counts against the plan too.
+    const blocked = transcriptionBlockReason(req.betaUser, video.durationSec ?? null);
+    if (blocked) {
+      recordEvent({ email: req.user.email, type: 'limit.blocked', plan: req.betaUser?.tier, videoId: video._id, durationSec: video.durationSec ?? null, detail: { limit: 'transcription', reason: blocked, on: 'retranscribe' } });
+      return res.status(403).json({ success: false, code: 'PLAN_LIMIT', message: blocked });
+    }
+
     const { language, provider: rawProvider } = req.body || {};
     const chosenLanguage = VALID_LANGUAGES.includes(language)
       ? language
@@ -419,6 +449,7 @@ export const retranscribeVideo = async (req, res, next) => {
     });
 
     await videoQueue.add('process-video', {
+      email: req.user.email,
       videoId: video._id.toString(),
       originalUrl: video.originalUrl,
       originalPublicId: video.originalPublicId,
@@ -429,6 +460,11 @@ export const retranscribeVideo = async (req, res, next) => {
       audioPublicId: video.audioPublicId || null,
       previewUrl: video.previewUrl || null,
       previewPublicId: video.previewPublicId || null,
+    });
+
+    recordEvent({
+      email: req.user.email, type: 'retranscribe', plan: req.betaUser?.tier, videoId: video._id,
+      durationSec: video.durationSec ?? null, detail: { language: chosenLanguage, provider: chosenProvider },
     });
 
     res.json({
@@ -498,31 +534,12 @@ export const deleteVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    // Clean up local temp files if they still exist (legacy)
-    if (video.originalUrl && fs.existsSync(video.originalUrl)) {
-      try { fs.unlinkSync(video.originalUrl); } catch { /* best-effort */ }
-    }
+    recordEvent({
+      email: req.user.email, type: 'delete', videoId: video._id,
+      sizeBytes: video.sizeBytes || 0, durationSec: video.durationSec ?? null, detail: { title: video.title },
+    });
 
-    // Clean up all cloud assets physically residing in Cloudflare R2
-    const keysToPurge = [
-      video.originalPublicId,
-      video.outputPublicId,
-      video.audioPublicId,
-      video.previewPublicId,
-    ].filter(Boolean);
-
-    for (const key of keysToPurge) {
-      try {
-        const { deleteFromR2 } = await import('../config/r2.js');
-        await deleteFromR2(key);
-        console.log(`🗑️ Deleted asset from R2: ${key}`);
-      } catch (err) {
-        console.warn(`⚠️ Failed to delete R2 asset ${key}:`, err.message);
-      }
-    }
-
-    // Clean up cache
-    await redisConnection.del(`video:${video._id}:${req.user._id}`);
+    await purgeVideoAssets(video);
 
     res.json({ success: true, message: 'Video deleted along with cloud assets' });
   } catch (err) {

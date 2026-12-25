@@ -83,6 +83,8 @@ const videoSchema = new mongoose.Schema({
     type: String,
     default: 'cloudinary',
   },
+  // Measured here with ffprobe; charged against the plan's transcription time.
+  durationSec: { type: Number, default: null },
   status: {
     type: String,
     enum: ['uploading', 'queued', 'processing', 'completed', 'failed'],
