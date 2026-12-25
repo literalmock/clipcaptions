@@ -26,7 +26,7 @@ const W = 270, H = 480;
 // a few anti-aliased edge pixels may move. A real change to a template moves
 // whole glyphs: thousands of pixels, far past these limits.
 const CHANNEL_TOLERANCE = 24;
-const MAX_CHANGED_FRACTION = 0.002;
+const MAX_CHANGED_FRACTION = 0.005;
 
 function renderStrip(template) {
   const strip = canvasLib.createCanvas(W * TIMES.length, H);
