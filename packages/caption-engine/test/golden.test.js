@@ -25,8 +25,27 @@ const W = 270, H = 480;
 // Freetype and cairo builds differ slightly between machines (CI is Linux), so
 // a few anti-aliased edge pixels may move. A real change to a template moves
 // whole glyphs: thousands of pixels, far past these limits.
+//
+// The images are made on macOS, where pixels are compared one to one. Other
+// platforms' font builds put glyph edges up to a pixel away, so there a pixel
+// also passes if its colour is within the range of the other image's 3x3
+// neighbourhood. A missing shadow or a moved glyph still counts in full.
 const CHANNEL_TOLERANCE = 24;
 const MAX_CHANGED_FRACTION = 0.002;
+const EDGE_SHIFT = process.platform === 'darwin' ? 0 : 1;
+
+/** Whether channel value `v` is out of tolerance with every pixel of `data` within EDGE_SHIFT of (x, y). */
+function outOfRange(v, data, width, height, x, y, k) {
+  let lo = 255, hi = 0;
+  for (let j = Math.max(0, y - EDGE_SHIFT); j <= Math.min(height - 1, y + EDGE_SHIFT); j++) {
+    for (let i = Math.max(0, x - EDGE_SHIFT); i <= Math.min(width - 1, x + EDGE_SHIFT); i++) {
+      const o = data[(j * width + i) * 4 + k];
+      lo = Math.min(lo, o);
+      hi = Math.max(hi, o);
+    }
+  }
+  return v < lo - CHANNEL_TOLERANCE || v > hi + CHANNEL_TOLERANCE;
+}
 
 function renderStrip(template) {
   const strip = canvasLib.createCanvas(W * TIMES.length, H);
@@ -70,9 +89,9 @@ for (const template of TEMPLATE_IDS) {
     assert.equal(got.length, want.length, 'golden image has a different size');
     let changed = 0;
     for (let i = 0; i < got.length; i += 4) {
-      if (Math.abs(got[i] - want[i]) > CHANNEL_TOLERANCE
-        || Math.abs(got[i + 1] - want[i + 1]) > CHANNEL_TOLERANCE
-        || Math.abs(got[i + 2] - want[i + 2]) > CHANNEL_TOLERANCE) changed++;
+      const x = (i / 4) % strip.width, y = Math.floor(i / 4 / strip.width);
+      if ([0, 1, 2].some((k) => outOfRange(got[i + k], want, strip.width, strip.height, x, y, k)
+        || outOfRange(want[i + k], got, strip.width, strip.height, x, y, k))) changed++;
     }
     const fraction = changed / (got.length / 4);
     assert.ok(fraction <= MAX_CHANGED_FRACTION, `${changed} pixels changed (${(fraction * 100).toFixed(2)}%)`);

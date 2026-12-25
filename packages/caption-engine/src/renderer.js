@@ -41,9 +41,12 @@ const BLUR_TAP_ALPHA = 0.12;
 const EXTRUSION_MAX_LAYERS = 24;
 const EXTRUSION_SHADE = 0.55;
 
-// Shadow-only passes draw their shape this many device pixels off the canvas
-// and offset the shadow back by as much, so only the shadow lands.
-const SHADOW_ONLY_SHIFT = 100000;
+// Shadow-only passes clip to the word and its shadow, draw the word just below
+// that clip and offset the shadow back up, so only the shadow lands. The word
+// must stay close: cairo 1.16 (node-canvas on Linux) drops glyphs more than
+// about ten font sizes outside the clip, and their shadows with them.
+// This is the room, in font sizes, for a word's glyphs and their motion.
+const SHADOW_ONLY_ROOM = 1.5;
 
 function applyShadow(ctx, shadow, viewport) {
   ctx.shadowColor = shadow.color;
@@ -58,23 +61,31 @@ function applyShadow(ctx, shadow, viewport) {
  * shadow that paints only the shadow, then the shape once on top, so a
  * translucent word isn't painted over itself once per shadow.
  */
-function drawShadowed(ctx, shadow, viewport, draw) {
+function drawShadowed(ctx, shadow, viewport, w, draw) {
   if (!shadow) { draw(); return; }
   if (!Array.isArray(shadow)) { applyShadow(ctx, shadow, viewport); draw(); return; }
-  castShadows(ctx, shadow, viewport, draw);
+  castShadows(ctx, shadow, viewport, w, draw);
   draw();
 }
 
-/** Paints only the shadows `draw`'s shape casts, one pass per shadow, in order. */
-function castShadows(ctx, shadows, viewport, draw) {
+/** Paints only the shadows word `w`, painted by `draw`, casts: one pass per shadow, in order. */
+function castShadows(ctx, shadows, viewport, w, draw) {
   const m = ctx.getTransform();
-  const far = SHADOW_ONLY_SHIFT / Math.max(Math.hypot(m.a, m.b), 1e-6);
+  const scale = Math.max(Math.hypot(m.a, m.b), 1e-6);
+  const room = w.fontSize * SHADOW_ONLY_ROOM;
   for (const s of shadows) {
+    // Shadow blur and offset ignore the transform, so bring them into its units.
+    const reach = room + ((Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur * 2) * viewport.scale) / scale;
+    // Whole device pixels, so the shadow lands exactly where the word would.
+    const far = Math.ceil((reach + room) * scale) / scale;
     ctx.save();
-    ctx.translate(far, 0);
+    ctx.beginPath();
+    ctx.rect(w.x - reach, w.y - reach, w.w + reach * 2, reach * 2);
+    ctx.clip();
+    ctx.translate(0, far);
     applyShadow(ctx, s, viewport);
-    ctx.shadowOffsetX -= m.a * far;
-    ctx.shadowOffsetY -= m.b * far;
+    ctx.shadowOffsetX -= m.c * far;
+    ctx.shadowOffsetY -= m.d * far;
     draw();
     ctx.restore();
   }
@@ -515,7 +526,7 @@ export class CaptionRenderer {
         ctx.rect(w.x - 2, w.y - w.fontSize, w.w * clipFrac + 2, w.fontSize * 2);
         ctx.clip();
       }
-      drawShadowed(ctx, extruded ? null : style.shadow, viewport, () => {
+      drawShadowed(ctx, extruded ? null : style.shadow, viewport, w, () => {
         if (style.stroke && style.stroke.width > 0) {
           ctx.strokeStyle = style.stroke.color;
           ctx.lineWidth = style.stroke.width * (w.fontSize / style.font.size);
@@ -546,7 +557,7 @@ export class CaptionRenderer {
       const passes = Array.from({ length: n.layers }, (_, i) => ({ color: n.color, blur: w.fontSize * n.spread * (i + 1), x: 0, y: 0 }));
       ctx.save();
       ctx.fillStyle = n.color;
-      castShadows(ctx, passes, viewport, () => this.fillChars(ctx, w, spacing, level, wordSpec, word, t));
+      castShadows(ctx, passes, viewport, w, () => this.fillChars(ctx, w, spacing, level, wordSpec, word, t));
       ctx.restore();
     }
 
@@ -667,7 +678,7 @@ export class CaptionRenderer {
     for (let i = layers; i >= 1; i--) {
       ctx.save();
       ctx.translate((ex.dx * i) / layers, (ex.dy * i) / layers);
-      drawShadowed(ctx, i === layers ? style.shadow : null, viewport, () => {
+      drawShadowed(ctx, i === layers ? style.shadow : null, viewport, w, () => {
         if (lineWidth) this.strokeChars(ctx, w, spacing, level, wordSpec, word, t);
         this.fillChars(ctx, w, spacing, level, wordSpec, word, t);
       });
