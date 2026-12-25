@@ -1,488 +1,407 @@
 ---
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://clipcaptions.video';
-const displayUrl = appUrl.replace(/^https?:\/\//, '');
+// First viewport: the headline is a caption being spoken; the lit word walks
+// the line on its own, looping. Beside it a 9:16 reel plays a caption word by
+// word, with a style switcher (and, on the English site, a Hinglish / English
+// sample toggle) underneath. With real exports listed in src/data/showcase.ts
+// the frame plays them one after another like stories instead: progress bars
+// on top, the template's name, a sound toggle. The switcher is hidden.
+import ScrollLit from './ScrollLit.astro';
+import { reelsFor } from '../data/showcase';
+import { demoClips } from '../data/demoClips';
+import { hinglishSamples, englishSamples } from '../i18n/samples';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.clipcaptions.video';
+const c = t.hero;
+const reels = reelsFor(lang);
+const reel = reels[0];
+const storyStrings = { sound: t.showcase.sound, mute: t.showcase.mute, play: c.play, pause: c.pause };
+
+// Sample sets the reel can play. The English site markets Hinglish and can flip
+// to an English sample; every other language plays its own (English) phrases.
+const sets = lang === 'en'
+  ? [{ id: 'hinglish', name: 'Hinglish', phrases: hinglishSamples.phrases }, { id: 'english', name: 'English', phrases: englishSamples.phrases }]
+  : [{ id: 'main', name: '', phrases: c.phrases }];
+const heroStyles = [
+  { id: 'viral', name: 'Viral' },
+  { id: 'hormozi', name: 'Hormozi' },
+  { id: 'boxed', name: 'Boxed' },
+  { id: 'neon', name: 'Neon' },
+];
+const first = heroStyles[0];
+const strings = { badge: c.styleBadge, toEnglish: c.toEnglish, toHinglish: c.toHinglish, play: c.play, pause: c.pause };
+const badge = (style: string, set: string) => fill(c.styleBadge, { style }) + (set ? ` · ${set}` : '');
 ---
-<section class="hero-section">
-  <style>
-    .hero-section {
-      position: relative;
-      padding: 148px 0 100px;
-      overflow: hidden;
-    }
-
-    /* Background layers */
-    .hero-bg-glow {
-      position: absolute;
-      top: -120px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 900px;
-      height: 700px;
-      background: radial-gradient(circle at 50% 40%, rgba(108,92,231,0.22), transparent 55%);
-      pointer-events: none;
-    }
-    .hero-bg-glow-2 {
-      position: absolute;
-      top: 0;
-      right: -100px;
-      width: 500px;
-      height: 500px;
-      background: radial-gradient(circle at 60% 30%, rgba(236,72,153,0.1), transparent 55%);
-      pointer-events: none;
-    }
-    .hero-bg-grid {
-      position: absolute;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(255,255,255,0.022) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px);
-      background-size: 64px 64px;
-      mask-image: radial-gradient(ellipse at center top, black 30%, transparent 70%);
-      pointer-events: none;
-    }
-
-    .hero-inner {
-      position: relative;
-      z-index: 1;
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 0 24px;
-      text-align: center;
-    }
-
-    /* Badge */
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 16px;
-      border-radius: var(--radius-full);
-      border: 1px solid rgba(108,92,231,0.35);
-      background: rgba(108,92,231,0.1);
-      font-size: 13px;
-      font-weight: 600;
-      color: #a78bfa;
-      margin-bottom: 28px;
-      letter-spacing: -0.01em;
-      animation: fadeUp 0.5s ease forwards;
-    }
-    .hero-badge-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #a78bfa;
-      animation: glow-pulse 2s ease-in-out infinite;
-      flex-shrink: 0;
-    }
-
-    /* Headline */
-    .hero-headline {
-      font-size: clamp(42px, 7vw, 80px);
-      font-weight: 900;
-      line-height: 1.06;
-      letter-spacing: -0.04em;
-      color: var(--text-primary);
-      margin-bottom: 22px;
-      animation: fadeUp 0.6s 0.1s ease both;
-    }
-    .hero-headline-accent {
-      background: var(--gradient-primary);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-
-    /* Sub */
-    .hero-sub {
-      font-size: clamp(16px, 2.2vw, 19px);
-      color: var(--text-secondary);
-      max-width: 600px;
-      margin: 0 auto 36px;
-      line-height: 1.65;
-      font-weight: 400;
-      animation: fadeUp 0.6s 0.18s ease both;
-    }
-
-    /* CTA row */
-    .hero-cta-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-      animation: fadeUp 0.6s 0.25s ease both;
-    }
-
-    /* Social proof */
-    .hero-proof {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 20px;
-      flex-wrap: wrap;
-      animation: fadeUp 0.6s 0.32s ease both;
-    }
-    .hero-proof-item {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-    .hero-proof-dot {
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: var(--border-strong);
-    }
-    .hero-proof-icon {
-      font-size: 13px;
-      color: #22c55e;
-    }
-
-    /* Product preview frame */
-    .hero-preview {
-      margin-top: 64px;
-      position: relative;
-      max-width: 960px;
-      margin-left: auto;
-      margin-right: auto;
-      animation: fadeUp 0.7s 0.4s ease both;
-    }
-    .hero-preview-glow {
-      position: absolute;
-      bottom: -60px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 70%;
-      height: 120px;
-      background: radial-gradient(ellipse at center, rgba(108,92,231,0.28), transparent 70%);
-      filter: blur(20px);
-      pointer-events: none;
-      z-index: 0;
-    }
-    .hero-preview-frame {
-      position: relative;
-      z-index: 1;
-      border-radius: 18px;
-      overflow: hidden;
-      border: 1px solid var(--border-default);
-      background: var(--bg-secondary);
-      box-shadow: 0 32px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(108,92,231,0.1), inset 0 1px 0 rgba(255,255,255,0.06);
-    }
-    /* Chrome bar */
-    .preview-chrome {
-      padding: 13px 16px;
-      background: var(--bg-tertiary);
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .chrome-dots {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .chrome-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-    }
-    .chrome-dot-r { background: #ff5f57; }
-    .chrome-dot-y { background: #ffbd2e; }
-    .chrome-dot-g { background: #28ca41; }
-    .chrome-url {
-      flex: 1;
-      height: 26px;
-      background: var(--surface);
-      border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      padding: 0 12px;
-      gap: 6px;
-      margin: 0 8px;
-    }
-    .chrome-url-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--accent-secondary);
-      opacity: 0.6;
-    }
-    .chrome-url-text {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      font-family: 'Inter', monospace;
-    }
-
-    /* Dashboard UI inside frame */
-    .preview-dashboard {
-      display: grid;
-      grid-template-columns: 220px 1fr;
-      min-height: 380px;
-    }
-    @media (max-width: 640px) {
-      .preview-dashboard { grid-template-columns: 1fr; }
-      .preview-sidebar { display: none; }
-    }
-    .preview-sidebar {
-      background: var(--bg-tertiary);
-      border-right: 1px solid var(--border-subtle);
-      padding: 18px 16px;
-    }
-    .preview-sidebar-title {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      margin-bottom: 14px;
-    }
-    .preview-video-card {
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid var(--border-subtle);
-      margin-bottom: 10px;
-      cursor: pointer;
-      transition: all 200ms ease;
-    }
-    .preview-video-card:hover { border-color: var(--border-default); }
-    .preview-video-thumb {
-      height: 64px;
-      background: linear-gradient(135deg, #1a1a2e, #16213e);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 22px;
-    }
-    .preview-video-info {
-      padding: 8px 10px;
-    }
-    .preview-video-name {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-bottom: 2px;
-    }
-    .preview-video-status {
-      font-size: 10.5px;
-      color: var(--accent-secondary);
-    }
-    .preview-video-status.done { color: #22c55e; }
-
-    .preview-main {
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .preview-video-player {
-      background: #000;
-      border-radius: 12px;
-      aspect-ratio: 16 / 8;
-      overflow: hidden;
-      position: relative;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      border: 1px solid var(--border-subtle);
-    }
-    .preview-player-bg {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(135deg, #0f0f1a 0%, #1a1030 50%, #0d1220 100%);
-    }
-    .preview-player-title {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -55%);
-      font-size: 13px;
-      font-weight: 600;
-      color: rgba(255,255,255,0.45);
-      text-align: center;
-      letter-spacing: -0.01em;
-    }
-    .preview-caption-overlay {
-      position: absolute;
-      bottom: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-    }
-    .preview-caption-word {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 14px;
-      font-weight: 800;
-      color: #fff;
-      text-shadow: 0 2px 12px rgba(0,0,0,0.9);
-      letter-spacing: -0.01em;
-    }
-    .preview-caption-word span.active {
-      background: var(--gradient-primary);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .preview-timeline {
-      height: 36px;
-      background: var(--surface);
-      border-radius: 8px;
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      padding: 0 12px;
-      gap: 8px;
-    }
-    .preview-timeline-bar {
-      flex: 1;
-      height: 4px;
-      background: var(--border-subtle);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .preview-timeline-fill {
-      width: 42%;
-      height: 100%;
-      background: var(--gradient-primary);
-      border-radius: 2px;
-    }
-    .preview-timeline-time {
-      font-size: 11px;
-      color: var(--text-muted);
-      font-family: monospace;
-      white-space: nowrap;
-    }
-  </style>
-
-  <!-- Background -->
-  <div class="hero-bg-glow"></div>
-  <div class="hero-bg-glow-2"></div>
-  <div class="hero-bg-grid"></div>
-
-  <div class="hero-inner">
-    <!-- Badge -->
-    <div class="hero-badge">
-      <span class="hero-badge-dot"></span>
-      Private Beta · Built for Creators
-    </div>
-
-    <!-- Headline -->
-    <h1 class="hero-headline">
-      Create <span class="hero-headline-accent">Viral Captions</span><br>
-      for Reels in Minutes
-    </h1>
-
-    <!-- Sub -->
-    <p class="hero-sub">
-      AI-powered captions with word-level sync, premium templates, and fast export —
-      built for Shorts, Reels, and TikToks.
-    </p>
-
-    <!-- CTAs -->
-    <div class="hero-cta-row">
-      <a href="#early-access" class="btn-primary">
-        Get Early Access
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 12h14M12 5l7 7-7 7"/>
-        </svg>
-      </a>
-      <a href="#how-it-works" class="btn-secondary">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-        Watch Demo
-      </a>
-    </div>
-
-    <!-- Proof pills -->
-    <div class="hero-proof">
-      <span class="hero-proof-item">
-        <span class="hero-proof-icon">✓</span>
-        Free during beta
-      </span>
-      <span class="hero-proof-dot"></span>
-      <span class="hero-proof-item">
-        <span class="hero-proof-icon">✓</span>
-        No watermark
-      </span>
-      <span class="hero-proof-dot"></span>
-      <span class="hero-proof-item">
-        <span class="hero-proof-icon">✓</span>
-        Hinglish support
-      </span>
-    </div>
-
-    <!-- Product preview -->
-    <div class="hero-preview">
-      <div class="hero-preview-glow"></div>
-      <div class="hero-preview-frame">
-        <!-- Chrome bar -->
-        <div class="preview-chrome">
-          <div class="chrome-dots">
-            <div class="chrome-dot chrome-dot-r"></div>
-            <div class="chrome-dot chrome-dot-y"></div>
-            <div class="chrome-dot chrome-dot-g"></div>
-          </div>
-          <div class="chrome-url">
-            <div class="chrome-url-dot"></div>
-            <span class="chrome-url-text">{displayUrl}/editor</span>
-          </div>
+<section class="hero has-atmos">
+  <div class="atmos" aria-hidden="true"></div>
+  <div class="hero-pin">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <ScrollLit as="h1" mode="auto" words={c.h1Words} joiner={c.joiner} class="hero-title" />
+        <p class="hero-sub">{c.sub}</p>
+        {c.note && <p class="hero-note">{c.note}</p>}
+        <div class="hero-act">
+          <a href={`${appUrl}/signup`} class="btn btn-primary btn-lg">{c.cta}</a>
+          {lang === 'en' && (
+            <a href={lp('/#editor')} class="btn btn-ghost btn-lg">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+              {c.cta2}
+            </a>
+          )}
         </div>
+        <p class="hero-reassure">{c.reassure}</p>
+      </div>
 
-        <!-- Dashboard -->
-        <div class="preview-dashboard">
-          <!-- Sidebar -->
-          <div class="preview-sidebar">
-            <div class="preview-sidebar-title">Your Videos</div>
-            <div class="preview-video-card">
-              <div class="preview-video-thumb">🎬</div>
-              <div class="preview-video-info">
-                <div class="preview-video-name">vlog-final.mp4</div>
-                <div class="preview-video-status done">✓ Captions ready</div>
+      <div class="hero-side">
+        <figure class="dock" aria-label={c.visualLabel}>
+          {reel ? (
+            <div class="story" data-story data-strings={JSON.stringify(storyStrings)}>
+              <video
+                class="dock-video"
+                src={reel.src}
+                poster={reel.poster}
+                width="720" height="1280"
+                muted playsinline preload="auto"
+                aria-label={fill(t.showcase.reel, { title: reel.title, style: reel.style, language: reel.language })}
+                data-story-video
+              ></video>
+              <div class="story-shade" aria-hidden="true"></div>
+              <div class="story-bars">
+                {reels.map((r, i) => (
+                  <button
+                    type="button" class="bar"
+                    aria-label={fill(t.showcase.play, { title: r.title })}
+                    aria-current={i === 0 ? 'true' : undefined}
+                    data-src={r.src} data-poster={r.poster} data-style={r.style}
+                    data-label={fill(t.showcase.reel, { title: r.title, style: r.style, language: r.language })}
+                  ><i></i></button>
+                ))}
               </div>
             </div>
-            <div class="preview-video-card">
-              <div class="preview-video-thumb">📱</div>
-              <div class="preview-video-info">
-                <div class="preview-video-name">reel-draft.mov</div>
-                <div class="preview-video-status">⟳ Processing…</div>
+          ) : (
+            <div class="dock-demo" data-hero-reel data-strings={JSON.stringify(strings)}>
+              <video class="dock-bg" src={demoClips.hero.src} poster={demoClips.hero.poster} width="720" height="1280" autoplay muted loop playsinline preload="metadata" aria-hidden="true" data-bg-video></video>
+              <div class="dock-shade" aria-hidden="true"></div>
+              <div class="dock-top">
+                <span class="dock-chip mono">9:16 · Reel</span>
+                <button type="button" class="dock-play" data-hero-play aria-label={c.pause}>
+                  <svg class="i-pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+                  <svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.2-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+                </button>
               </div>
+              <div class="live-cap" aria-hidden="true">
+                {sets.map((set, si) => set.phrases.map((p, g) => (
+                  <p class:list={['phrase', 'cap', `cap-${first.id}`, { show: si === 0 && g === 0 }]} data-set={set.id}>
+                    {p.map((w, k) => <span class:list={['w', { on: si === 0 && g === 0 && k === 0 }]}>{w}</span>)}
+                  </p>
+                )))}
+              </div>
+              <span class="dock-badge mono" data-hero-badge>{badge(first.name, sets[0].name)}</span>
             </div>
-          </div>
+          )}
+        </figure>
 
-          <!-- Main editor -->
-          <div class="preview-main">
-            <div class="preview-video-player">
-              <div class="preview-player-bg"></div>
-              <div class="preview-player-title">vlog-final.mp4</div>
-              <div class="preview-caption-overlay">
-                <div class="preview-caption-word">
-                  <span>Bhai yeh</span>
-                  <span class="active">product</span>
-                  <span>is fire! 🔥</span>
-                </div>
-              </div>
-            </div>
-            <div class="preview-timeline">
-              <span class="preview-timeline-time">0:14</span>
-              <div class="preview-timeline-bar">
-                <div class="preview-timeline-fill"></div>
-              </div>
-              <span class="preview-timeline-time">0:33</span>
-            </div>
+        {reel && (
+          <div class="story-foot" data-story-foot>
+            <span class="dock-chip" data-story-style>{reel.style}</span>
+            <span class="story-ctl">
+              <button type="button" class="dock-play" data-story-play aria-label={c.pause}>
+                <svg class="i-pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+                <svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.2-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+              </button>
+              <button type="button" class="dock-play sound" data-story-sound aria-pressed="false" aria-label={t.showcase.sound}>
+                <svg class="i-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="m23 9-6 6M17 9l6 6" /></svg>
+                <svg class="i-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
+              </button>
+            </span>
           </div>
-        </div>
+        )}
+
+        {!reel && (
+          <div class="switch">
+            <div class="styles" role="radiogroup" aria-label={c.styleLabel}>
+              {heroStyles.map((s, i) => (
+                <button type="button" class="chip" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-hero-style={s.id} data-name={s.name}>{s.name}</button>
+              ))}
+            </div>
+            {sets.length > 1 && (
+              <button type="button" class="lang" data-hero-lang data-sets={JSON.stringify(sets.map((s) => ({ id: s.id, name: s.name })))}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" /></svg>
+                <span data-hero-lang-label>{c.toEnglish}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   </div>
 </section>
+
+<style>
+  .hero { position: relative; }
+  /* Light rises behind the reel on wide screens, centred when stacked. */
+  .hero .atmos { --atmos-x: 74%; --atmos-y: 45%; }
+  @media (max-width: 899px) { .hero .atmos { --atmos-x: 50%; } }
+  .hero-pin { min-height: min(100vh, 980px); display: flex; align-items: center; padding: 120px 0 72px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(40px, 5vw, 48px); align-items: center; width: 100%; }
+
+  .hero :global(.hero-title) {
+    font-size: clamp(40px, 5.4vw, 64px);
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    max-width: 14ch;
+    text-wrap: balance;
+  }
+  .hero-sub { margin-top: 24px; max-width: 46ch; font-size: 18px; line-height: 28px; color: var(--cc-text-muted); text-wrap: pretty; }
+  .hero-note {
+    margin-top: 16px; max-width: 54ch; padding-left: 14px;
+    font-size: 14px; line-height: 1.55; color: var(--cc-text-muted);
+    border-left: 1px solid var(--cc-line);
+  }
+  .hero-act { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 28px; }
+  .hero-act svg { flex: none; }
+  .hero-reassure { margin-top: 20px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.03em; color: var(--cc-text-muted); }
+
+  .hero-side { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .dock {
+    position: relative; margin: 0; width: 100%; max-width: 340px; aspect-ratio: 9 / 16;
+    border-radius: var(--cc-radius-lg); overflow: hidden; background: var(--cc-graphite);
+    border: 1px solid var(--cc-line-strong); box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55);
+  }
+  .dock-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  /* Story player: the real exports back to back. Bars fill with playback;
+     a short dip to the frame's graphite covers the cut between reels. */
+  .story { position: absolute; inset: 0; }
+  .story .dock-video { transition: opacity 180ms ease-out; }
+  .story :global(.dock-video.swap) { opacity: 0; }
+  .story-shade { position: absolute; inset: 0 0 auto; height: 22%; background: linear-gradient(to bottom, rgba(14, 17, 22, 0.55), transparent); pointer-events: none; }
+  .story-bars { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 4px; }
+  .bar {
+    flex: 1; height: 20px; padding: 8px 0; border: 0; background: none; cursor: pointer;
+    display: block; position: relative;
+  }
+  .bar::before, .bar i { content: ''; position: absolute; left: 0; top: 8px; height: 3px; border-radius: 2px; }
+  .bar::before { right: 0; background: rgba(255, 255, 255, 0.3); }
+  .bar i { width: calc(var(--p, 0) * 100%); background: var(--cc-text); }
+  .bar:hover::before { background: rgba(255, 255, 255, 0.5); }
+  .bar:focus-visible { outline-offset: 0; }
+  .story-foot { width: 100%; max-width: 340px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .story-foot .dock-chip { font: 700 12px/16px var(--cc-font); letter-spacing: 0.02em; }
+  .story-ctl { display: flex; gap: 8px; }
+  .story-foot .dock-play { width: 40px; height: 40px; }
+  .sound .i-on, .sound[aria-pressed='true'] .i-off { display: none; }
+  .sound[aria-pressed='true'] .i-on { display: block; }
+  .sound[aria-pressed='true'] { background: var(--cc-text); color: var(--cc-ink); border-color: var(--cc-text); }
+  .story-foot .sound svg { fill: none; }
+
+  /* Demo frame: the product's own output, a caption lit word by word, on the
+     plain reel frame. No drawn stand-in subject. */
+  .dock-demo { position: absolute; inset: 0; }
+  .dock-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .dock-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(14, 17, 22, 0.92), rgba(14, 17, 22, 0.25) 45%, transparent); }
+  .dock-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; }
+  .dock-chip { padding: 4px 10px; border-radius: 999px; background: rgba(14, 17, 22, 0.8); border: 1px solid var(--cc-line); color: var(--cc-text); }
+  .dock-play {
+    width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%;
+    background: rgba(14, 17, 22, 0.8); border: 1px solid var(--cc-line); color: var(--cc-text); cursor: pointer;
+    transition: border-color 120ms ease-out;
+  }
+  .dock-play:hover { border-color: var(--cc-line-strong); }
+  .dock-play svg { fill: currentColor; }
+  .dock-play .i-play, .dock-play:global(.paused) .i-pause { display: none; }
+  .dock-play:global(.paused) .i-play { display: block; }
+
+  .live-cap { position: absolute; left: 6%; right: 6%; bottom: 64px; height: 4.4em; --cap-size: clamp(18px, 1.7vw, 22px); font-size: var(--cap-size); }
+  .phrase {
+    position: absolute; inset: 0;
+    opacity: 0; transform: translateY(6px);
+    transition: opacity 160ms ease-out, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .phrase.show { opacity: 1; transform: none; }
+  .dock-badge { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; }
+
+  .switch { width: 100%; max-width: 310px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .styles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .chip {
+    padding: 4px 12px; border-radius: 999px; cursor: pointer;
+    background: var(--cc-surface); border: 1px solid var(--cc-line); color: var(--cc-text-muted);
+    font: 700 12px/16px var(--cc-font); letter-spacing: 0.03em;
+    transition: color 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+  .chip:hover { color: var(--cc-text); }
+  .chip[aria-checked='true'] { background: var(--cc-elevated); border-color: var(--cc-line-strong); color: var(--cc-text); }
+  .lang {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--cc-radius-sm); cursor: pointer;
+    background: var(--cc-graphite); border: 1px solid var(--cc-line); color: var(--cc-text-muted);
+    font: 700 12px/16px var(--cc-font); letter-spacing: 0.03em;
+    transition: color 120ms ease-out, border-color 120ms ease-out;
+  }
+  .lang:hover { color: var(--cc-text); border-color: var(--cc-line-strong); }
+
+  @media (max-width: 899px) {
+    .hero-pin { min-height: 0; padding: 112px 0 64px; }
+    .hero-grid { grid-template-columns: 1fr; gap: 48px; }
+    .dock { width: min(300px, 78vw); }
+    .story-foot { width: min(300px, 78vw); }
+  }
+  @media (max-width: 480px) {
+    .hero-act .btn { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phrase { transition: none; }
+    .story .dock-video { transition: none; }
+  }
+</style>
+
+<script>
+  // Story player: plays every real export in turn, muted, while the hero is on
+  // screen. Bars show progress and jump to a reel; the sound toggle stays on
+  // across reels until turned off. Any other reel on the page turning its
+  // sound on mutes this one (cc:sound). Under reduced motion it waits for play.
+  const story = document.querySelector<HTMLElement>('[data-story]');
+  if (story) {
+    const s = JSON.parse(story.dataset.strings || '{}');
+    const video = story.querySelector<HTMLVideoElement>('[data-story-video]')!;
+    const bars = [...story.querySelectorAll<HTMLButtonElement>('.bar')];
+    // The controls sit under the frame so they never cover a caption.
+    const foot = document.querySelector<HTMLElement>('[data-story-foot]')!;
+    const chip = foot.querySelector<HTMLElement>('[data-story-style]')!;
+    const playBtn = foot.querySelector<HTMLButtonElement>('[data-story-play]')!;
+    const soundBtn = foot.querySelector<HTMLButtonElement>('[data-story-sound]')!;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let i = 0;
+    let wantPlay = !reduce;
+    let inView = true;
+
+    const paint = () => bars.forEach((b, k) => {
+      const p = k < i ? 1 : k > i ? 0 : video.duration ? video.currentTime / video.duration : 0;
+      b.style.setProperty('--p', String(p));
+      if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    const run = () => { if (wantPlay && inView) video.play().catch(() => {}); else video.pause(); };
+    const setPlay = (on: boolean) => {
+      wantPlay = on;
+      playBtn.classList.toggle('paused', !on);
+      playBtn.setAttribute('aria-label', on ? s.pause : s.play);
+      run();
+    };
+    const go = (k: number) => {
+      i = (k + bars.length) % bars.length;
+      const b = bars[i];
+      video.classList.add('swap');
+      setTimeout(() => {
+        video.src = b.dataset.src!;
+        video.poster = b.dataset.poster!;
+        video.setAttribute('aria-label', b.dataset.label!);
+        chip.textContent = b.dataset.style!;
+        video.classList.remove('swap');
+        paint();
+        run();
+        // Warm the next reel so the cut is instant.
+        const next = bars[(i + 1) % bars.length].dataset.src!;
+        if (!document.querySelector(`link[href="${next}"]`)) {
+          const l = document.createElement('link');
+          l.rel = 'preload'; l.as = 'video'; l.href = next;
+          document.head.appendChild(l);
+        }
+      }, reduce ? 0 : 180);
+    };
+
+    video.addEventListener('timeupdate', paint);
+    video.addEventListener('ended', () => go(i + 1));
+    bars.forEach((b, k) => b.addEventListener('click', () => { setPlay(true); go(k); }));
+    playBtn.addEventListener('click', () => setPlay(!wantPlay));
+    soundBtn.addEventListener('click', () => {
+      const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+      video.muted = !on;
+      soundBtn.setAttribute('aria-pressed', String(on));
+      soundBtn.setAttribute('aria-label', on ? s.mute : s.sound);
+      if (on) { setPlay(true); document.dispatchEvent(new CustomEvent('cc:sound', { detail: video })); }
+    });
+    document.addEventListener('cc:sound', (e) => {
+      if ((e as CustomEvent).detail === video) return;
+      video.muted = true;
+      soundBtn.setAttribute('aria-pressed', 'false');
+      soundBtn.setAttribute('aria-label', s.sound);
+    });
+    new IntersectionObserver(([e]) => { inView = e.isIntersecting; run(); }, { threshold: 0.35 }).observe(story);
+    setPlay(wantPlay);
+    paint();
+  }
+
+  // The demo reel: one phrase at a time, each word lit as it is "spoken", then
+  // the next phrase. The chips restyle it; the toggle swaps the sample set.
+  // Still under reduced motion (the switcher still works).
+  const box = document.querySelector<HTMLElement>('[data-hero-reel]');
+  if (box) {
+    const strings = JSON.parse(box.dataset.strings || '{}');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const all = [...box.querySelectorAll<HTMLElement>('.phrase')];
+    const badge = box.querySelector<HTMLElement>('[data-hero-badge]')!;
+    const playBtn = box.querySelector<HTMLButtonElement>('[data-hero-play]')!;
+    const bg = box.querySelector<HTMLVideoElement>('[data-bg-video]');
+    const styleBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hero-style]')];
+    const langBtn = document.querySelector<HTMLButtonElement>('[data-hero-lang]');
+    const langLabel = document.querySelector<HTMLElement>('[data-hero-lang-label]');
+    const sets: { id: string; name: string }[] = langBtn ? JSON.parse(langBtn.dataset.sets || '[]') : [{ id: all[0]?.dataset.set || 'main', name: '' }];
+
+    let set = 0;
+    let style = styleBtns[0]?.dataset.heroStyle || 'viral';
+    let styleName = styleBtns[0]?.dataset.name || 'Viral';
+    let g = 0;
+    let k = 0;
+    let playing = !reduce;
+
+    const phrases = () => all.filter((p) => p.dataset.set === sets[set].id);
+    const show = () => {
+      const list = phrases();
+      all.forEach((p) => {
+        const on = p === list[g];
+        p.classList.toggle('show', on);
+        p.className = p.className.replace(/\bcap-\w+/, `cap-${style}`);
+        p.querySelectorAll('.w').forEach((w, wi) => {
+          w.classList.toggle('on', on && wi === k);
+          w.classList.toggle('spoken', on && wi < k);
+        });
+      });
+      badge.textContent = strings.badge.replace('{style}', styleName) + (sets[set].name ? ` · ${sets[set].name}` : '');
+    };
+    show();
+
+    setInterval(() => {
+      if (!playing) return;
+      const words = phrases()[g].querySelectorAll('.w').length;
+      k += 1;
+      if (k >= words) { k = 0; g = (g + 1) % phrases().length; }
+      show();
+    }, 520);
+
+    const setPlaying = (on: boolean) => {
+      playing = on;
+      if (bg) { if (on) bg.play().catch(() => {}); else bg.pause(); }
+      playBtn.classList.toggle('paused', !on);
+      playBtn.setAttribute('aria-label', on ? strings.pause : strings.play);
+    };
+    setPlaying(playing);
+    playBtn.addEventListener('click', () => setPlaying(!playing));
+
+    styleBtns.forEach((btn) => btn.addEventListener('click', () => {
+      styleBtns.forEach((b) => b.setAttribute('aria-checked', String(b === btn)));
+      style = btn.dataset.heroStyle!;
+      styleName = btn.dataset.name!;
+      show();
+    }));
+
+    langBtn?.addEventListener('click', () => {
+      set = (set + 1) % sets.length;
+      g = 0;
+      k = 0;
+      if (langLabel) langLabel.textContent = sets[set].id === 'english' ? strings.toHinglish : strings.toEnglish;
+      show();
+    });
+  }
+</script>

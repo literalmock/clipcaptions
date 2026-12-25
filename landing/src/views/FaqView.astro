@@ -1,0 +1,79 @@
+---
+import PageShell from '../components/PageShell.astro';
+import { faqPage } from '../data/schema';
+import { APP_URL } from '../data/site';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+import { htmlLang } from '../i18n/ui';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const f = t.faq;
+const item = (id: string) => f.items[id as keyof typeof f.items];
+const groups = f.groups.map((g) => ({ ...g, list: g.items.map(item).filter(Boolean) }));
+const all = groups.flatMap((g) => g.list);
+---
+<PageShell
+  title={t.meta.faq.title}
+  description={t.meta.faq.description}
+  path="/faq"
+  crumb={f.page.crumb}
+  h1={f.page.h1}
+  lede={f.page.lede}
+  jsonLd={[faqPage(all)]}
+>
+  <div class="faq">
+    <nav class="jump" aria-label={f.page.sections}>
+      {groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
+    </nav>
+
+    {groups.map((g) => (
+      <section id={g.id} class="group">
+        <h2>{g.title}</h2>
+        <div class="list">
+          {g.list.map((q) => (
+            <details class="item">
+              <summary><h3>{q.q}</h3><i aria-hidden="true"></i></summary>
+              <p>{q.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    ))}
+
+    <aside class="card more">
+      <h2>{f.page.moreTitle}</h2>
+      <p>{f.page.moreText}</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href={lp('/contact')}>{f.page.contact}</a>
+        <a class="btn btn-ghost" href={`${APP_URL}/signup`}>{f.page.signup}</a>
+      </div>
+    </aside>
+  </div>
+</PageShell>
+
+<style>
+  .faq { display: grid; gap: 56px; max-width: 860px; }
+  .jump { display: flex; flex-wrap: wrap; gap: 10px; }
+  .jump a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--cc-line); border-radius: 999px; color: var(--cc-text); text-decoration: none; font-size: 15px; font-weight: 600; }
+  .jump a:hover { border-color: rgba(255, 255, 255, 0.3); }
+  .group { scroll-margin-top: 90px; }
+  .group h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 12px; }
+  .list { border-top: 1px solid var(--cc-line); }
+  .item { border-bottom: 1px solid var(--cc-line); }
+  summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    min-height: 60px; padding: 16px 0; border-radius: var(--cc-radius-sm);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary h3 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  summary i { position: relative; flex: none; width: 14px; height: 14px; }
+  summary i::before, summary i::after { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: var(--cc-text-muted); transition: transform 200ms ease-out; }
+  summary i::after { transform: rotate(90deg); }
+  .item[open] summary i::after { transform: rotate(0deg); }
+  .item p { padding: 0 32px 22px 0; font-size: 16px; color: var(--cc-text-muted); line-height: 1.7; }
+  .more { padding: 32px; }
+  .more h2 { font-size: 24px; font-weight: 800; margin-bottom: 8px; }
+  .more p { color: var(--cc-text-muted); font-size: 16px; }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+  @media (max-width: 768px) { summary h3 { font-size: 16px; } .group h2 { font-size: 24px; } }
+</style>

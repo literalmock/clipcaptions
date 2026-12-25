@@ -1,0 +1,23 @@
+---
+// Social proof. Hidden until real client logos exist: set SHOW to true and
+// replace each [CLIENT LOGO] with an <img> (grayscale, ~28px tall, loading="lazy").
+const SHOW = false;
+const logos = ['[CLIENT LOGO]', '[CLIENT LOGO]', '[CLIENT LOGO]', '[CLIENT LOGO]', '[CLIENT LOGO]'];
+---
+{SHOW && (
+  <section class="strip" aria-label="Used by">
+    <div class="wrap">
+      <p class="strip-title">Used by creators and agencies</p>
+      <ul class="strip-row">
+        {logos.map((l) => <li>{l}</li>)}
+      </ul>
+    </div>
+  </section>
+)}
+
+<style>
+  .strip { padding: 0 0 var(--section-y); }
+  .strip-title { text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cc-text-muted); margin-bottom: 24px; }
+  .strip-row { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 48px; }
+  .strip-row li { font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, 0.6); }
+</style>

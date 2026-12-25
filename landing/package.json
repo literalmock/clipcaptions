@@ -9,11 +9,18 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "showcase": "bash scripts/prepare-showcase.sh"
   },
   "dependencies": {
+    "@clayzo/animation": "^0.3.16",
+    "@clayzo/webgl-player": "^0.3.16",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@tailwindcss/vite": "^4.2.1",
     "astro": "^6.0.3",
     "tailwindcss": "^4.2.1"
+  },
+  "devDependencies": {
+    "clayzo": "^0.3.16"
   }
 }

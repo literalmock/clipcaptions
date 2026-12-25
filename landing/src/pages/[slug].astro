@@ -1,0 +1,58 @@
+---
+// Keyword landing pages from one config (src/data/site.ts → keywordPages).
+// Placeholder pages (ready: false) render noindex and stay out of the sitemap.
+import '../styles/global.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import HowItWorks from '../components/HowItWorks.astro';
+import EarlyAccess from '../components/EarlyAccess.astro';
+import Footer from '../components/Footer.astro';
+import { keywordPages } from '../data/site';
+import { breadcrumbs } from '../data/schema';
+
+export function getStaticPaths() {
+  return keywordPages.map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+const { page } = Astro.props;
+const path = `/${page.slug}`;
+const related = keywordPages.filter((p) => p.slug !== page.slug);
+---
+
+<BaseLayout
+  title={page.title}
+  description={page.description}
+  path={path}
+  noindex={!page.ready}
+  jsonLd={[breadcrumbs([{ name: page.crumb, path }])]}
+>
+  <Header />
+  <main>
+    <section class="page-head">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> <span aria-hidden="true">/</span> {page.crumb}</nav>
+        <h1>{page.h1}</h1>
+        <p class="lede">{page.description}</p>
+        <ul class="related">
+          {related.map((r) => <li><a href={`/${r.slug}`}>{r.crumb}</a></li>)}
+          <li><a href="/pricing">Pricing</a></li>
+        </ul>
+      </div>
+    </section>
+    <HowItWorks />
+    <EarlyAccess />
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  .page-head { padding: 148px 0 0; }
+  .crumbs { font-size: 14px; color: var(--cc-text-muted); margin-bottom: 20px; }
+  .crumbs a { color: var(--cc-text); }
+  h1 { font-size: 56px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.08; max-width: 820px; text-wrap: balance; }
+  .lede { margin-top: 18px; }
+  .related { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .related a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--cc-line); border-radius: 999px; color: var(--cc-text); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .related a:hover { border-color: rgba(255, 255, 255, 0.3); }
+  @media (max-width: 768px) { .page-head { padding-top: 120px; } h1 { font-size: 36px; } }
+</style>

@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "montserrat",
+        "createdAt": "2026-11-29T14:09:41.748Z",
+        "reason": "Montserrat is the caption-engine font of the Boxed template (packages/caption-engine/src/templates.js); used only to preview real product caption styles"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "src/components/HowItWorks.astro"
+        ],
+        "createdAt": "2026-11-29T14:09:41.801Z",
+        "reason": "Upload-arrow illustration: the chevron is drawn with two border sides on a 2px-radius box; not a card accent border"
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-29T21:03:22.667Z",
+        "reason": "brand kit pins Plus Jakarta Sans (CLAUDE_CODE_BRAND_GUIDE.md, PRODUCT.md Brand Commitments)"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "dm serif display",
+        "createdAt": "2026-11-29T21:10:57.643Z",
+        "reason": "Editorial caption-template preview font (packages/caption-engine templates.js); product sample inside style tiles, recorded in DESIGN.md as not a site token"
+      }
+    ]
+  }
+}

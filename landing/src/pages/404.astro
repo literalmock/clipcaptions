@@ -1,0 +1,33 @@
+---
+import PageShell from '../components/PageShell.astro';
+import { keywordPages } from '../data/site';
+
+const links = [
+  { href: '/', label: 'Home' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/faq', label: 'FAQ' },
+  ...keywordPages.map((p) => ({ href: `/${p.slug}`, label: p.crumb })),
+  { href: '/contact', label: 'Contact' },
+];
+---
+<PageShell
+  title="Page not found | ClipCaptions"
+  description="This page does not exist. Head back to ClipCaptions for word by word Hinglish captions for Reels and Shorts."
+  path="/404"
+  h1="This page missed its cue"
+  lede="The link may be old or mistyped. Try one of these instead."
+  noindex
+>
+  <p class="code" aria-hidden="true">404</p>
+  <ul class="links">
+    {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+  </ul>
+</PageShell>
+
+<style>
+  .code { font-size: 120px; font-weight: 800; letter-spacing: -0.05em; line-height: 1; margin-bottom: 32px; }
+  .links { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; }
+  .links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--cc-line); border-radius: 999px; color: var(--cc-text); text-decoration: none; font-weight: 600; }
+  .links a:hover { border-color: rgba(255, 255, 255, 0.3); }
+  @media (max-width: 768px) { .code { font-size: 80px; } }
+</style>

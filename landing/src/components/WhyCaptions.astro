@@ -1,0 +1,32 @@
+---
+// No statistics here on purpose: only claims we can stand behind.
+import ScrollLit from './ScrollLit.astro';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const c = t.why;
+---
+<section id="why-captions" class="section">
+  <div class="wrap box reveal">
+    <div>
+      <ScrollLit text={c.h2} class="h-section" />
+    </div>
+    <div class="body">
+      {c.items.map((item) => (
+        <>
+          <h3>{item.title}</h3>
+          <p>{item.text}</p>
+        </>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .box { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; align-items: start; }
+  .body h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 8px; }
+  .body h3:not(:first-child) { margin-top: 28px; }
+  .body p { font-size: 17px; color: var(--cc-text-muted); line-height: 1.7; }
+  @media (max-width: 900px) { .box { grid-template-columns: 1fr; gap: 28px; } }
+</style>

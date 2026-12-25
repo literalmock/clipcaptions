@@ -1,0 +1,24 @@
+{
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.clipcaptions.video" }],
+      "destination": "https://clipcaptions.video/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "landing.clipcaptions.video" }],
+      "destination": "https://clipcaptions.video/:path*",
+      "statusCode": 301
+    },
+    { "source": "/login", "destination": "https://app.clipcaptions.video/login", "statusCode": 301 },
+    { "source": "/signup", "destination": "https://app.clipcaptions.video/signup", "statusCode": 301 },
+    { "source": "/dashboard", "destination": "https://app.clipcaptions.video/dashboard", "statusCode": 301 },
+    { "source": "/upload", "destination": "https://app.clipcaptions.video/upload", "statusCode": 301 },
+    { "source": "/profile", "destination": "https://app.clipcaptions.video/profile", "statusCode": 301 },
+    { "source": "/editor/:id*", "destination": "https://app.clipcaptions.video/editor/:id*", "statusCode": 301 }
+  ]
+}

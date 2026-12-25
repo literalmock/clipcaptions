@@ -1,0 +1,149 @@
+---
+// Describes what the code actually does (server/, worker/, app/). Update it when
+// data handling changes: a new processor, analytics, or a new kind of data.
+// Have it reviewed by a lawyer before relying on it.
+import PageShell from '../components/PageShell.astro';
+import { COMPANY } from '../data/site';
+const { email, operator, legalName, address, effective } = COMPANY;
+const who = legalName || operator;
+---
+<PageShell
+  title="Privacy Policy | ClipCaptions"
+  description="How ClipCaptions collects, uses, stores and protects your data and videos, which services process them, and how to access or delete your information."
+  path="/privacy"
+  crumb="Privacy policy"
+  h1="Privacy policy"
+  updated={effective}
+  width="prose"
+>
+  <p>
+    This policy explains what information ClipCaptions (“ClipCaptions”, “we”, “us”), {legalName ? <>operated by {legalName}</> : <>{operator.replace('ClipCaptions, ', '')}</>}, collects when
+    you use clipcaptions.video and the ClipCaptions app, why we collect it, and the choices you have. It is written to meet
+    India’s Digital Personal Data Protection Act, 2023.
+  </p>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#collect">What we collect</a></li>
+      <li><a href="#use">How we use it</a></li>
+      <li><a href="#videos">Your videos and captions</a></li>
+      <li><a href="#processors">Services that process your data</a></li>
+      <li><a href="#cookies">Cookies and local storage</a></li>
+      <li><a href="#retention">How long we keep data</a></li>
+      <li><a href="#rights">Your rights</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#children">Children</a></li>
+      <li><a href="#changes">Changes and contact</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="collect">1. What we collect</h2>
+  <h3>Account information</h3>
+  <ul>
+    <li>Your name and email address.</li>
+    <li>A password, which we store only as a one-way hash, never in readable form. If you sign in with Google, we receive your name, email address and profile picture from Google instead of a password.</li>
+  </ul>
+  <h3>Content you upload</h3>
+  <ul>
+    <li>Videos you upload, the audio we extract from them, preview files, and the videos you export.</li>
+    <li>The transcripts and captions we generate, and any edits and caption styles you choose.</li>
+  </ul>
+  <h3>Usage information</h3>
+  <ul>
+    <li>Your plan and usage: uploads, exports, transcription time used, and storage used.</li>
+    <li>A record of actions on your account, such as uploads, transcriptions, exports, deletions and plan changes, with their time, video length and file size. We use it for limits, support and preventing abuse.</li>
+    <li>Basic technical data in our server logs, such as IP address, browser type and the pages or API routes requested.</li>
+  </ul>
+  <h3>Messages you send us</h3>
+  <ul>
+    <li>Feedback, bug reports and contact form messages, with the email address and page you send them from.</li>
+  </ul>
+  <p>We do not use advertising trackers or third-party analytics on clipcaptions.video or in the app.</p>
+
+  <h2 id="use">2. How we use it</h2>
+  <ul>
+    <li>To create and run your account, and to sign you in.</li>
+    <li>To transcribe your videos, generate captions, and render the videos you export.</li>
+    <li>To apply your plan’s limits and show you how much you have used.</li>
+    <li>To answer your messages and fix problems you report.</li>
+    <li>To keep the service secure and prevent misuse.</li>
+  </ul>
+  <p>
+    We process your data because you asked us to provide the service (your consent when you sign up and upload), and to meet
+    legal obligations. <strong>We do not sell your data, and we do not use your videos to advertise ClipCaptions.</strong>
+  </p>
+
+  <h2 id="videos">3. Your videos and captions</h2>
+  <p>
+    Your projects are private to your account. To produce captions, the audio of your video is sent to a speech-to-text
+    provider (see section 4), and the result is stored with your project. When you delete a project from your dashboard, we
+    delete its original video, audio, preview and exported files from our storage.
+  </p>
+
+  <h2 id="processors">4. Services that process your data</h2>
+  <p>We use these providers to run ClipCaptions. They process data only to provide their service to us.</p>
+  <table>
+    <thead><tr><th>Provider</th><th>What for</th><th>What they receive</th></tr></thead>
+    <tbody>
+      <tr><td>Sarvam AI, Groq, OpenAI</td><td>Speech-to-text and language processing</td><td>The audio of your videos, and transcript text</td></tr>
+      <tr><td>Cloudinary, Cloudflare R2</td><td>Storing and delivering video files</td><td>Your uploaded and exported videos, audio and previews</td></tr>
+      <tr><td>MongoDB Atlas</td><td>Database</td><td>Account, project, caption and usage records</td></tr>
+      <tr><td>Google</td><td>Sign in with Google (optional)</td><td>Only what Google sign-in needs</td></tr>
+      <tr><td>Our hosting providers</td><td>Running the website, app and servers</td><td>Data in transit and server logs</td></tr>
+    </tbody>
+  </table>
+  <p>Some of these providers store or process data outside India. Where that happens, it is done under their own security and privacy terms.</p>
+
+  <h2 id="cookies">5. Cookies and local storage</h2>
+  <ul>
+    <li><strong>Sign-in cookie:</strong> keeps you signed in. It is needed for the app to work and lasts up to 7 days unless you sign out.</li>
+    <li><strong>Local storage:</strong> remembers your light or dark theme and your preferred spoken language for uploads. This stays in your browser.</li>
+  </ul>
+  <p>We do not use advertising or tracking cookies.</p>
+
+  <h2 id="retention">6. How long we keep data</h2>
+  <ul>
+    <li><strong>Projects and files:</strong> on the Free plan, 7 days after upload, then deleted automatically. On other plans, until you delete them or your account.</li>
+    <li><strong>Account and usage records:</strong> while your account exists. When an account is deleted, we remove its personal data, except records we must keep for legal, security or fraud-prevention reasons.</li>
+    <li><strong>Messages to us:</strong> as long as needed to handle them.</li>
+  </ul>
+
+  <h2 id="rights">7. Your rights</h2>
+  <p>You can ask to:</p>
+  <ul>
+    <li>Get a summary of the personal data we hold about you.</li>
+    <li>Correct or update inaccurate data.</li>
+    <li>Delete your data or your account.</li>
+    <li>Withdraw consent. This stops the processing that needs it and may mean closing your account.</li>
+    <li>Nominate someone to exercise these rights on your behalf.</li>
+  </ul>
+  <p>
+    You can delete projects yourself from the dashboard. For anything else, email <a href={`mailto:${email}`}>{email}</a>
+    from the address you signed up with. We reply within 30 days. If you are not satisfied with our answer, you can
+    complain to the Data Protection Board of India.
+  </p>
+
+  <h2 id="security">8. Security</h2>
+  <p>
+    Connections to ClipCaptions use HTTPS. Passwords are stored as one-way hashes, files are kept in access-controlled cloud
+    storage, and admin access is limited to authorised staff accounts. No system is perfectly secure; if a breach affects
+    your data, we will tell you and the authorities as the law requires.
+  </p>
+
+  <h2 id="children">9. Children</h2>
+  <p>
+    ClipCaptions is not meant for anyone under 18 without the consent of a parent or guardian. If you believe a child has
+    given us data without that consent, email us and we will delete it.
+  </p>
+
+  <h2 id="changes">10. Changes and contact</h2>
+  <p>
+    If we change this policy, we will update the date at the top. For significant changes, we will also tell you by email
+    or in the app.
+  </p>
+  <p>
+    Questions or requests: <a href={`mailto:${email}`}>{email}</a><br />
+    {address ? `${who}, ${address}` : who}
+  </p>
+</PageShell>

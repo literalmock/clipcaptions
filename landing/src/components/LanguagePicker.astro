@@ -1,0 +1,58 @@
+---
+// Language switcher. Keeps you on the same page when that page is translated;
+// English-only pages (legal, keyword pages) send other languages to their home.
+// Pattern from https://docs.astro.build/en/recipes/i18n/
+import { languages, htmlLang, type Lang } from '../i18n/ui';
+import { getLangFromUrl, getRouteFromUrl, isLocalized, localizePath, useTranslations } from '../i18n/utils';
+
+export interface Props { variant?: 'menu' | 'list' }
+const { variant = 'menu' } = Astro.props;
+const lang = getLangFromUrl(Astro.url);
+const route = getRouteFromUrl(Astro.url);
+const t = useTranslations(lang);
+const href = (l: Lang) => localizePath(isLocalized(route) ? route : '/', l);
+const entries = Object.entries(languages) as [Lang, string][];
+---
+{variant === 'menu' ? (
+  <details class="lp">
+    <summary aria-label={t.nav.language}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z" /></svg>
+      <span>{lang.toUpperCase()}</span>
+    </summary>
+    <ul>
+      {entries.map(([code, label]) => (
+        <li><a href={href(code)} hreflang={htmlLang[code]} lang={htmlLang[code]} aria-current={code === lang ? 'true' : undefined}>{label}</a></li>
+      ))}
+    </ul>
+  </details>
+) : (
+  <nav class="lp-list" aria-label={t.footer.language}>
+    {entries.map(([code, label]) => (
+      <a href={href(code)} hreflang={htmlLang[code]} lang={htmlLang[code]} aria-current={code === lang ? 'true' : undefined}>{label}</a>
+    ))}
+  </nav>
+)}
+
+<style>
+  .lp { position: relative; }
+  .lp summary {
+    list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    min-height: 40px; padding: 0 10px; border-radius: var(--cc-radius-sm);
+    color: var(--cc-text-muted); font-size: 13px; font-weight: 700;
+  }
+  .lp summary::-webkit-details-marker { display: none; }
+  .lp summary:hover, .lp[open] summary { color: var(--cc-text); }
+  .lp ul {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 120; list-style: none; min-width: 160px;
+    padding: 6px; border-radius: var(--cc-radius-md); background: var(--cc-graphite); border: 1px solid var(--cc-line);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
+  .lp a { display: block; padding: 8px 12px; border-radius: var(--cc-radius-sm); color: var(--cc-text-muted); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .lp a:hover { background: rgba(255, 255, 255, 0.06); color: var(--cc-text); }
+  .lp a[aria-current='true'] { color: var(--cc-text); background: rgba(255, 255, 255, 0.06); }
+
+  .lp-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .lp-list a { font-size: 14px; color: var(--cc-text-muted); text-decoration: none; }
+  .lp-list a:hover { color: var(--cc-text); }
+  .lp-list a[aria-current='true'] { color: var(--cc-text); font-weight: 700; }
+</style>

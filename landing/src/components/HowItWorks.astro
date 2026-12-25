@@ -1,187 +1,33 @@
 ---
+// Three steps as a compact hairline strip: mono number, short title, one line.
+// The section heading stays for screen readers and search, not on screen.
+import { getLangFromUrl, useTranslations } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const c = t.how;
 ---
-<section id="how-it-works" style="padding: 120px 0; position: relative;">
-  <style>
-    .hiw-container {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-    .hiw-header {
-      text-align: center;
-      margin-bottom: 72px;
-    }
-    .hiw-title {
-      font-size: clamp(32px, 4.5vw, 48px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-      color: var(--text-primary);
-    }
-    .hiw-sub {
-      font-size: 16px;
-      color: var(--text-secondary);
-      margin-top: 14px;
-      max-width: 480px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-    .hiw-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 24px;
-    }
-    @media (max-width: 768px) {
-      .hiw-grid { grid-template-columns: 1fr; }
-    }
-    .hiw-card {
-      position: relative;
-      padding: 36px 32px;
-      border-radius: var(--radius-xl);
-      background: var(--surface);
-      border: 1px solid var(--border-subtle);
-      transition: all var(--transition-normal);
-      overflow: hidden;
-      cursor: default;
-    }
-    .hiw-card::before {
-      content: '';
-      position: absolute;
-      inset: -1px;
-      border-radius: inherit;
-      padding: 1px;
-      background: linear-gradient(135deg, transparent, transparent);
-      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      transition: background var(--transition-normal);
-    }
-    .hiw-card:hover {
-      background: var(--surface-hover);
-      transform: translateY(-6px);
-      box-shadow: var(--shadow-md), var(--shadow-glow);
-      border-color: rgba(108,92,231,0.3);
-    }
-
-    .hiw-step-number {
-      position: absolute;
-      top: 22px;
-      right: 26px;
-      font-size: 52px;
-      font-weight: 900;
-      line-height: 1;
-      color: var(--border-subtle);
-      letter-spacing: -0.05em;
-      user-select: none;
-      transition: color var(--transition-normal);
-    }
-    .hiw-card:hover .hiw-step-number {
-      color: rgba(108,92,231,0.15);
-    }
-
-    .hiw-icon-wrap {
-      width: 54px;
-      height: 54px;
-      border-radius: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 24px;
-      font-size: 24px;
-      flex-shrink: 0;
-      position: relative;
-      z-index: 1;
-    }
-    .hiw-icon-wrap.purple {
-      background: rgba(108,92,231,0.15);
-      box-shadow: 0 0 0 1px rgba(108,92,231,0.2);
-    }
-    .hiw-icon-wrap.pink {
-      background: rgba(236,72,153,0.12);
-      box-shadow: 0 0 0 1px rgba(236,72,153,0.2);
-    }
-    .hiw-icon-wrap.teal {
-      background: rgba(20,184,166,0.12);
-      box-shadow: 0 0 0 1px rgba(20,184,166,0.2);
-    }
-
-    .hiw-card-title {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 10px;
-      letter-spacing: -0.02em;
-    }
-    .hiw-card-desc {
-      font-size: 14.5px;
-      color: var(--text-secondary);
-      line-height: 1.7;
-    }
-
-    .hiw-connector {
-      display: none;
-    }
-    @media (min-width: 768px) {
-      .hiw-grid {
-        position: relative;
-      }
-    }
-  </style>
-
-  <div class="hiw-container">
-    <!-- Header -->
-    <div class="hiw-header reveal">
-      <div class="section-label">How It Works</div>
-      <h2 class="hiw-title">
-        From upload to viral —<br>
-        <span class="gradient-text">three simple steps</span>
-      </h2>
-      <p class="hiw-sub">No complex editing. No timeline headaches. Just captions that actually look good.</p>
-    </div>
-
-    <!-- Cards -->
-    <div class="hiw-grid stagger reveal">
-      <!-- Step 1 -->
-      <div class="hiw-card">
-        <div class="hiw-step-number">01</div>
-        <div class="hiw-icon-wrap purple">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="17 8 12 3 7 8"/>
-            <line x1="12" y1="3" x2="12" y2="15"/>
-          </svg>
-        </div>
-        <h3 class="hiw-card-title">Upload Your Video</h3>
-        <p class="hiw-card-desc">Drag and drop your Reel, Short, or TikTok. MP4, MOV, MKV, WebM — up to 5 minutes and 250MB. We handle the rest.</p>
-      </div>
-
-      <!-- Step 2 -->
-      <div class="hiw-card">
-        <div class="hiw-step-number">02</div>
-        <div class="hiw-icon-wrap pink">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a10 10 0 1 0 10 10"/>
-            <path d="M12 6v6l4 2"/>
-            <circle cx="18" cy="6" r="3" fill="#f472b6" stroke="none" opacity="0.4"/>
-          </svg>
-        </div>
-        <h3 class="hiw-card-title">AI Captions Instantly</h3>
-        <p class="hiw-card-desc">Our AI (powered by Sarvam + Groq) transcribes every word with precise timestamps — including Hinglish, Hindi, and English mixed audio.</p>
-      </div>
-
-      <!-- Step 3 -->
-      <div class="hiw-card">
-        <div class="hiw-step-number">03</div>
-        <div class="hiw-icon-wrap teal">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-            <line x1="12" y1="22.08" x2="12" y2="12"/>
-          </svg>
-        </div>
-        <h3 class="hiw-card-title">Style & Export</h3>
-        <p class="hiw-card-desc">Pick a premium caption template, tweak words in the real-time editor, and export the final video — no watermark during beta.</p>
-      </div>
-    </div>
+<section id="how-it-works" class="strip">
+  <div class="wrap">
+    <h2 class="sr-only">{c.h2}</h2>
+    <ol class="steps stagger">
+      {c.steps.map((st, i) => (
+        <li class="step">
+          <span class="mono" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <h3 class="title">{st.title}</h3>
+          <p class="desc">{st.desc}</p>
+        </li>
+      ))}
+    </ol>
   </div>
 </section>
+
+<style>
+  .strip { padding: 64px 0; border-top: 1px solid var(--cc-line); }
+  .steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .step { display: flex; flex-direction: column; gap: 4px; padding-top: 16px; border-top: 1px solid var(--cc-line-strong); }
+  .title { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .desc { font-size: 15px; line-height: 24px; color: var(--cc-text-muted); max-width: 40ch; }
+  @media (max-width: 768px) {
+    .steps { grid-template-columns: 1fr; }
+  }
+</style>

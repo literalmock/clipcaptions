@@ -1,236 +1,35 @@
 ---
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://clipcaptions.video';
+// Final call to action. Signup is open: buttons go straight to the app.
+import { APP_URL } from '../data/site';
+import ScrollLit from './ScrollLit.astro';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const c = t.cta;
+// Space-separated languages split into words; Japanese passes its phrases unjoined.
+const sentence = `${c.before}${c.mark}${c.after}`.trim();
+const words = /\s/.test(sentence) ? sentence.split(/\s+/) : [c.before, c.mark, c.after].filter(Boolean);
+const joiner = /\s/.test(sentence) ? ' ' : '';
 ---
-<section id="early-access" style="padding: 80px 0 120px; position: relative;">
-  <style>
-    .ea-container {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 0 24px;
-      text-align: center;
-    }
-    .ea-card {
-      position: relative;
-      padding: 60px 48px;
-      border-radius: var(--radius-xl);
-      background: var(--surface);
-      border: 1px solid var(--border-default);
-      overflow: hidden;
-    }
-    @media (max-width: 560px) {
-      .ea-card { padding: 40px 24px; }
-    }
-    /* gradient border glow */
-    .ea-card::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      padding: 1px;
-      background: var(--gradient-primary);
-      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      opacity: 0.5;
-      pointer-events: none;
-    }
-    .ea-glow {
-      position: absolute;
-      top: -80px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 500px;
-      height: 300px;
-      background: radial-gradient(ellipse at center, rgba(108,92,231,0.25), transparent 60%);
-      pointer-events: none;
-    }
-    .ea-title {
-      font-size: clamp(26px, 4vw, 40px);
-      font-weight: 900;
-      letter-spacing: -0.04em;
-      line-height: 1.15;
-      margin-bottom: 14px;
-      color: var(--text-primary);
-    }
-    .ea-sub {
-      font-size: 15.5px;
-      color: var(--text-secondary);
-      margin-bottom: 36px;
-      line-height: 1.6;
-    }
-    .ea-form {
-      display: flex;
-      gap: 10px;
-      max-width: 520px;
-      margin: 0 auto 20px;
-      position: relative;
-      z-index: 1;
-    }
-    @media (max-width: 480px) {
-      .ea-form { flex-direction: column; }
-    }
-    .ea-input {
-      flex: 1;
-      height: 50px;
-      padding: 0 18px;
-      background: var(--bg-secondary);
-      border: 1.5px solid var(--border-default);
-      border-radius: var(--radius-full);
-      color: var(--text-primary);
-      font-size: 14.5px;
-      font-family: inherit;
-      outline: none;
-      transition: border-color var(--transition-fast);
-    }
-    .ea-input::placeholder { color: var(--text-muted); }
-    .ea-input:focus { border-color: var(--accent-primary); }
-    .ea-submit {
-      height: 50px;
-      padding: 0 28px;
-      background: var(--gradient-primary);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 700;
-      border: none;
-      border-radius: var(--radius-full);
-      cursor: pointer;
-      font-family: inherit;
-      transition: all var(--transition-normal);
-      box-shadow: 0 4px 20px rgba(108,92,231,0.4);
-      white-space: nowrap;
-    }
-    .ea-submit:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 32px rgba(108,92,231,0.55);
-    }
-    .ea-submit:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-      transform: none;
-    }
-    .ea-hint {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--text-muted);
-      position: relative;
-      z-index: 1;
-    }
-    .ea-hint a {
-      color: var(--accent-secondary);
-      text-decoration: none;
-    }
-    .ea-hint a:hover { text-decoration: underline; }
-    .ea-success {
-      display: none;
-      padding: 16px 24px;
-      border-radius: 12px;
-      background: rgba(34,197,94,0.1);
-      border: 1px solid rgba(34,197,94,0.25);
-      color: #4ade80;
-      font-size: 14px;
-      font-weight: 600;
-      max-width: 420px;
-      margin: 0 auto;
-    }
-    .ea-success.visible { display: block; }
-    .ea-error {
-      display: none;
-      font-size: 13px;
-      color: #f87171;
-      margin-top: 8px;
-    }
-    .ea-error.visible { display: block; }
-  </style>
-
-  <div class="ea-container reveal">
-    <div class="ea-card">
-      <div class="ea-glow"></div>
-
-      <div class="section-label" style="justify-content: center; margin-bottom: 18px;">Early Access</div>
-      <h2 class="ea-title">
-        Start creating better<br>
-        <span class="gradient-text">captions today</span>
-      </h2>
-      <p class="ea-sub">
-        Join creators already on the private beta. Free during beta, no watermark, no credit card required.
-      </p>
-
-      <form id="early-access-form" class="ea-form" novalidate>
-        <input
-          id="ea-email"
-          type="email"
-          class="ea-input"
-          placeholder="Enter your email"
-          required
-          autocomplete="email"
-        />
-        <button type="submit" class="ea-submit" id="ea-btn">Join Beta</button>
-      </form>
-
-      <div id="ea-success" class="ea-success">
-        🎉 You're on the list! We'll email you when your access is ready.
-      </div>
-      <div id="ea-error-msg" class="ea-error"></div>
-
-      <p class="ea-hint">
-        Already have an invite code?
-        <a href={`${appUrl}/login`}>Sign in →</a>
-      </p>
+<section id="get-started" class="section has-atmos cta-sec">
+  <div class="atmos" aria-hidden="true"></div>
+  <div class="wrap ea reveal">
+    <ScrollLit words={words} joiner={joiner} class="ea-title" />
+    <p class="ea-sub">{c.sub}</p>
+    <div class="ea-ctas">
+      <a href={`${APP_URL}/signup`} class="btn btn-primary btn-lg">{c.signup}</a>
+      <a href={lp('/pricing')} class="btn btn-ghost btn-lg">{c.compare}</a>
     </div>
   </div>
-
-  <script>
-    const form = document.getElementById('early-access-form');
-    const btn = document.getElementById('ea-btn');
-    const emailInput = document.getElementById('ea-email');
-    const successEl = document.getElementById('ea-success');
-    const errorEl = document.getElementById('ea-error-msg');
-
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = emailInput.value.trim();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        errorEl.textContent = 'Please enter a valid email address.';
-        errorEl.classList.add('visible');
-        return;
-      }
-      errorEl.classList.remove('visible');
-      btn.disabled = true;
-      btn.textContent = 'Joining…';
-
-      try {
-        const apiUrl = import.meta.env.PUBLIC_API_URL || 'https://clipcaptions.video';
-        const res = await fetch(`${apiUrl}/api/waitlist`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, source: 'website' }),
-        });
-
-        const data = await res.json().catch(() => ({}));
-
-        if (res.ok && data.success) {
-          form.style.display = 'none';
-          // Show position if it's a new signup, or already-on-the-list message
-          const positionText = data.position
-            ? ` You're #${data.position} in line.`
-            : '';
-          successEl.textContent = `🎉 ${data.message || 'You\'re on the list!'}${positionText} We'll email you when your access is ready.`;
-          successEl.classList.add('visible');
-        } else {
-          errorEl.textContent = data.message || 'Something went wrong. Please try again.';
-          errorEl.classList.add('visible');
-          btn.disabled = false;
-          btn.textContent = 'Join Beta';
-        }
-      } catch (err) {
-        errorEl.textContent = 'Could not connect to server. Please try again later.';
-        errorEl.classList.add('visible');
-        btn.disabled = false;
-        btn.textContent = 'Join Beta';
-      }
-    });
-  </script>
 </section>
+
+<style>
+  .cta-sec { border-top: 1px solid var(--cc-line); }
+  .ea { text-align: center; max-width: 760px; margin: 0 auto; }
+  .ea :global(.ea-title) { font-size: 48px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.08; text-wrap: balance; }
+  .ea-sub { font-size: 18px; color: var(--cc-text-muted); margin: 20px auto 36px; max-width: 520px; }
+  .ea-ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  @media (max-width: 768px) { :global(.ea .ea-title) { font-size: 36px; } }
+  @media (max-width: 480px) { .ea-ctas { flex-direction: column; } .ea-ctas .btn { width: 100%; } }
+</style>
