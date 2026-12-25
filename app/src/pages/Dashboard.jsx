@@ -142,7 +142,7 @@ const Dashboard = () => {
 
   const submitInvite = async (e) => {
     e.preventDefault();
-    if (!inviteCode.trim()) { setInviteError('Enter the code from your invite email.'); return; }
+    if (!inviteCode.trim()) { setInviteError('Enter your plan code.'); return; }
     setInviteLoading(true);
     setInviteError('');
     try {
@@ -169,25 +169,26 @@ const Dashboard = () => {
     );
   }
 
-  /* ── Beta gate ─────────────────────────────────────────────────────────── */
+  /* ── Account on hold (suspended); a plan code can restore it ─────────────── */
   if (accessChecked && !hasAccess) {
     return (
       <div className="pj-gate">
         <form className="pj-gate-card" onSubmit={submitInvite}>
           <span className="pj-gate-icon"><KeyRound size={20} /></span>
-          <b>ClipCaptions is in private beta</b>
-          <p>Enter the invite code from your email to start captioning.</p>
+          <b>Your account is on hold</b>
+          <p>Contact <a href="mailto:hello@clipcaptions.video">hello@clipcaptions.video</a> to restore it, or enter a plan code if you have one.</p>
           <input
             id="invite-code"
             className="pj-gate-input"
-            placeholder="QS-XXXXXX"
+            placeholder="Plan code"
+            aria-label="Plan code"
             value={inviteCode}
             onChange={(e) => { setInviteCode(e.target.value.toUpperCase()); setInviteError(''); }}
             autoComplete="off"
             aria-invalid={Boolean(inviteError)}
           />
           {inviteError && <span className="pj-gate-error" role="alert">{inviteError}</span>}
-          <Button type="submit" variant="primary" loading={inviteLoading}>Unlock ClipCaptions</Button>
+          <Button type="submit" variant="primary" loading={inviteLoading}>Apply code</Button>
         </form>
       </div>
     );

@@ -8,6 +8,7 @@ import api from '../api/axios';
 import { useAuth } from '../context/useAuth';
 import { Button } from '../components/ui/Button';
 import { useToast } from '../components/ui/toastContext';
+import AvatarEditor from '../components/AvatarEditor';
 
 const KINDS = [
   { id: 'feedback', label: 'Feedback' },
@@ -16,6 +17,7 @@ const KINDS = [
 ];
 
 const gb = (bytes) => (bytes / (1024 ** 3)).toFixed(1);
+const minutes = (seconds) => Math.round((seconds / 60) * 10) / 10;
 
 const Profile = () => {
   const { user, logout } = useAuth();
@@ -31,7 +33,7 @@ const Profile = () => {
     if (!email) return;
     let live = true;
     api.get(`/api/invite/usage?email=${encodeURIComponent(email)}`)
-      .then(({ data }) => { if (live) setPlan({ usage: data.usage, limits: data.limits }); })
+      .then(({ data }) => { if (live) setPlan({ usage: data.usage, limits: data.limits, planName: data.planName }); })
       .catch(() => {});
     return () => { live = false; };
   }, [user?.email]);
@@ -62,18 +64,31 @@ const Profile = () => {
       </header>
 
       <section className="ac-card ac-you">
-        <span className="ac-avatar">{user?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+        <AvatarEditor size={56} />
         <div className="ac-you-meta">
           <b>{user?.name || 'You'}</b>
           <span>{user?.email}</span>
         </div>
         <Button variant="secondary" icon={LogOut} onClick={() => { logout(); navigate('/login'); }}>Sign out</Button>
+
       </section>
 
       <section className="ac-card">
         <h3>Plan and usage</h3>
         {limits ? (
           <dl className="ac-limits">
+            {plan?.planName && (
+              <div>
+                <dt>Plan</dt>
+                <dd>{plan.planName}</dd>
+              </div>
+            )}
+            {limits.transcriptionSeconds > 0 && (
+              <div>
+                <dt>Transcription {limits.transcriptionPeriod === 'month' ? 'this month' : 'used'}</dt>
+                <dd>{minutes(usage?.transcriptionSecondsUsed || 0)} of {minutes(limits.transcriptionSeconds)} minutes</dd>
+              </div>
+            )}
             <div>
               <dt>Uploads today</dt>
               <dd>{usage?.videosToday ?? 0} of {limits.maxVideosPerDay}</dd>
@@ -88,10 +103,10 @@ const Profile = () => {
                 <dd>{gb(usage?.storageUsedBytes || 0)} of {gb(limits.maxStorageBytes)} GB</dd>
               </div>
             )}
-            {limits.maxDurationSeconds > 0 && (
+            {limits.maxVideoDurationSec > 0 && (
               <div>
                 <dt>Longest video</dt>
-                <dd>{Math.round(limits.maxDurationSeconds / 60)} minutes</dd>
+                <dd>{Math.round(limits.maxVideoDurationSec / 60)} minutes</dd>
               </div>
             )}
           </dl>

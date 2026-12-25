@@ -65,6 +65,7 @@ import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
+import { failureText } from '../lib/failureText';
 
 /* ─── Active word index tracker ────────────────────────────────────────────
    We need this in the VideoEditor level so we can pass it to CaptionListPanel.
@@ -175,7 +176,7 @@ const VideoEditor = () => {
         setVideo(data.video);
 
         if (data.video.status === 'failed') {
-          setError(data.video.errorMessage || 'Transcription failed');
+          setError(failureText(data.video.errorMessage, 'Transcription failed'));
           return;
         }
 
@@ -513,7 +514,7 @@ const VideoEditor = () => {
           } else if (data.video.status === 'failed') {
             clearInterval(poll);
             setRetranscribing(false);
-            setError(data.video.errorMessage || 'Re-transcription failed');
+            setError(failureText(data.video.errorMessage, 'Re-transcription failed'));
           }
         } catch { /* keep polling */ }
       }, 3000);
@@ -609,7 +610,7 @@ const VideoEditor = () => {
             toast({
               tone: 'error',
               title: "The export didn't finish",
-              description: pollData.video.errorMessage || 'The renderer stopped with an error.',
+              description: failureText(pollData.video.errorMessage, 'The renderer stopped with an error.'),
               action: { label: 'Try again', onClick: () => exportAgainRef.current?.() },
             });
           } else if (pct >= 90) setExportPhase('uploading');

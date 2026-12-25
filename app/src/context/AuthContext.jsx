@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { authClient } from '../lib/auth-client';
 import { AuthContext } from './useAuth';
 
@@ -6,6 +7,22 @@ export const AuthProvider = ({ children }) => {
   const { data: session, isPending: loading, refetch: fetchUser } = authClient.useSession();
 
   const user = session?.user ?? null;
+
+  // The session cookie caches the user (role included) for days, so a role
+  // granted or removed since sign-in would not show. Read it fresh from the
+  // server once per load; if it differs, refresh the cached session.
+  const userId = user?.id;
+  const cachedRole = user?.role;
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    authClient.getSession({ query: { disableCookieCache: true } })
+      .then(({ data }) => {
+        if (live && data?.user && data.user.role !== cachedRole) fetchUser();
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * Sign in with email + password using BetterAuth.
@@ -37,6 +54,17 @@ export const AuthProvider = ({ children }) => {
    * Create a new account.
    * name, email, password — matches the old AuthContext.signup signature.
    */
+  /**
+   * Save the user's chosen avatar (stored in the Better Auth user's image field),
+   * then refresh the cached session so every avatar on screen updates at once.
+   */
+  const updateAvatar = async (image) => {
+    const result = await authClient.updateUser({ image });
+    if (result?.error) throw new Error(result.error.message || 'Could not save your avatar');
+    await authClient.getSession({ query: { disableCookieCache: true } });
+    await fetchUser();
+  };
+
   const signup = async (name, email, password) => {
     const result = await authClient.signUp.email({ name, email, password });
     if (result.error) throw new Error(result.error.message || 'Signup failed');
@@ -52,7 +80,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, signup, logout, fetchUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, signup, logout, fetchUser, updateAvatar }}>
       {children}
     </AuthContext.Provider>
   );

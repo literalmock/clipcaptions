@@ -11,6 +11,7 @@ import { useDropzone } from 'react-dropzone';
 import { useNavigate } from 'react-router-dom';
 import { Upload, FileVideo, AlertCircle, Check, Settings2 } from 'lucide-react';
 import api from '../api/axios';
+import { useAuth } from '../context/useAuth';
 import { Button } from './ui/Button';
 import { Progress } from './ui/Status';
 import ProcessingStages from './ProcessingStages';
@@ -22,8 +23,9 @@ const LANGUAGES = [
   { value: 'english', label: 'English', desc: 'English only' },
 ];
 
-const MAX_FILE_SIZE = 250 * 1024 * 1024;       // 250 MB
-const MAX_DURATION = 300;                       // 5 minutes
+// Fallbacks until the plan loads; the server enforces the real limits either way.
+const DEFAULT_MAX_FILE_MB = 250;
+const DEFAULT_MAX_DURATION = 300;                // 5 minutes
 const CLOUDINARY_DIRECT_LIMIT = 100 * 1024 * 1024;
 const CHUNK_SIZE = 20 * 1024 * 1024;
 const R2_MULTIPART_CHUNK_SIZE = 16 * 1024 * 1024;
@@ -68,9 +70,9 @@ const send = ({ url, method = 'POST', body, headers, signal, onProgress, parse =
   });
 
 /** Big files: straight to storage in parts, four at a time. */
-const uploadToR2 = async ({ file, language, provider, signal, onBytes }) => {
+const uploadToR2 = async ({ file, language, provider, durationSec, signal, onBytes }) => {
   const { data: created } = await api.post('/video/r2/multipart/create', {
-    fileName: file.name, mimeType: file.type || 'video/mp4', sizeBytes: file.size,
+    fileName: file.name, mimeType: file.type || 'video/mp4', sizeBytes: file.size, durationSec,
   }, { signal });
 
   const totalParts = Math.ceil(file.size / R2_MULTIPART_CHUNK_SIZE);
@@ -105,7 +107,7 @@ const uploadToR2 = async ({ file, language, provider, signal, onBytes }) => {
     await Promise.all(Array.from({ length: Math.min(R2_MULTIPART_CONCURRENCY, totalParts) }, worker));
     const { data } = await api.post('/video/r2/multipart/complete', {
       key: created.key, uploadId: created.uploadId, parts,
-      title: file.name, language, provider: provider || undefined, sizeBytes: file.size,
+      title: file.name, language, provider: provider || undefined, sizeBytes: file.size, durationSec,
     });
     return data.video;
   } catch (err) {
@@ -116,8 +118,9 @@ const uploadToR2 = async ({ file, language, provider, signal, onBytes }) => {
 };
 
 /** Smaller files: Cloudinary, in one request or in chunks, then registered. */
-const uploadToCloudinary = async ({ file, language, provider, signal, onBytes }) => {
-  const { data: sig } = await api.get(`/video/upload-signature?sizeBytes=${file.size}`, { signal });
+const uploadToCloudinary = async ({ file, language, provider, durationSec, signal, onBytes }) => {
+  const duration = durationSec != null ? `&durationSec=${durationSec}` : '';
+  const { data: sig } = await api.get(`/video/upload-signature?sizeBytes=${file.size}${duration}`, { signal });
   const url = `https://api.cloudinary.com/v1_1/${sig.cloudName}/video/upload`;
   const fields = {
     api_key: sig.apiKey, timestamp: sig.timestamp, signature: sig.signature,
@@ -153,6 +156,7 @@ const uploadToCloudinary = async ({ file, language, provider, signal, onBytes })
     cloudinaryUrl: result.secure_url,
     cloudinaryPublicId: result.public_id,
     sizeBytes: file.size,
+    durationSec,
     title: file.name,
     language,
     provider: provider || undefined,
@@ -170,6 +174,22 @@ const readDuration = (file) => new Promise((resolve, reject) => {
 
 const UploadZone = ({ onUploadComplete }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [plan, setPlan] = useState(null); // { limits, transcriptionSecondsLeft, planName }
+
+  // The plan decides how long and how big a video can be, and how much time is left.
+  useEffect(() => {
+    if (!user?.email) return;
+    let live = true;
+    api.get(`/api/invite/usage?email=${encodeURIComponent(user.email)}`)
+      .then(({ data }) => { if (live) setPlan(data); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [user?.email]);
+
+  const maxDuration = plan?.limits?.maxVideoDurationSec || DEFAULT_MAX_DURATION;
+  const maxFileMB = plan?.limits?.maxFileSizeMB || DEFAULT_MAX_FILE_MB;
+  const secondsLeft = plan?.transcriptionSecondsLeft ?? null; // null = unmetered
   const [stage, setStage] = useState('idle'); // idle | uploading | processing | ready
   const [file, setFile] = useState(null);
   const [sent, setSent] = useState(0);
@@ -214,7 +234,7 @@ const UploadZone = ({ onUploadComplete }) => {
     setStage('idle'); setFile(null); setSent(0); setVideoId(null); setError(null);
   }, []);
 
-  const startUpload = useCallback(async (picked) => {
+  const startUpload = useCallback(async (picked, durationSec = null) => {
     const controller = new AbortController();
     abortRef.current = controller;
     setFile({ name: picked.name, size: picked.size });
@@ -224,7 +244,7 @@ const UploadZone = ({ onUploadComplete }) => {
     startedAt.current = Date.now();
 
     try {
-      const opts = { file: picked, language, provider, signal: controller.signal, onBytes: setSent };
+      const opts = { file: picked, language, provider, durationSec, signal: controller.signal, onBytes: setSent };
       const video = picked.size > CLOUDINARY_DIRECT_LIMIT
         ? await uploadToR2(opts)
         : await uploadToCloudinary(opts);
@@ -245,7 +265,7 @@ const UploadZone = ({ onUploadComplete }) => {
       const reason = rejections[0].errors[0];
       setError(
         reason.code === 'file-too-large'
-          ? `That file is ${formatSize(rejections[0].file.size)}. The limit is 250 MB.`
+          ? `That file is ${formatSize(rejections[0].file.size)}. Your plan allows up to ${maxFileMB} MB.`
           : reason.code === 'file-invalid-type'
             ? "That isn't a video we can read. Use MP4, MOV, MKV, WebM or AVI."
             : reason.message,
@@ -255,24 +275,30 @@ const UploadZone = ({ onUploadComplete }) => {
     const picked = accepted[0];
     if (!picked) return;
 
+    let durationSec = null;
     try {
       const duration = await readDuration(picked);
-      if (duration > MAX_DURATION) {
-        setError(`That video is ${formatClock(duration)} long. The limit is 5:00.`);
+      if (Number.isFinite(duration)) durationSec = Math.ceil(duration);
+      if (duration > maxDuration + 1) {
+        setError(`That video is ${formatClock(duration)} long. Your plan allows up to ${formatClock(maxDuration)}.`);
+        return;
+      }
+      if (secondsLeft != null && duration > secondsLeft + 1) {
+        setError(`That video needs ${formatClock(duration)} of transcription and you have ${formatClock(secondsLeft)} left on your plan.`);
         return;
       }
     } catch {
-      // Some containers hide their duration from the browser. The server
-      // checks again, so let it through rather than block a good file.
+      // Some containers hide their duration from the browser. The worker
+      // measures it and checks again, so let it through rather than block a good file.
     }
-    startUpload(picked);
-  }, [startUpload]);
+    startUpload(picked, durationSec);
+  }, [startUpload, maxDuration, maxFileMB, secondsLeft]);
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     accept: { 'video/*': ['.mp4', '.mov', '.avi', '.mkv', '.webm'] },
     maxFiles: 1,
-    maxSize: MAX_FILE_SIZE,
+    maxSize: maxFileMB * 1024 * 1024,
     noClick: true,
     noKeyboard: true,
     disabled: stage !== 'idle',
@@ -397,7 +423,10 @@ const UploadZone = ({ onUploadComplete }) => {
         </details>
       )}
 
-      <p className="uz-limits">MP4, MOV, MKV, WebM or AVI · up to 5 minutes and 250 MB</p>
+      <p className="uz-limits">
+        MP4, MOV, MKV, WebM or AVI · up to {formatClock(maxDuration)} and {maxFileMB} MB
+        {secondsLeft != null && <> · {formatClock(secondsLeft)} of transcription left</>}
+      </p>
 
       {error && (
         <p className="uz-error" role="alert">

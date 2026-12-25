@@ -6,9 +6,13 @@
 
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom';
-import { LayoutGrid, UserRound, Plus, Sun, Moon, LogOut, Menu, X } from 'lucide-react';
+import { LayoutGrid, UserRound, Plus, Sun, Moon, LogOut, Menu, X, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import api from '../api/axios';
+import Logo from './Logo';
+import Avatar from './Avatar';
+import { avatarSeed } from '../lib/avatar';
+import { isAdmin } from '../pages/admin/isAdmin';
 
 const LINKS = [
   { to: '/dashboard', label: 'Projects', icon: LayoutGrid },
@@ -54,7 +58,7 @@ const Layout = () => {
     const load = async () => {
       try {
         const { data } = await api.get(`/api/invite/usage?email=${encodeURIComponent(email)}`);
-        if (live) setUsage({ usage: data.usage, limits: data.limits });
+        if (live) setUsage({ usage: data.usage, limits: data.limits, planName: data.planName });
       } catch {
         // Usage is a nicety; its absence should not interrupt anything.
       }
@@ -77,7 +81,9 @@ const Layout = () => {
     <div className="sh-root">
       {/* Phones: a bar with the wordmark and a menu */}
       <div className="sh-topbar">
-        <Link to="/dashboard" className="sh-wordmark" onClick={close}>Clip<mark>Captions</mark></Link>
+        <Link to="/dashboard" className="sh-wordmark" onClick={close} aria-label="ClipCaptions, go to projects">
+          <Logo on={theme === 'light' ? 'light' : 'dark'} size={28} />
+        </Link>
         <button type="button" className="ui-icon-btn ui-icon-btn--md" onClick={() => setMenuOpen((v) => !v)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
           {menuOpen ? <X size={18} /> : <Menu size={18} />}
         </button>
@@ -85,14 +91,16 @@ const Layout = () => {
       {menuOpen && <div className="sh-scrim" onClick={close} aria-hidden />}
 
       <aside className={`sh-side${menuOpen ? ' is-open' : ''}`}>
-        <Link to="/dashboard" className="sh-wordmark sh-wordmark--side" onClick={close}>Clip<mark>Captions</mark></Link>
+        <Link to="/dashboard" className="sh-wordmark sh-wordmark--side" onClick={close} aria-label="ClipCaptions, go to projects">
+          <Logo on={theme === 'light' ? 'light' : 'dark'} size={32} />
+        </Link>
 
         <Link to="/upload" className="ui-btn ui-btn--primary ui-btn--lg sh-new" onClick={close}>
           <Plus size={16} aria-hidden /> New project
         </Link>
 
         <nav className="sh-nav">
-          {LINKS.map(({ to, label, icon: Icon }) => (
+          {[...LINKS, ...(isAdmin(user) ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck }] : [])].map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} onClick={close} className={({ isActive }) => `sh-link${isActive ? ' is-on' : ''}`}>
               <Icon size={17} aria-hidden />{label}
             </NavLink>
@@ -102,7 +110,15 @@ const Layout = () => {
         <div className="sh-foot">
           {usage?.limits && (
             <div className="sh-usage">
-              <span className="sh-usage-title">Today</span>
+              <span className="sh-usage-title">{usage.planName ? `${usage.planName} plan` : 'Today'}</span>
+              {usage.limits.transcriptionSeconds > 0 && (
+                <Meter
+                  label="Transcription"
+                  used={Math.round((usage.usage?.transcriptionSecondsUsed || 0) / 60)}
+                  limit={Math.round(usage.limits.transcriptionSeconds / 60)}
+                  suffix=" min"
+                />
+              )}
               <Meter label="Uploads" used={usage.usage?.videosToday} limit={usage.limits.maxVideosPerDay} />
               <Meter label="Exports" used={usage.usage?.exportsToday} limit={usage.limits.maxExportsPerDay} />
               {usage.limits.maxStorageBytes > 0 && (
@@ -117,7 +133,7 @@ const Layout = () => {
           )}
 
           <div className="sh-user">
-            <span className="sh-avatar">{user?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+            <Avatar seed={avatarSeed(user)} name={user?.name} size={32} className="sh-avatar" />
             <span className="sh-user-meta">
               <b>{user?.name || 'You'}</b>
               <span>{user?.email}</span>

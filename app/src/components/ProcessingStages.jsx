@@ -6,6 +6,7 @@
 // is safe to leave.
 
 import { Check, Loader2, AlertCircle } from 'lucide-react';
+import { failureText } from '../lib/failureText';
 
 const STAGES = [
   { id: 'uploaded', label: 'Uploaded' },
@@ -45,7 +46,7 @@ export default function ProcessingStages({ status, errorMessage, language }) {
         })}
       </ol>
       {failed
-        ? <p className="ps-note is-error">{errorMessage || 'The transcriber stopped with an error.'}</p>
+        ? <p className="ps-note is-error">{failureText(errorMessage, 'The transcriber stopped with an error.')}</p>
         : status !== 'completed' && <p className="ps-note">You can close this tab — the project will be waiting under Projects.</p>}
     </div>
   );

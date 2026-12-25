@@ -12,12 +12,13 @@ import TemplateThumb from './editor/TemplateThumb';
 import { Pill } from './ui/Status';
 import { forceDownloadVideo } from '../utils/download';
 import { projectState } from '../lib/projectState';
+import { failureText } from '../lib/failureText';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const STATE_PILL = {
   transcribing: { tone: 'warn', label: 'Transcribing' },
-  ready: { tone: 'info', label: 'Ready' },
+  ready: { tone: 'marker', label: 'Ready' },
   exported: { tone: 'ok', label: 'Exported' },
   failed: { tone: 'bad', label: 'Failed' },
 };
@@ -34,6 +35,16 @@ const relativeTime = (iso) => {
   if (days === 1) return 'yesterday';
   if (days < 30) return `${days} days ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+// Free projects are deleted a set time after upload; say when, so nobody is surprised.
+const expiryText = (iso) => {
+  const at = new Date(iso).getTime();
+  if (!at) return '';
+  const hours = (at - Date.now()) / 3600000;
+  if (hours <= 24) return 'Deletes today';
+  const days = Math.ceil(hours / 24);
+  return `Deletes in ${days} days`;
 };
 
 const VideoCard = ({ video, onDelete, onRetry }) => {
@@ -128,12 +139,17 @@ const VideoCard = ({ video, onDelete, onRetry }) => {
         <span className="pc-title" title={video.title || 'Untitled project'}>{video.title || 'Untitled project'}</span>
         <span className="pc-meta">
           <span>{video.language === 'english' ? 'English' : 'Hinglish'} · {relativeTime(video.updatedAt || video.createdAt)}</span>
+          {video.expiresAt && (
+            <span title={`Your plan deletes projects automatically. Export the video or download the SRT before ${new Date(video.expiresAt).toLocaleDateString()}.`}>
+              {' · '}{expiryText(video.expiresAt)}
+            </span>
+          )}
         </span>
       </div>
 
       {state === 'failed' && (
         <div className="pc-failed">
-          <span title={video.errorMessage}>{video.errorMessage || 'Transcription stopped'}</span>
+          <span title={failureText(video.errorMessage, 'Transcription stopped')}>{failureText(video.errorMessage, 'Transcription stopped')}</span>
           <button type="button" className="pc-retry" onClick={stop(() => onRetry?.(video))}>
             <RefreshCw size={12} /> Try again
           </button>
