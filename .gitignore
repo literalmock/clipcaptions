@@ -6,3 +6,6 @@ dist/
 tmp/
 *.log
 .DS_Store
+# Reference footage is not ours to commit; only refs.json and README are.
+packages/caption-engine/references/*/frames/
+packages/caption-engine/references/*/out/

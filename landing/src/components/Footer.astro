@@ -1,152 +1,86 @@
 ---
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://clipcaptions.video';
+import Logo from './Logo.astro';
+import LanguagePicker from './LanguagePicker.astro';
+import { keywordPages, SOCIAL, COMPANY, APP_LIVE, LOGIN_URL } from '../data/site';
+import { getLangFromUrl, getRouteFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+
+// Social links appear once real profile URLs are added to SOCIAL in data/site.ts.
+const socialName = (url) => (url.includes('instagram') ? 'Instagram' : url.includes('youtube') ? 'YouTube' : url.includes('linkedin') ? 'LinkedIn' : 'X / Twitter');
+const f = t.footer;
+const cols = [
+  {
+    title: f.product,
+    links: [
+      { href: lp('/#how-it-works'), label: f.how },
+      { href: lp('/pricing'), label: f.pricing },
+      { href: lp('/faq'), label: f.faq },
+      ...(APP_LIVE ? [{ href: LOGIN_URL, label: f.login }] : []),
+    ],
+  },
+  // English keyword pages (Hinglish marketing): listed on the English site only.
+  ...(f.showCaptions ? [{
+    title: f.captions,
+    links: keywordPages.map((p) => ({ href: `/${p.slug}`, label: p.crumb })),
+  }] : []),
+  {
+    title: f.company,
+    links: [
+      { href: lp('/about'), label: f.about },
+      { href: lp('/contact'), label: f.contact },
+      { href: `mailto:${COMPANY.email}`, label: COMPANY.email },
+      ...SOCIAL.map((url) => ({ href: url, label: socialName(url) })),
+    ],
+  },
+  {
+    title: f.legal,
+    links: [
+      { href: '/privacy', label: f.privacy },
+      { href: '/terms', label: f.terms },
+    ],
+  },
+];
 ---
-<footer style="position: relative; border-top: 1px solid var(--border-subtle); padding: 56px 0 32px;">
-  <style>
-    .footer-container {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-    .footer-top {
-      display: grid;
-      grid-template-columns: 2fr 1fr 1fr;
-      gap: 48px;
-      margin-bottom: 48px;
-    }
-    @media (max-width: 640px) {
-      .footer-top { grid-template-columns: 1fr 1fr; gap: 32px; }
-      .footer-brand { grid-column: 1 / -1; }
-    }
-    .footer-logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-      margin-bottom: 14px;
-    }
-    .footer-logo-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      display: block;
-      flex-shrink: 0;
-    }
-    .footer-logo-text {
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      background: var(--gradient-primary);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .footer-brand-desc {
-      font-size: 13.5px;
-      color: var(--text-muted);
-      line-height: 1.7;
-      max-width: 300px;
-    }
-    .footer-col-title {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--text-secondary);
-      margin-bottom: 16px;
-    }
-    .footer-links {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .footer-links a {
-      font-size: 13.5px;
-      color: var(--text-muted);
-      text-decoration: none;
-      transition: color var(--transition-fast);
-    }
-    .footer-links a:hover { color: var(--text-primary); }
-    .footer-bottom {
-      border-top: 1px solid var(--border-subtle);
-      padding-top: 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .footer-copy {
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-    .footer-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent-secondary);
-      padding: 4px 12px;
-      border-radius: var(--radius-full);
-      background: rgba(139,92,246,0.1);
-      border: 1px solid rgba(139,92,246,0.2);
-    }
-    .footer-badge-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent-secondary);
-      animation: glow-pulse 2s ease-in-out infinite;
-    }
-  </style>
-
-  <div class="footer-container">
-    <div class="footer-top">
-      <!-- Brand -->
-      <div class="footer-brand">
-        <a href="/" class="footer-logo">
-          <img class="footer-logo-icon" src="/favicon.svg" alt="" width="30" height="30" />
-          <span class="footer-logo-text">Clip Captions</span>
-        </a>
-        <p class="footer-brand-desc">
-          AI-powered captions for creators. Word-level sync, premium templates,
-          and fast export — built for Reels, Shorts, and TikToks.
-        </p>
+<footer class="foot">
+  <div class="wrap">
+    <div class:list={['top', { 'no-captions': !f.showCaptions }]}>
+      <div class="brand">
+        <a href={lp('/')} class="logo-link" aria-label={t.nav.home}><Logo on="dark" size={28} /></a>
+        <p class="tag">{f.tag}</p>
       </div>
-
-      <!-- Product -->
-      <div>
-        <p class="footer-col-title">Product</p>
-        <ul class="footer-links">
-          <li><a href="#how-it-works">How It Works</a></li>
-          <li><a href="#features">Features</a></li>
-          <li><a href="#why-us">Why Us</a></li>
-          <li><a href="#early-access">Join Beta</a></li>
-          <li><a href={`${appUrl}/login`}>Sign In</a></li>
-        </ul>
-      </div>
-
-      <!-- Connect -->
-      <div>
-        <p class="footer-col-title">Connect</p>
-        <ul class="footer-links">
-          <li><a href="#">Twitter / X</a></li>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Discord</a></li>
-          <li><a href="mailto:hello@clipcaptions.video">Contact</a></li>
-        </ul>
-      </div>
+      {cols.map((c) => (
+        <div>
+          <p class="col-title">{c.title}</p>
+          <ul class="links">
+            {c.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+          </ul>
+        </div>
+      ))}
     </div>
-
-    <!-- Bottom bar -->
-    <div class="footer-bottom">
-      <span class="footer-copy">© {new Date().getFullYear()} Clip Captions. All rights reserved.</span>
-      <div class="footer-badge">
-        <span class="footer-badge-dot"></span>
-        Private Beta · Free Access
-      </div>
+    <div class="bottom">
+      <p class="copy">© {new Date().getFullYear()} ClipCaptions. {f.rights}</p>
+      <LanguagePicker variant="list" />
     </div>
   </div>
 </footer>
+
+<style>
+  .foot { border-top: 1px solid var(--cc-line); padding: 64px 0 32px; }
+  .top { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr 1fr 1fr; gap: 40px; margin-bottom: 56px; }
+  .top.no-captions { grid-template-columns: 1.6fr 1fr 1fr 1fr; }
+  .logo-link { display: inline-flex; padding: 14px 0; border-radius: var(--cc-radius-sm); }
+  .tag { margin-top: 4px; font-size: 15px; color: var(--cc-text-muted); max-width: 280px; }
+  .col-title { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cc-text-muted); margin-bottom: 14px; }
+  .links { list-style: none; display: grid; gap: 4px; }
+  .links a { display: inline-flex; align-items: center; min-height: 36px; overflow-wrap: anywhere; font-size: 15px; color: var(--cc-text); text-decoration: none; }
+  .links a:hover { color: var(--cc-text-muted); }
+  .bottom { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--cc-line); }
+  .copy { font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+
+  @media (max-width: 768px) {
+    .top, .top.no-captions { grid-template-columns: 1fr 1fr; gap: 32px; }
+    .brand { grid-column: 1 / -1; }
+  }
+</style>

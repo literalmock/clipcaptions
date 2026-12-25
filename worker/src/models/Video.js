@@ -67,6 +67,14 @@ const videoSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.Mixed,
     default: null,
   },
+  captionStyle: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null,
+  },
+  renderProgress: {
+    type: Number,
+    default: 0,
+  },
   transcriptionQuality: {
     type: mongoose.Schema.Types.Mixed,
     default: null,
@@ -75,6 +83,8 @@ const videoSchema = new mongoose.Schema({
     type: String,
     default: 'cloudinary',
   },
+  // Measured here with ffprobe; charged against the plan's transcription time.
+  durationSec: { type: Number, default: null },
   status: {
     type: String,
     enum: ['uploading', 'queued', 'processing', 'completed', 'failed'],

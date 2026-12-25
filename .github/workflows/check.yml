@@ -1,0 +1,37 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            worker/package-lock.json
+            app/package-lock.json
+
+      # The caption engine's tests load `canvas` from the worker's node_modules
+      # (packages/caption-engine/test/helpers.js), so the worker installs first.
+      - name: Install worker
+        run: npm ci
+        working-directory: worker
+      - name: Caption engine tests
+        run: npm test
+        working-directory: packages/caption-engine
+
+      - name: Install app
+        run: npm ci
+        working-directory: app
+      - name: Lint app
+        run: npm run lint
+        working-directory: app
+      - name: Build app
+        run: npm run build
+        working-directory: app

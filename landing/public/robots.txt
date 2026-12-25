@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /editor
+Disallow: /account
+Disallow: /profile
+Disallow: /upload
+Disallow: /api
+
+Sitemap: https://landing.clipcaptions.video/sitemap.xml

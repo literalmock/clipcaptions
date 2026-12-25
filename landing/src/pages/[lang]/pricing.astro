@@ -1,0 +1,10 @@
+---
+// Translated copy of /pricing for every non-default language (/es, /ja, …).
+import PricingView from '../../views/PricingView.astro';
+import { OTHER_LANGS } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return OTHER_LANGS.map((lang) => ({ params: { lang } }));
+}
+---
+<PricingView />

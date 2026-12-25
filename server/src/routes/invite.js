@@ -3,6 +3,8 @@ import InviteCode from '../models/InviteCode.js';
 import BetaUser from '../models/BetaUser.js';
 import Waitlist from '../models/Waitlist.js';
 import mongoose from 'mongoose';
+import { auth } from '../lib/auth.js';
+import { PLANS, ensureFreeAccount, applyPlan, planForInviteTier, transcriptionSecondsLeft, resetTranscriptionPeriodIfNeeded } from '../config/plans.js';
 
 const router = express.Router();
 
@@ -15,13 +17,13 @@ router.post('/validate', async (req, res) => {
     const { code, email } = req.body;
 
     if (!code || !email) {
-      return res.status(400).json({ success: false, message: 'Invite code and email are required.' });
+      return res.status(400).json({ success: false, message: 'A plan code and email are required.' });
     }
 
     const cleanEmail = email.toLowerCase().trim();
     const cleanCode = code.toUpperCase().trim();
 
-    // 1. Check if user already has an active beta account
+    // 1. Check if the user already has an active account
     const existingUser = await BetaUser.findOne({ email: cleanEmail });
     if (existingUser && existingUser.isActive) {
       return res.json({
@@ -36,57 +38,22 @@ router.post('/validate', async (req, res) => {
     // 2. Find and strictly validate the invite code
     const invite = await InviteCode.findOne({ code: cleanCode });
     if (!invite) {
-      return res.status(404).json({ success: false, message: 'Invalid invite code.' });
+      return res.status(404).json({ success: false, message: 'That plan code is not valid.' });
     }
     if (!invite.isActive) {
-      return res.status(403).json({ success: false, message: 'This invite code has been deactivated.' });
+      return res.status(403).json({ success: false, message: 'This plan code has been deactivated.' });
     }
     if (invite.currentUses >= invite.maxUses) {
-      return res.status(403).json({ success: false, message: 'This invite code has already reached its usage limit.' });
+      return res.status(403).json({ success: false, message: 'This plan code has already been used.' });
     }
     if (invite.expiresAt && new Date() > invite.expiresAt) {
-      return res.status(403).json({ success: false, message: 'This invite code has expired.' });
+      return res.status(403).json({ success: false, message: 'This plan code has expired.' });
     }
 
-    // 3. Determine tier limits
-    let limits = {
-      maxVideosPerDay: 5,
-      maxExportsPerDay: 10,
-      maxVideoDurationSec: 180,
-      maxFileSizeMB: 250,
-      maxStoredProjects: 20,
-      maxStorageBytes: 2 * 1024 * 1024 * 1024, // 2GB
-    };
-
-    if (invite.tier === 'founder' || invite.tier === 'vip') {
-      limits = {
-        maxVideosPerDay: 50,
-        maxExportsPerDay: 100,
-        maxVideoDurationSec: 600,
-        maxFileSizeMB: 1024,
-        maxStoredProjects: 100,
-        maxStorageBytes: 10 * 1024 * 1024 * 1024, // 10GB
-      };
-    }
-
-    // 4. Create or update BetaUser
-    let user;
-    if (existingUser) {
-      existingUser.inviteCode = cleanCode;
-      existingUser.tier = invite.tier;
-      existingUser.isActive = true;
-      existingUser.limits = limits;
-      existingUser.lastActiveAt = new Date();
-      await existingUser.save();
-      user = existingUser;
-    } else {
-      user = await BetaUser.create({
-        email: cleanEmail,
-        inviteCode: cleanCode,
-        tier: invite.tier,
-        limits,
-      });
-    }
+    // 3. The code's tier decides the plan (old founder/vip codes give Creator)
+    const user = await applyPlan(cleanEmail, planForInviteTier(invite.tier), { by: 'plan-code' });
+    user.inviteCode = cleanCode;
+    await user.save();
 
     // 5. Mark code as used
     invite.currentUses += 1;
@@ -101,19 +68,19 @@ router.post('/validate', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Welcome to the Clip Captions Beta!',
+      message: 'Welcome to ClipCaptions!',
       tier: user.tier,
       limits: user.limits,
       user,
     });
   } catch (err) {
     console.error('Invite validation error:', err);
-    res.status(500).json({ success: false, message: 'Server error while validating invite code.' });
+    res.status(500).json({ success: false, message: 'Server error while checking the plan code.' });
   }
 });
 
 /**
- * Endpoint: Check if an email has active beta access
+ * Endpoint: Check if an email has an active account
  * POST /api/invite/check-access
  */
 router.post('/check-access', async (req, res) => {
@@ -124,7 +91,15 @@ router.post('/check-access', async (req, res) => {
     }
 
     const cleanEmail = email.toLowerCase().trim();
-    const user = await BetaUser.findOne({ email: cleanEmail });
+    let user = await BetaUser.findOne({ email: cleanEmail });
+
+    // Signup is open: a signed-in account checking its own email starts on the Free plan.
+    if (!user) {
+      const session = await auth.api.getSession({ headers: req.headers }).catch(() => null);
+      if (session?.user?.email?.toLowerCase() === cleanEmail) {
+        user = await ensureFreeAccount(cleanEmail);
+      }
+    }
 
     if (!user || !user.isActive) {
       return res.json({ hasAccess: false });
@@ -203,10 +178,19 @@ router.get('/usage', async (req, res) => {
     ]);
     const storageUsedBytes = storageQuery[0]?.total || 0;
 
+    // A monthly period that has run out shows as fresh (requireBetaAccess saves the reset).
+    if (resetTranscriptionPeriodIfNeeded(user)) {
+      await BetaUser.updateOne({ _id: user._id }, { $set: { usage: user.usage } });
+    }
+    const left = transcriptionSecondsLeft(user);
+
     res.json({
       success: true,
+      tier: user.tier,
+      planName: PLANS[user.tier]?.name || null,
       usage: { ...user.usage.toObject(), storageUsedBytes },
       limits: user.limits,
+      transcriptionSecondsLeft: Number.isFinite(left) ? left : null,
     });
   } catch (err) {
     console.error('Usage stats error:', err);

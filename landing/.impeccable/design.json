@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T10:37:43.000Z",
+  "title": "Design System: ClipCaptions",
+  "extensions": {
+    "colorMeta": {
+      "caption-yellow": {
+        "role": "primary",
+        "displayName": "Caption Yellow",
+        "canonical": "#FFD23F",
+        "tonalRamp": [
+          "#3d2f00",
+          "#5e4a00",
+          "#866a00",
+          "#b08d00",
+          "#dcb000",
+          "#FFD23F",
+          "#ffe38a",
+          "#fff3cc"
+        ]
+      },
+      "action-blue": {
+        "role": "secondary",
+        "displayName": "Action Blue",
+        "canonical": "#3B6CF6",
+        "tonalRamp": [
+          "#0c1a45",
+          "#132a6e",
+          "#1c3d9e",
+          "#2a54cf",
+          "#3B6CF6",
+          "#4D7BFF",
+          "#8eabff",
+          "#d6e1ff"
+        ]
+      },
+      "action-blue-hover": {
+        "role": "secondary",
+        "displayName": "Action Blue Hover",
+        "canonical": "#4D7BFF"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0E1116",
+        "tonalRamp": [
+          "#0E1116",
+          "#161A21",
+          "#1F242D",
+          "#2a303b",
+          "#3a4150",
+          "#5b6372",
+          "#9aa1ad",
+          "#e3e6ea"
+        ]
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#1F242D"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#F6F5F1",
+        "tonalRamp": [
+          "#2b2a26",
+          "#4a4843",
+          "#6e6c66",
+          "#95938c",
+          "#bcbab3",
+          "#dddbd5",
+          "#ecebe6",
+          "#F6F5F1"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#FFFFFF"
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Muted White",
+        "canonical": "rgba(255, 255, 255, 0.68)"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255, 255, 255, 0.08)"
+      },
+      "lit-dim": {
+        "role": "neutral",
+        "displayName": "Lit Dim (ink)",
+        "canonical": "rgba(255, 255, 255, 0.4)"
+      },
+      "lit-dim-paper": {
+        "role": "neutral",
+        "displayName": "Lit Dim (paper)",
+        "canonical": "rgba(14, 17, 22, 0.5)"
+      },
+      "checker-base": {
+        "role": "neutral",
+        "displayName": "Checker Base",
+        "canonical": "#1A1E26",
+        "tonalRamp": [
+          "#0B0D11",
+          "#12151B",
+          "#1A1E26",
+          "#242934",
+          "#363C49",
+          "#525A6A",
+          "#8A91A0",
+          "#D3D6DD"
+        ]
+      },
+      "checker-square": {
+        "role": "neutral",
+        "displayName": "Checker Square",
+        "canonical": "#262B35",
+        "tonalRamp": [
+          "#0E1015",
+          "#171A21",
+          "#262B35",
+          "#323845",
+          "#454C5C",
+          "#636B7C",
+          "#9BA1AE",
+          "#DADDE3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero H1 only; scroll-lit, pinned at 900px and wider."
+      },
+      "headline-lg": {
+        "displayName": "Headline Large",
+        "purpose": "Text-page H1 and final CTA heading."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Every section H2 (scroll-lit) and plan prices."
+      },
+      "title-lg": {
+        "displayName": "Title Large",
+        "purpose": "Feature claims on the paper band."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Hairline-row titles, plan names, FAQ questions."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base copy and ledes."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Row descriptions and FAQ answers."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Step numerals, reassurance, meta."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "All button labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "reel-lift",
+        "value": "0 30px 60px -20px rgba(0, 0, 0, 0.6)",
+        "purpose": "The hero's docked 9:16 reel only."
+      },
+      {
+        "name": "menu-float",
+        "value": "0 16px 40px rgba(0, 0, 0, 0.45)",
+        "purpose": "Language picker dropdown."
+      }
+    ],
+    "motion": [
+      {
+        "name": "lit-word",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Colour and fill change as a scroll-lit word is spoken."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "Brand easing token."
+      },
+      {
+        "name": "state",
+        "value": "200ms ease-out",
+        "purpose": "Button, border, nav and reveal fades."
+      },
+      {
+        "name": "style-tile-word",
+        "value": "420ms",
+        "purpose": "Per-word interval for caption style previews on hover/focus."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "finished state",
+        "purpose": "Without JS or under prefers-reduced-motion, headings render fully read with the last word lit; no pin."
+      },
+      {
+        "name": "hero-auto-word",
+        "value": "450ms",
+        "purpose": "Interval at which the hero H1's yellow lit word walks the line, looping (auto mode)."
+      },
+      {
+        "name": "demo-caption-word",
+        "value": "520ms",
+        "purpose": "Per-word interval of the shared demo caption player (hero reel and roadmap transparent-layer frame)."
+      },
+      {
+        "name": "alpha-wipe",
+        "value": "900ms cubic-bezier(0.16, 1, 0.3, 1) 250ms",
+        "purpose": "Graphite layer wiping off the roadmap checkerboard as the frame enters view; skipped under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "xs",
+        "value": "480px"
+      },
+      {
+        "name": "sm",
+        "value": "768px"
+      },
+      {
+        "name": "nav",
+        "value": "860px"
+      },
+      {
+        "name": "pin",
+        "value": "900px"
+      },
+      {
+        "name": "pricing",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The only blue on the page: sign up free and the starting plan.",
+      "html": "<a class=\"ds-btn ds-btn-primary\" href=\"#\">Start free</a>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.005em; border-radius: 12px; text-decoration: none; transition: background-color 200ms ease-out, border-color 200ms ease-out; } .ds-btn-primary { background: #3B6CF6; color: #fff; border: 1px solid #3B6CF6; } .ds-btn-primary:hover { background: #4D7BFF; border-color: #4D7BFF; } .ds-btn:focus-visible { outline: 2px solid #FFD23F; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary actions: login, non-starting plans.",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">Log in</a>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; font-weight: 700; border-radius: 12px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.08); text-decoration: none; transition: background-color 200ms ease-out, border-color 200ms ease-out; } .ds-btn-ghost:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.04); } .ds-btn-ghost:focus-visible { outline: 2px solid #FFD23F; outline-offset: 2px; }"
+    },
+    {
+      "name": "Scroll-Lit Heading",
+      "kind": "custom",
+      "refersTo": "lit-word",
+      "description": "Signature: a heading spoken like a caption; said words bright, current word lit yellow, upcoming words dim.",
+      "html": "<h2 class=\"ds-lit\"><span class=\"ds-lw ds-said\">Captions</span> <span class=\"ds-lw ds-said\">that</span> <span class=\"ds-lw ds-on\">read</span> <span class=\"ds-lw\">like</span> <span class=\"ds-lw\">speech</span></h2>",
+      "css": ".ds-lit { background: #0E1116; color: #fff; padding: 24px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 44px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; } .ds-lw { display: inline-block; padding: 0 0.06em; margin: 0 -0.06em; border-radius: 0.14em; color: rgba(255,255,255,0.4); transition: color 180ms cubic-bezier(0.16,1,0.3,1), background-color 180ms cubic-bezier(0.16,1,0.3,1); } .ds-lw.ds-said { color: #fff; } .ds-lw.ds-on { background: #FFD23F; color: #0E1116; }"
+    },
+    {
+      "name": "Reel Frame",
+      "kind": "custom",
+      "refersTo": "reel-frame",
+      "description": "9:16 graphite frame for real exported video, with the one-at-a-time sound toggle.",
+      "html": "<div class=\"ds-reel\"><button class=\"ds-sound\" aria-pressed=\"false\" aria-label=\"Play sound\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 5 6 9H2v6h4l5 4V5z\"/><path d=\"m23 9-6 6M17 9l6 6\"/></svg></button></div>",
+      "css": ".ds-reel { position: relative; width: 220px; aspect-ratio: 9 / 16; border-radius: 20px; overflow: hidden; background: #1F242D; border: 1px solid rgba(255,255,255,0.08); } .ds-sound { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; background: rgba(14,17,22,0.72); backdrop-filter: blur(6px); cursor: pointer; transition: background-color 180ms ease-out, color 180ms ease-out; } .ds-sound:hover { background: rgba(14,17,22,0.9); } .ds-sound[aria-pressed='true'] { background: #fff; color: #0E1116; } .ds-sound:focus-visible { outline: 2px solid #FFD23F; outline-offset: 2px; }"
+    },
+    {
+      "name": "Pricing Card",
+      "kind": "card",
+      "refersTo": "pricing-card",
+      "description": "The only card in the system: one per plan.",
+      "html": "<article class=\"ds-plan\"><span class=\"ds-badge\">Start here</span><h3 class=\"ds-pname\">Free</h3><p class=\"ds-price\">₹0</p><p class=\"ds-note\">5 minutes of transcription</p></article>",
+      "css": ".ds-plan { position: relative; width: 300px; padding: 32px; background: #1F242D; border: 1px solid rgba(255,255,255,0.28); border-radius: 20px; color: #fff; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-badge { position: absolute; top: 24px; right: 24px; padding: 4px 10px; border-radius: 999px; background: #fff; color: #0E1116; font-size: 12px; font-weight: 700; } .ds-pname { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; } .ds-price { margin-top: 14px; font-size: 44px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; } .ds-note { margin-top: 6px; font-size: 15px; color: rgba(255,255,255,0.68); }"
+    },
+    {
+      "name": "Hairline List Row",
+      "kind": "custom",
+      "description": "How content groups are set: type under a 1px rule, never a card grid.",
+      "html": "<ol class=\"ds-steps\"><li><span class=\"ds-num\">01</span><h3>Upload a clip</h3><p>MP4, MOV, MKV or WebM.</p></li><li><span class=\"ds-num\">02</span><h3>Pick a style</h3><p>Every template on every plan.</p></li></ol>",
+      "css": ".ds-steps { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 48px; padding: 0; margin: 0; background: #0E1116; color: #fff; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-steps li { padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.08); } .ds-num { display: block; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.68); margin-bottom: 40px; } .ds-steps h3 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 12px; } .ds-steps p { font-size: 16px; line-height: 1.65; color: rgba(255,255,255,0.68); margin: 0; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Fixed blurred ink header: logo, centred muted links, compact blue signup.",
+      "html": "<header class=\"ds-nav\"><span class=\"ds-logo\">ClipCaptions</span><nav><a href=\"#\" class=\"ds-active\">Features</a><a href=\"#\">How it works</a><a href=\"#\">Pricing</a></nav><a class=\"ds-nav-cta\" href=\"#\">Sign up free</a></header>",
+      "css": ".ds-nav { height: 68px; padding: 0 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; background: rgba(14,17,22,0.8); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,0.08); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-logo { font-weight: 800; font-size: 21px; letter-spacing: -0.035em; color: #fff; } .ds-nav nav { display: flex; gap: 4px; } .ds-nav nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 500; color: rgba(255,255,255,0.68); text-decoration: none; border-radius: 8px; transition: color 200ms ease-out; } .ds-nav nav a:hover, .ds-nav nav a.ds-active { color: #fff; } .ds-nav nav a:focus-visible, .ds-nav-cta:focus-visible { outline: 2px solid #FFD23F; outline-offset: 2px; } .ds-nav-cta { justify-self: end; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; font-size: 14px; font-weight: 700; color: #fff; background: #3B6CF6; border-radius: 12px; text-decoration: none; } .ds-nav-cta:hover { background: #4D7BFF; }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Roadmap status in the plan-badge pill vocabulary: 10% white for Coming soon, inverted white for In testing.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip\">Coming soon</span><span class=\"ds-chip ds-chip-testing\">In testing</span><span class=\"ds-tag\">MrBeast</span></div>",
+      "css": ".ds-chips { display: flex; gap: 10px; align-items: center; padding: 24px; background: #0E1116; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-chip { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; } .ds-chip-testing { background: #fff; color: #0E1116; } .ds-tag { padding: 5px 12px; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; } .ds-tag:hover { border-color: rgba(255,255,255,0.28); }"
+    },
+    {
+      "name": "Transparent-Layer Frame",
+      "kind": "custom",
+      "refersTo": "alpha-frame",
+      "description": "9:16 checkerboard frame with the product caption on it; stands for an export with no background.",
+      "html": "<figure class=\"ds-alpha-wrap\"><div class=\"ds-alpha\" tabindex=\"0\"><p class=\"ds-cap\"><span class=\"ds-on\">seedha</span> <span>Premiere</span> <span>mein</span></p></div><figcaption>captions.mov · ProRes 4444 · transparent</figcaption></figure>",
+      "css": ".ds-alpha-wrap { margin: 0; padding: 24px; background: #0E1116; width: 220px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-alpha { position: relative; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08); background-color: #1A1E26; background-image: repeating-conic-gradient(#262B35 0% 25%, transparent 0% 50%); background-size: 24px 24px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 30%; transition: border-color 200ms ease-out; } .ds-alpha:hover, .ds-alpha:focus-visible { border-color: rgba(255,255,255,0.28); } .ds-alpha:focus-visible { outline: 2px solid #FFD23F; outline-offset: 2px; } .ds-cap { margin: 0; display: flex; gap: 0.3em; font-family: 'Montserrat', 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 17px; color: #fff; -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; } .ds-cap span { padding: 0.04em 0.22em; border-radius: 0.3em; } .ds-cap .ds-on { background: #FFD23F; color: #0E1116; -webkit-text-stroke: 0 transparent; } .ds-alpha-wrap figcaption { margin-top: 14px; text-align: center; font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.68); }"
+    },
+    {
+      "name": "Editor Logo Row",
+      "kind": "custom",
+      "description": "Third-party editor marks, monochrome in the text colour at 28px, each beside its name.",
+      "html": "<ul class=\"ds-editors\"><li><svg viewBox=\"0 0 24 24\" width=\"28\" height=\"28\" aria-hidden=\"true\"><path d=\"M10.15 8.42a2.93 2.93 0 00-1.18-.2 13.9 13.9 0 00-1.09.02v3.36l.39.02h.53c.39 0 .78-.06 1.15-.18.32-.09.6-.28.82-.53.21-.25.31-.59.31-1.03a1.45 1.45 0 00-.93-1.46zM19.75.3H4.25A4.25 4.25 0 000 4.55v14.9c0 2.35 1.9 4.25 4.25 4.25h15.5c2.35 0 4.25-1.9 4.25-4.25V4.55C24 2.2 22.1.3 19.75.3zm-7.09 11.65c-.4.56-.96.98-1.61 1.22-.68.25-1.43.34-2.25.34l-.5-.01-.43-.01v3.21a.12.12 0 01-.11.14H5.82c-.08 0-.12-.04-.12-.13V6.42c0-.07.03-.11.1-.11l.56-.01.76-.02.87-.02.91-.01c.82 0 1.5.1 2.06.31.5.17.96.45 1.34.82.32.32.57.71.73 1.14.15.42.23.85.23 1.3 0 .86-.2 1.57-.6 2.13zm6.82-3.15v1.95c0 .08-.05.11-.16.11a4.35 4.35 0 00-1.92.37c-.19.09-.37.21-.51.37v5.1c0 .1-.04.14-.13.14h-1.97a.14.14 0 01-.16-.12v-5.58l-.01-.75-.02-.78c0-.23-.02-.45-.04-.68a.1.1 0 01.07-.11h1.78c.1 0 .18.07.2.16a3.03 3.03 0 01.13.92c.3-.35.67-.64 1.08-.86a3.1 3.1 0 011.52-.39c.07-.01.13.04.14.11v.04z\"/></svg><span>Premiere Pro</span></li><li><svg viewBox=\"0 0 24 24\" width=\"28\" height=\"28\" aria-hidden=\"true\"><path d=\"M17.621 0 5.977.004c-1.37 0-2.756.345-3.762 1.11a4.925 4.925 0 0 0-1.61 2.003C.233 3.93 0 5.02 0 5.951l.012 12.2c.002 1.604.479 3.057 1.461 4.112.984 1.056 2.462 1.683 4.331 1.691L16.856 24c1.26.005 3.095-.036 4.303-.714 1.075-.605 2.025-1.556 2.497-2.984.278-.84.345-2.084.344-3.147l-.021-11.13c-.002-.888-.15-2.023-.547-2.934-.425-.976-1.181-1.815-2.322-2.425C20.353.26 19.123 0 17.622 0zm0 .93c1.378 0 2.538.295 3.04.565.977.523 1.544 1.166 1.889 1.96.315.721.47 1.793.473 2.572l.018 11.13c.002 1.013-.097 2.257-.298 2.86-.396 1.202-1.146 1.946-2.063 2.462-.814.457-2.612.593-3.82.588l-11.05-.044c-1.657-.007-2.832-.534-3.626-1.386-.792-.851-1.212-2.06-1.212-3.485L.999 5.95c0-.829.196-1.827.474-2.437.345-.757.75-1.207 1.365-1.674C3.585 1.27 4.868.97 6.08.97zm-5.66 3.423c-1.976.089-3.204 1.658-3.214 3.29.019 1.443 1.635 3.481 2.884 4.53.12.099.154.109.33.18.062.025.198-.047.327-.135.36-.245.993-.947 1.648-1.738a7.67 7.67 0 0 0 1.031-1.683c.409-.89.261-1.599.235-1.888a3.983 3.983 0 0 0-.99-1.692 3.36 3.36 0 0 0-2.251-.864zm4.172 7.922a10.185 10.185 0 0 0-3.244.61c-.15.058-.26.1-.374.17-.057.036-.11.135-.105.292.017.433.29 1.278.624 2.27.384 1.135 1.066 2.27 1.844 2.74a3.23 3.23 0 0 0 2.53.342c.832-.243 1.595-.868 1.962-1.546.986-1.818.19-3.548-1.121-4.417-.447-.296-1.133-.445-1.89-.46-.074 0-.15-.002-.226-.001zm-8.432.038a6.201 6.201 0 0 0-.752.047c-.596.078-.932.273-1.29.51a3.177 3.177 0 0 0-1.365 1.979c-.075.552-.086 1.053.033 1.507.433 1.389 1.326 2.222 2.847 2.452.636.028 1.37-.063 1.99-.45 1.269-.782 2.08-3.17 2.412-4.742.053-.176.035-.357-.013-.42-.005-.067-.044-.113-.19-.183-.398-.192-1.32-.417-2.375-.6a7.68 7.68 0 0 0-1.297-.1z\"/></svg><span>DaVinci Resolve</span></li></ul>",
+      "css": ".ds-editors { list-style: none; margin: 0; padding: 24px; display: flex; flex-wrap: wrap; gap: 14px 28px; background: #0E1116; color: #fff; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-editors li { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; } .ds-editors svg { fill: currentColor; flex: none; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Page Speaks Its Captions",
+    "overview": "The site behaves like the product. Every heading is a caption being spoken: as it scrolls into view its words light one at a time, spoken words stay bright, upcoming words wait dim, and the word being said wears the yellow mark. The finished state of every heading is the brand's single move from the logo: everything read, one word lit.\n\nThe world is a dark editing room. An ink ground, graphite 9:16 reel frames, oversized Plus Jakarta Sans 800 at poster scale, and almost nothing else. Structure comes from type and 1px hairlines, not from boxes; the only cards are pricing plans. Yellow highlights, blue acts, and neither colour is spent anywhere else. One light paper band (Features) breaks the dark once.\n\nReal product output carries the argument: real exported reels in real 9:16 frames, and caption-style previews that copy the editor's own templates. Nothing is drawn to stand in for a person or a video.",
+    "keyCharacteristics": [
+      "Scroll-lit karaoke headings on the hero, every section H2, and the final CTA heading.",
+      "Ink ground, graphite frames, one paper band per page.",
+      "One yellow lit word per heading; one blue primary action per decision.",
+      "Lists set as type under hairlines; cards for pricing plans only.",
+      "9:16 reel frames with real video, muted in view, one unmuted at a time."
+    ],
+    "rules": [
+      {
+        "name": "The One Lit Word Rule",
+        "body": "Yellow appears only on the lit word, the functional selection/caret/focus states, and inside product caption samples. Never on badges, icons, rules, numerals, link underlines, hover borders or static highlights.",
+        "section": "colors"
+      },
+      {
+        "name": "The Yellow Highlights, Blue Acts Rule",
+        "body": "Blue is reserved for the primary action. No gradients, no glows, no third accent. Secondary actions are ghost buttons on a hairline.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Paper Band Rule",
+        "body": "The paper ground appears once per page. Any heading on it sets `--lit-dim` to the paper value so dim words keep 3:1.",
+        "section": "colors"
+      },
+      {
+        "name": "The CJK Tracking Rule",
+        "body": "In Japanese and Korean, headings relax to -0.01em tracking; Japanese uses strict line breaking and flush highlight chunks; Korean breaks between words (`keep-all`).",
+        "section": "typography"
+      },
+      {
+        "name": "The Plain Heading Rule",
+        "body": "Headings stand alone. No label, kicker or eyebrow sits above a heading; the scroll-lit line is the only device a heading carries.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Index Rule",
+        "body": "Page structure is never a grid of same-size cards. Groups of claims, steps or audiences are rows under 1px hairlines.",
+        "section": "layout"
+      },
+      {
+        "name": "The No Glow Rule",
+        "body": "Shadows are dark and diffuse, never coloured. No glows, no hard offset shadows.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do build every section H2 and the final CTA heading with the scroll-lit heading, ending on a lit last word.",
+      "Do keep dim upcoming words at 40% white on ink and 50% ink on paper so they hold 3:1.",
+      "Do spend blue only on the primary action and give every page path a route to sign up free.",
+      "Do set groups of claims, steps and audiences as type under 1px hairlines.",
+      "Do show video only as real exports in 9:16 frames, muted in view, one unmuted at a time.",
+      "Do relax tracking to -0.01em for Japanese and Korean headings and keep `keep-all` for Korean.",
+      "Do carry hreflang and per-language canonicals on every page; non-English pages describe English captions only.",
+      "Do keep status labels in the plan-badge pill vocabulary: 10% white for \"Coming soon\", a white pill with ink text for \"In testing\".",
+      "Do set third-party logos monochrome in the text colour, at one size, from an existing published mark."
+    ],
+    "donts": [
+      "Don't use yellow on badges, icons, rules, numerals, link underlines, hover borders or static highlights.",
+      "Don't use gradients, glows, coloured shadows or a third accent colour.",
+      "Don't put an eyebrow, kicker or label above a heading.",
+      "Don't build page structure from grids of same-size cards; cards are for pricing plans only.",
+      "Don't use the paper band more than once per page.",
+      "Don't draw stand-in people, phones or fake video subjects inside a reel frame.",
+      "Don't let caption-template fonts or colours escape the style tiles into site chrome.",
+      "Don't use the transparency checkerboard anywhere except a frame that stands for an export with no background."
+    ]
+  }
+}

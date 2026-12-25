@@ -1,58 +1,122 @@
 ---
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/500.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
+import heroFont from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal.woff2?url';
+import { BRAND, OG_IMAGE, OG_IMAGE_ALT, abs } from '../data/site';
+import { LANGS, defaultLang, htmlLang, ogLocale } from '../i18n/ui';
+import { getLangFromUrl, isLocalized, localizePath } from '../i18n/utils';
+
 export interface Props {
-  title?: string;
-  description?: string;
+  title: string;
+  description: string;
+  /** English path of this page, e.g. "/" or "/pricing". The current language's
+   *  URL is derived from it and drives canonical, og:url and hreflang. */
+  path: string;
+  noindex?: boolean;
+  /** JSON-LD objects, rendered server-side into the HTML */
+  jsonLd?: object[];
 }
 
-const {
-  title = 'Clip Captions – AI Captions for Reels, Shorts & TikToks',
-  description = 'Create viral captions for your Reels in minutes. AI-powered word-level sync, premium templates, and fast export built for creators.',
-} = Astro.props;
+const { title, description, path, noindex = false, jsonLd = [] } = Astro.props;
+const lang = getLangFromUrl(Astro.url);
+const translated = isLocalized(path);
+const url = abs(translated ? localizePath(path, lang) : path);
+// hreflang: every language version of a translated page, plus x-default (English).
+// Each version lists the full set, itself included, as Google requires.
+const alternates = translated && !noindex
+  ? [
+      ...LANGS.map((l) => ({ hreflang: htmlLang[l], href: abs(localizePath(path, l)) })),
+      { hreflang: 'x-default', href: abs(localizePath(path, defaultLang)) },
+    ]
+  : [];
+const captionFonts = 'https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=DM+Serif+Display:ital@1&family=Montserrat:wght@800&family=Poppins:wght@700;900&display=swap&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz%2C';
+// Small technical labels (timecodes, step numbers). Falls back to the system mono.
+const monoFont = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap';
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={htmlLang[lang]}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content={description} />
-    <meta name="generator" content={Astro.generator} />
-
-    <!-- SEO -->
     <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
+    {noindex && <meta name="robots" content="noindex, follow" />}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={BRAND} />
+    <meta property="og:locale" content={ogLocale[lang]} />
+    {translated && LANGS.filter((l) => l !== lang).map((l) => <meta property="og:locale:alternate" content={ogLocale[l]} />)}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={OG_IMAGE} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={OG_IMAGE_ALT} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={OG_IMAGE} />
+    <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
 
-    <!-- Fonts -->
+    <link rel="preload" href={heroFont} as="font" type="font/woff2" crossorigin />
+
+    <!-- Caption style previews only, subset to the glyphs used, loaded without blocking render. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href={captionFonts} media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href={captionFonts} /></noscript>
+    <link rel="stylesheet" href={monoFont} media="print" onload="this.media='all'" />
 
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
+
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/brand/png/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/brand/png/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#09090f" />
+    <meta name="theme-color" content="#0E1116" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
   <body>
     <slot />
 
     <script>
-      // Scroll reveal
+      // Scroll reveal: once per element, with a safety net so nothing stays hidden.
+      const revealables = document.querySelectorAll('.reveal, .reveal-clip, .stagger');
       const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('visible');
-          }
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
         });
-      }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+      }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+      revealables.forEach((el) => observer.observe(el));
+      setTimeout(() => revealables.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < innerHeight) el.classList.add('visible');
+      }), 2500);
 
-      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+      // Cursor spotlight + scroll progress
+      document.querySelectorAll<HTMLElement>('.spot-target').forEach((el) => {
+        el.classList.add('spot');
+        el.addEventListener('pointermove', (e) => {
+          const r = el.getBoundingClientRect();
+          el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+          el.style.setProperty('--my', `${e.clientY - r.top}px`);
+        });
+      });
+      const bar = document.getElementById('scroll-progress');
+      const progress = () => {
+        const max = document.documentElement.scrollHeight - innerHeight;
+        if (bar && max > 0) bar.style.transform = `scaleX(${Math.min(1, scrollY / max)})`;
+      };
+      addEventListener('scroll', progress, { passive: true });
+      progress();
 
       // Sticky nav scroll effect
       const header = document.getElementById('site-header');
@@ -65,6 +129,9 @@ const {
           }
         }, { passive: true });
       }
+    </script>
+    <script>
+      import '../scripts/clayzo';
     </script>
   </body>
 </html>

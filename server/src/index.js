@@ -14,6 +14,7 @@ import inviteRoutes from './routes/invite.js';
 import waitlistRoutes from './routes/waitlist.js';
 import feedbackRoutes from './routes/feedback.js';
 import adminRoutes from './routes/admin.js';
+import { startProjectRetention } from './jobs/projectRetention.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -78,7 +79,21 @@ app.use('/video', apiLimiter, videoRoutes);
 app.use('/api/invite', apiLimiter, inviteRoutes);
 app.use('/api/waitlist', apiLimiter, waitlistRoutes);
 app.use('/api/feedback', apiLimiter, feedbackRoutes);
-app.use('/api/admin', adminRoutes);
+// Admin: role-checked per request (middleware/requireAdmin.js), and rate limited
+// so a stolen cookie or a script cannot hammer it.
+const adminLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: isDev ? 1000 : 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests, please try again later' },
+});
+app.use('/api/admin', adminLimiter, adminRoutes);
+
+// ── Unknown routes: JSON 404, not Express's HTML page ──
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: `Not found: ${req.method} ${req.path}` });
+});
 
 // ── Global Error Handler ───────────────────────────────
 app.use((err, _req, res, _next) => {
@@ -93,6 +108,7 @@ app.use((err, _req, res, _next) => {
 // ── Start ──────────────────────────────────────────────
 const start = async () => {
   await connectDB();
+  startProjectRetention();
   app.listen(PORT, () => {
     console.log(`🚀 Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
   });

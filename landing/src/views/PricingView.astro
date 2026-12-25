@@ -1,0 +1,33 @@
+---
+import PageShell from '../components/PageShell.astro';
+import Pricing from '../components/Pricing.astro';
+import FAQ from '../components/FAQ.astro';
+import EarlyAccess from '../components/EarlyAccess.astro';
+import { faqPage, softwareApplication } from '../data/schema';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+import { htmlLang } from '../i18n/ui';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const ids = ['free', 'formats', 'signup'];
+const faqItems = ids.map((id) => t.faq.items[id as keyof typeof t.faq.items]);
+---
+<PageShell
+  title={t.meta.pricing.title}
+  description={t.meta.pricing.description}
+  path="/pricing"
+  crumb={t.pricingPage.crumb}
+  h1={t.pricingPage.h1}
+  lede={t.pricingPage.lede}
+  jsonLd={[softwareApplication(t.meta.home.description), faqPage(faqItems)]}
+>
+  <Pricing standalone />
+  <FAQ ids={ids} />
+  <EarlyAccess />
+</PageShell>
+
+<style>
+  /* Sections bring their own padding; the shell's body spacing is not needed here. */
+  :global(.ps-body:has(#pricing)) { padding-bottom: 0; max-width: none; padding-left: 0; padding-right: 0; }
+  :global(.ps-body:has(#pricing) > .section:first-child) { padding-top: 0; }
+</style>

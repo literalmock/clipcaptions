@@ -22,3 +22,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# Local-only preview reels (third-party clips for layout checks; never deployed)
+.preview/

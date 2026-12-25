@@ -1,0 +1,10 @@
+---
+// Translated copy of /faq for every non-default language (/es, /ja, …).
+import FaqView from '../../views/FaqView.astro';
+import { OTHER_LANGS } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return OTHER_LANGS.map((lang) => ({ params: { lang } }));
+}
+---
+<FaqView />

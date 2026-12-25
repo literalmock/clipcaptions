@@ -1,106 +1,81 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import CanvasSubtitleOverlay from './CanvasSubtitleOverlay';
-
-/** Reference resolution that ASS uses (PlayResX/PlayResY). */
-const REF_W = 1920;
-const REF_H = 1080;
+import CaptionOverlay from './CaptionOverlay';
 
 const VideoCanvas = ({
   videoSrc,
   videoRef,
-  activeSubtitle,
+  captions,
+  captionStyle,
   onLoadedMetadata,
   onPause,
+  onPlay,
   onEnded,
-  onUpdateStyle,
   onTogglePlay,
-  currentTime = 0,
+  onMovePosition,
+  onResizeStyle,
+  showSafeZone,
 }) => {
   const containerRef = useRef(null);
-  const [containerSize, setContainerSize] = useState({ width: 800, height: 450 });
-  const [nativeSize, setNativeSize] = useState({ width: 0, height: 0 });
+  const [container, setContainer] = useState({ width: 0, height: 0 });
+  const [native, setNative] = useState({ width: 0, height: 0 });
 
-  // Track container size
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
-      if (width > 0 && height > 0) setContainerSize({ width, height });
+      if (width > 0 && height > 0) setContainer({ width, height });
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  // Grab native video dimensions once loaded
   const handleMeta = useCallback(() => {
     const v = videoRef.current;
-    if (v) {
-      const vw = v.videoWidth || REF_W;
-      const vh = v.videoHeight || REF_H;
-      setNativeSize({ width: vw, height: vh });
-      onLoadedMetadata(vw, vh);
-    }
+    if (!v) return;
+    const w = v.videoWidth || 1920;
+    const h = v.videoHeight || 1080;
+    setNative({ width: w, height: h });
+    onLoadedMetadata?.(w, h);
   }, [onLoadedMetadata, videoRef]);
 
-  // Compute the actual displayed video rect (object-contain logic)
-  const cw = containerSize.width;
-  const ch = containerSize.height;
-  const vw = nativeSize.width || REF_W;
-  const vh = nativeSize.height || REF_H;
-
-  const scale = Math.min(cw / vw, ch / vh);
+  // object-contain: the overlay must cover exactly the painted video rect.
+  const vw = native.width || 1920;
+  const vh = native.height || 1080;
+  const scale = container.width && container.height ? Math.min(container.width / vw, container.height / vh) : 0;
   const displayW = Math.round(vw * scale);
   const displayH = Math.round(vh * scale);
-  const offsetX = Math.round((cw - displayW) / 2);
-  const offsetY = Math.round((ch - displayH) / 2);
-
-  // Scale factor: ASS font sizes are relative to PlayResY (height), so we must
-  // scale by display height / native height to match the burned output exactly.
-  const fontScale = displayH / vh;
+  const offsetX = Math.round((container.width - displayW) / 2);
+  const offsetY = Math.round((container.height - displayH) / 2);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative w-full h-full bg-black rounded-xl overflow-hidden"
-    >
-      {/* HTML5 video */}
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden">
       <video
         ref={videoRef}
         src={videoSrc}
         className="absolute inset-0 w-full h-full object-contain"
         onLoadedMetadata={handleMeta}
         onPause={onPause}
+        onPlay={onPlay}
         onEnded={onEnded}
         playsInline
         crossOrigin="anonymous"
       />
 
-      {/* Click-to-toggle-play — behind the caption overlay */}
-      <div
-        className="absolute inset-0 z-10 cursor-pointer"
-        onClick={onTogglePlay}
-      />
+      <div className="absolute inset-0 z-10 cursor-pointer" onClick={onTogglePlay} />
 
-      {/* Canvas caption overlay — sits exactly over displayed video area */}
-      {activeSubtitle && (
-        <div
-          className="absolute z-20"
-          style={{
-            left: offsetX,
-            top: offsetY,
-            width: displayW,
-            height: displayH,
-            overflow: 'hidden',
-          }}
-        >
-          <CanvasSubtitleOverlay
-            subtitle={activeSubtitle}
-            containerWidth={displayW}
-            containerHeight={displayH}
-            onUpdateStyle={onUpdateStyle}
+      {displayW > 0 && displayH > 0 && (
+        <div className="absolute z-20" style={{ left: offsetX, top: offsetY, width: displayW, height: displayH, overflow: 'hidden' }}>
+          <CaptionOverlay
+            captions={captions}
+            captionStyle={captionStyle}
+            width={displayW}
+            height={displayH}
             videoRef={videoRef}
+            onMovePosition={onMovePosition}
+            onResizeStyle={onResizeStyle}
+            onTogglePlay={onTogglePlay}
+            showSafeZone={showSafeZone}
           />
         </div>
       )}

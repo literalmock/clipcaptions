@@ -17,42 +17,55 @@ import VideoCanvas from '../components/editor/VideoCanvas';
 import CaptionPropertiesPanel from '../components/editor/CaptionPropertiesPanel';
 import CaptionListPanel from '../components/editor/CaptionListPanel';
 import Timeline from '../components/editor/Timeline';
+import ExportOverlay from '../components/editor/ExportOverlay';
+import Transport from '../components/editor/Transport';
+import ExportMenu from '../components/editor/ExportMenu';
+import RenderChip from '../components/editor/RenderChip';
+import { Button, IconButton } from '../components/ui/Button';
+import { Dialog } from '../components/ui/Dialog';
+import { Skeleton } from '../components/ui/Status';
+import { useToast } from '../components/ui/toastContext';
+import ProcessingStages from '../components/ProcessingStages';
+import { useVideoStatus } from '../lib/useVideoStatus';
+import { createEta } from '../editor/eta';
+import { useAutosave } from '../editor/persistence';
+import { useHistory } from '../editor/history';
+
+import { Captions, SlidersHorizontal, ChevronLeft, Keyboard, Undo2, Redo2, Info } from 'lucide-react';
 
 import {
-  Captions,
-  Type,
-  Music2,
-  ArrowLeft,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Keyboard,
-  X,
-} from 'lucide-react';
-
-import {
-  DEFAULT_STYLE,
-  findActiveSubtitle,
-  generateSeedSubtitles,
   normalizeSubtitle,
   normalizeToLatin,
-  parseSrtToSubtitles,
-  positionToYPct,
-  subtitlesToAss,
-  subtitlesToSrt,
 } from '../utils/subtitles';
+import {
+  findCaptionAt,
+  activeWordIndexAt,
+  sortCaptions,
+  wordsOf,
+  clearTemplateOverrides,
+  groupingFor,
+  sameGrouping,
+  moveCaption,
+  trimCaption,
+  splitCaption,
+  mergeIntoPrevious,
+  mergeIntoNext,
+  editText,
+  shiftWordTiming,
+  setWordEffect,
+  regroupCaptions,
+  removePunctuation,
+  closeGaps,
+  applyEmphasis,
+  fromStored,
+  SEED_DURATION,
+  resolveStyle,
+} from '@caption-engine';
+import { useCoarseTime, useFrame } from '../editor/clock';
 import { downloadSRT } from '../utils/exportSRT';
 import { clientSideExport, downloadBlob } from '../export/clientExport';
 import { forceDownloadVideo } from '../utils/download';
-
-const SEED_DURATION = 14;
-
-const fmt = (s) => {
-  const m   = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${String(sec).padStart(2, '0')}`;
-};
+import { failureText } from '../lib/failureText';
 
 /* ─── Active word index tracker ────────────────────────────────────────────
    We need this in the VideoEditor level so we can pass it to CaptionListPanel.
@@ -60,26 +73,20 @@ const fmt = (s) => {
 */
 const useActiveWordIndex = (activeSubtitle, videoRef) => {
   const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  const words = useMemo(
+    () => (activeSubtitle ? wordsOf(activeSubtitle) : null),
+    [activeSubtitle]
+  );
+  const lastRef = useRef(-1);
 
-  useEffect(() => {
-    if (!activeSubtitle || !videoRef?.current) { setActiveWordIndex(-1); return; }
-    const words = Array.isArray(activeSubtitle.words) && activeSubtitle.words.length > 0
-      ? activeSubtitle.words : null;
-    if (!words) { setActiveWordIndex(-1); return; }
-
-    let raf;
-    const tick = () => {
-      const t = videoRef.current?.currentTime ?? 0;
-      let idx = -1;
-      for (let i = 0; i < words.length; i++) {
-        if (t >= words[i].start) idx = i; else break;
-      }
-      setActiveWordIndex(idx);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [activeSubtitle?.id, videoRef]);
+  useFrame(() => {
+    if (!words || !videoRef.current) {
+      if (lastRef.current !== -1) { lastRef.current = -1; setActiveWordIndex(-1); }
+      return;
+    }
+    const idx = activeWordIndexAt(words, videoRef.current.currentTime);
+    if (idx !== lastRef.current) { lastRef.current = idx; setActiveWordIndex(idx); }
+  });
 
   return activeWordIndex;
 };
@@ -99,29 +106,39 @@ const VideoEditor = () => {
   const [duration,       setDuration]       = useState(0);
   const [isPlaying,      setIsPlaying]      = useState(false);
   const [needsDurationSync, setNeedsDurationSync] = useState(false);
+  const [loadedMigrated, setLoadedMigrated] = useState(false);
+  const [savedBaseline,  setSavedBaseline]  = useState(0); // bumped when the server's captions are reloaded
   const [isVertical,     setIsVertical]     = useState(false);
   const [loading,        setLoading]        = useState(true);
-  const [saving,         setSaving]         = useState(false);
   const [retranscribing, setRetranscribing] = useState(false);
   const [exportPhase,    setExportPhase]    = useState('');
-  const [error,          setError]          = useState('');
+  const { toast } = useToast();
+  // Failures are announced as toasts; the old inline strips are gone.
+  const setError = useCallback((msg) => {
+    if (msg) toast({ tone: 'error', title: msg });
+  }, [toast]);
+  const [speed,          setSpeed]          = useState(1);
+  const [leaveOpen,      setLeaveOpen]      = useState(false);
+  const [retranscribeOpen, setRetranscribeOpen] = useState(false);
   const [exporting,      setExporting]      = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [exportEta,      setExportEta]      = useState(null);
+  const etaRef = useRef(createEta());
   const [activePanel,    setActivePanel]    = useState('captions'); // icon sidebar
-  const [propertiesTab,  setPropertiesTab]  = useState('text');
+  const [propertiesTab,  setPropertiesTab]  = useState('templates');
+  const [captionStyle,   setCaptionStyle]   = useState({ template: 'classic' });
+  const captionStyleRef = useRef(captionStyle);
+  captionStyleRef.current = captionStyle;
+  const [showSafeZone,   setShowSafeZone]   = useState(false);
   const [waveformPeaks,  setWaveformPeaks]  = useState([]);
   const [showShortcuts,  setShowShortcuts]  = useState(false);
   const [captionsCollapsed, setCaptionsCollapsed] = useState(false);
   /* Active subtitle (playing right now) */
-  const activeSubtitle = useMemo(
-    () => findActiveSubtitle(subtitles, currentTime),
-    [subtitles, currentTime]
-  );
+  const sortedSubtitles = useMemo(() => sortCaptions(subtitles), [subtitles]);
 
-  /* Selected subtitle (properties panel) */
-  const selectedSubtitle = useMemo(
-    () => subtitles.find((s) => s.id === selectedId) || subtitles[0] || null,
-    [subtitles, selectedId]
+  const activeSubtitle = useMemo(
+    () => findCaptionAt(sortedSubtitles, currentTime),
+    [sortedSubtitles, currentTime]
   );
 
   /* Auto-select the playing subtitle so the canvas and properties panel stay in sync.
@@ -137,35 +154,38 @@ const VideoEditor = () => {
   /* Active word index (for caption list highlighting) */
   const activeWordIndex = useActiveWordIndex(activeSubtitle, videoRef);
 
+  /* ── Saving and undo ─────────────────────────────────────────────────────
+     Both start from the document as it loaded, once any legacy duration
+     fix-up has run, so opening a project is neither an edit nor a save.
+     The exception is a project fromStored had to migrate: the server still
+     holds the old version, so it starts unsaved and autosave sends it. */
+  const docReady = !loading && Boolean(video) && video.status !== 'failed' && !needsDurationSync;
+  const { status: saveStatus, flush: flushSave } = useAutosave({
+    videoId: video?._id, captions: subtitles, captionStyle, ready: docReady, migrated: loadedMigrated,
+    baseline: savedBaseline,
+  });
+  const { undo, redo, canUndo, canRedo } = useHistory({
+    subtitles, captionStyle, setSubtitles, setCaptionStyle, ready: docReady,
+  });
+
   /* ── Data load ───────────────────────────────────────────────────────── */
-  useEffect(() => {
-    (async () => {
+  const loadProject = useCallback(async () => {
+    {
       try {
-        setLoading(true);
         const { data } = await api.get(`/video/status/${id}`);
         setVideo(data.video);
 
         if (data.video.status === 'failed') {
-          setError(data.video.errorMessage || 'Transcription failed');
+          setError(failureText(data.video.errorMessage, 'Transcription failed'));
           return;
         }
 
-        let parsed;
-        if (Array.isArray(data.video.captionsJson) && data.video.captionsJson.length > 0) {
-          parsed = data.video.captionsJson.map((cap, i) =>
-            normalizeSubtitle({ ...cap, id: cap.id ?? i + 1 }, i)
-          );
-        } else if (data.video.subtitleSrt) {
-          parsed = parseSrtToSubtitles(data.video.subtitleSrt);
-        } else if (data.video.transcription) {
-          parsed = generateSeedSubtitles(data.video.transcription || '', SEED_DURATION);
-        } else {
-          parsed = [];
-        }
-
-        setSubtitles(parsed);
-        setSelectedId(parsed[0]?.id || null);
-        setNeedsDurationSync(!data.video.subtitleSrt && !data.video.captionsJson && parsed.length > 0);
+        const { captions, style, source, migrated } = fromStored(data.video);
+        setCaptionStyle(style);
+        setSubtitles(captions);
+        setSelectedId(captions[0]?.id || null);
+        setNeedsDurationSync(source === 'transcript');
+        setLoadedMigrated(migrated);
 
         // Fetch waveform peaks (non-blocking, best-effort)
         if (data.video._id) {
@@ -178,8 +198,21 @@ const VideoEditor = () => {
       } finally {
         setLoading(false);
       }
-    })();
-  }, [id]);
+    }
+  }, [id, setError]);
+
+  useEffect(() => { loadProject(); }, [loadProject]);
+
+  /* A project can be opened while it is still being transcribed: there are no
+     captions to edit yet, so show what is happening and load when it lands.
+     A render sets the same 'processing' status, so captions decide. */
+  const transcribing = Boolean(video)
+    && subtitles.length === 0
+    && (video.status === 'queued' || video.status === 'uploading' || (video.status === 'processing' && !video.captionsJson));
+  const { video: watched } = useVideoStatus(video?._id, {
+    enabled: transcribing,
+    onDone: (v) => { if (v?.status === 'completed') loadProject(); else setVideo(v); },
+  });
 
   /* ── Web Audio waveform fallback (for videos without server-side peaks) ── */
   useEffect(() => {
@@ -227,17 +260,8 @@ const VideoEditor = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?._id, waveformPeaks.length]);
 
-  /* ── currentTime rAF ─────────────────────────────────────────────────── */
-  useEffect(() => {
-    let raf;
-    const tick = () => {
-      const v = videoRef.current;
-      if (v && !v.paused) setCurrentTime(v.currentTime);
-      raf = requestAnimationFrame(tick);
-    };
-    if (isPlaying) raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [isPlaying]);
+  /* ── currentTime: coarse React updates, canvas draws off the raw clock ── */
+  useCoarseTime(videoRef, setCurrentTime, 12);
 
   /* ── Keyboard shortcuts ─ defined below, after helper fns ─────────────── */
 
@@ -254,38 +278,29 @@ const VideoEditor = () => {
     if (v) { v.currentTime = t; setCurrentTime(t); }
   }, []);
 
-  /* Quick save (Cmd+S) — just saves SRT silently */
-  const handleQuickSave = useCallback(async () => {
-    if (!video?._id || !subtitles.length) return;
-    try {
-      const normalized = subtitles
-        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
-        .sort((a, b) => a.start - b.start);
-      await api.post('/video/save-subtitles', {
-        videoId: video._id,
-        subtitles: normalized,
-        srt: subtitlesToSrt(normalized),
-      });
-    } catch { /* silent save */ }
-  }, [video, subtitles]);
+  /* ⌘S saves now instead of waiting for the edit to settle. */
+  const handleQuickSave = useCallback(() => { flushSave(); }, [flushSave]);
 
-  /* Adjust active word start timing ±ms */
+  /* Back waits for the last change to reach the server. */
+  const leaveEditor = useCallback(async () => {
+    const saved = await flushSave();
+    if (saved) navigate('/dashboard');
+    else setLeaveOpen(true);
+  }, [flushSave, navigate]);
+
+  /* [ and ] nudge the words starting within 0.3s of the playhead by ±delta seconds. */
   const adjustActiveWordTiming = useCallback((delta) => {
     const v = videoRef.current;
-    if (!v || !subtitles.length) return;
+    if (!v) return;
     const ct = v.currentTime;
-    setSubtitles(prev => prev.map(sub => {
-      if (!Array.isArray(sub.words) || !sub.words.length) return sub;
-      if (ct < sub.start || ct > sub.end) return sub;
-      const newWords = sub.words.map(w => {
-        if (Math.abs(w.start - ct) < 0.3) {
-          return { ...w, start: Math.max(0, w.start + delta), end: Math.max(w.start + delta + 0.05, w.end + delta) };
-        }
-        return w;
-      });
-      return normalizeSubtitle({ ...sub, words: newWords });
-    }));
-  }, [subtitles]);
+    setSubtitles((prev) => {
+      const caption = findCaptionAt(sortCaptions(prev), ct);
+      const near = (caption?.words || []).flatMap((w, i) => (Math.abs(w.start - ct) < 0.3 ? [i] : []));
+      // Later words first when moving later, so a word isn't held back by the next one before it moves.
+      if (delta > 0) near.reverse();
+      return near.reduce((doc, i) => shiftWordTiming(doc, caption.id, i, delta), prev);
+    });
+  }, []);
 
   // Single ref that always holds the latest callbacks — populated after all
   // useCallbacks are declared so there's never a TDZ issue.
@@ -311,8 +326,10 @@ const VideoEditor = () => {
         case 'KeyJ':        if (v) cb.seek(Math.max(0, v.currentTime - 10)); break;
         case 'KeyK':        cb.togglePlay(); break;
         case 'KeyL':        if (v) cb.seek(Math.min(cb.duration, v.currentTime + 10)); break;
-        case 'KeyS':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickSave?.(); } break;
-        case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleQuickExport?.(); } break;
+        case 'KeyS':        e.preventDefault(); if (e.metaKey || e.ctrlKey) cb.handleQuickSave?.(); else cb.splitAtPlayhead?.(); break;
+        case 'KeyZ':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); if (e.shiftKey) cb.redo(); else cb.undo(); } break;
+        case 'KeyY':        if (e.ctrlKey) { e.preventDefault(); cb.redo(); } break;
+        case 'KeyE':        if (e.metaKey || e.ctrlKey) { e.preventDefault(); cb.handleHDExport?.(); } break;
         case 'BracketLeft':  cb.adjustActiveWordTiming?.(-0.05); break;
         case 'BracketRight': cb.adjustActiveWordTiming?.(0.05);  break;
         default: break;
@@ -324,57 +341,83 @@ const VideoEditor = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Subtitle mutation ───────────────────────────────────────────────── */
-  const updateSubtitle = useCallback((uid, patch) => {
-    // Handle split action from CaptionListPanel context menu
-    if (patch._replaceSplit) {
-      setSubtitles((prev) => {
-        const idx = prev.findIndex((s) => s.id === uid);
-        if (idx < 0) return prev;
-        const next = [...prev];
-        next.splice(idx, 1, ...patch._replaceSplit.map((b, i) => normalizeSubtitle({ ...b, id: b.id || `${uid}_${i}_${Date.now()}` })));
-        return next.sort((a, b) => a.start - b.start);
-      });
-      return;
-    }
-    setSubtitles((prev) =>
-      prev.map((s) => {
-        if (s.id !== uid) return s;
-        const merged = { ...s, ...patch,
-          text: patch.text !== undefined ? normalizeToLatin(patch.text) : s.text };
-        if (patch.text !== undefined) merged.words = undefined;
-        else if (s.words && !patch.words) merged.words = s.words;
-        if (s.effect && !patch.effect && patch.effect !== 'none') merged.effect = s.effect || merged.effect;
-        return normalizeSubtitle(merged);
-      }).sort((a, b) => a.start - b.start)
-    );
+  /* ── Caption edits: each goes through the Caption document ───────────── */
+  // With automatic keywords on, a word that loses its emphasis is kept
+  // unpicked ('none'), or the template would pick it straight back.
+  const clearedEffect = useCallback(
+    () => (resolveStyle(captionStyleRef.current).keywords.auto ? 'none' : null), [],
+  );
+
+  const editCaptionText = useCallback((uid, text) => {
+    setSubtitles((prev) => editText(prev, uid, normalizeToLatin(text).trim()));
   }, []);
 
-  const updateSubtitleStyle = useCallback((uid, patch) => {
-    // ALL style changes (including position) are GLOBAL — apply to every subtitle.
-    setSubtitles((prev) =>
-      prev.map((s) => {
-        const styleMerge = { ...s.style, ...patch };
-        if (patch.position && patch.position !== 'custom') {
-          styleMerge.yPct = positionToYPct(patch.position);
-          styleMerge.xPct = 0.5;
-        }
-        return normalizeSubtitle({ ...s, style: styleMerge });
-      })
-    );
+  const setCaptionWordEffect = useCallback((captionId, wordIdx, effect) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => setWordEffect(prev, captionId, wordIdx, effect, { cleared }));
+  }, [clearedEffect]);
+
+  const splitCaptionAtWord = useCallback((uid, wordIdx) => {
+    setSubtitles((prev) => splitCaption(prev, uid, { wordIndex: wordIdx }));
+  }, []);
+
+  // A timeline drag applies each step to the captions as they were when the
+  // drag began, so trimming an edge in past a word and back out again gives
+  // the word its timing back instead of leaving it clamped.
+  const dragBaseRef = useRef(null);
+  const dragCaption = useCallback(({ id, mode, time }) => {
+    setSubtitles((prev) => {
+      if (!dragBaseRef.current) dragBaseRef.current = prev;
+      const base = dragBaseRef.current;
+      return mode === 'move' ? moveCaption(base, id, time) : trimCaption(base, id, mode, time);
+    });
+  }, []);
+  const endCaptionDrag = useCallback(() => { dragBaseRef.current = null; }, []);
+
+  /* Style is project-wide: one object drives every caption. */
+  const updateCaptionStyle = useCallback((patch) => {
+    // A template that shows a different number of words per caption regroups
+    // the captions, so a two-words-at-a-time style doesn't get six-word blocks.
+    const current = captionStyleRef.current;
+    const switchingTemplate = patch.template && patch.template !== (current.template || current.theme || 'classic');
+    if (switchingTemplate && !sameGrouping(current, { template: patch.template })) {
+      const grouping = groupingFor({ template: patch.template });
+      setSubtitles((prev) => regroupCaptions(prev, grouping));
+    }
+    setCaptionStyle((prev) => {
+      // Switching template clears the previous template's look, or the old
+      // font, colour and outline survive the switch and every template renders
+      // as the first one. Placement and alignment carry over. Re-selecting the
+      // template already in use changes nothing, so customising it and then
+      // clicking its card again does not wipe the customisation.
+      const switching = patch.template && patch.template !== (prev.template || prev.theme || 'classic');
+      const base = switching ? clearTemplateOverrides(prev) : prev;
+      const next = { ...base, ...patch };
+      if (patch.position && patch.position !== 'custom') {
+        delete next.xPct;
+        delete next.yPct;
+      }
+      return next;
+    });
+  }, []);
+
+  const moveCaptionPosition = useCallback(({ x, y }) => {
+    setCaptionStyle((prev) => ({ ...prev, position: 'custom', xPct: x, yPct: y }));
+  }, []);
+
+  /* Pulling a grip on the preview resizes the captions for the whole video. */
+  const resizeCaptionStyle = useCallback((patch) => {
+    setCaptionStyle((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const addSubtitle = useCallback(() => {
     const last  = subtitles[subtitles.length - 1];
     const start = last ? Math.min(duration || 9999, last.end + 0.2) : 0;
     const end   = Math.min(duration || start + 2, start + 2);
-    const next  = normalizeSubtitle({
-      id: Date.now(), start, end, text: 'new caption',
-      style: selectedSubtitle?.style || DEFAULT_STYLE,
-    });
+    const next = normalizeSubtitle({ id: Date.now(), start, end, text: 'new caption' });
     setSubtitles((prev) => [...prev, next].sort((a, b) => a.start - b.start));
     setSelectedId(next.id);
-  }, [subtitles, duration, selectedSubtitle]);
+  }, [subtitles, duration]);
 
   const deleteSubtitle = useCallback((uid) => {
     setSubtitles((prev) => {
@@ -384,153 +427,37 @@ const VideoEditor = () => {
     });
   }, [selectedId]);
 
-  /**
-   * Previous Line: move words[0..wordIdx] (inclusive) FROM subId INTO the previous block.
-   * The current block keeps words[wordIdx+1..]. Both blocks have their start/end resynced.
-   */
-  const handleMergeToPrev = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => {
-      const sorted = [...prev].sort((a, b) => a.start - b.start);
-      const curIdx = sorted.findIndex((s) => s.id === subId);
-      if (curIdx <= 0) return prev; // no previous block
-      const cur  = sorted[curIdx];
-      const pSub = sorted[curIdx - 1];
-      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
+  /* Previous Line sends words 0..wordIdx up into the caption before;
+     Next Line sends words wordIdx.. down into the caption after. */
+  const handleMergeToPrev = useCallback((captionId, wordIdx) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => mergeIntoPrevious(prev, captionId, wordIdx, { cleared }));
+  }, [clearedEffect]);
 
-      const toMove    = cur.words.slice(0, wordIdx + 1); // words going to prev block
-      const remaining = cur.words.slice(wordIdx + 1);     // words staying in cur block
+  const handleMergeToNext = useCallback((captionId, wordIdx) => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => mergeIntoNext(prev, captionId, wordIdx, { cleared }));
+  }, [clearedEffect]);
 
-      // Build updated previous block
-      const prevWords   = [...(pSub.words || []), ...toMove];
-      const newPrev = normalizeSubtitle({
-        ...pSub,
-        words: prevWords,
-        end:   toMove[toMove.length - 1].end,
-        text:  prevWords.map(w => w.word).join(' '),
-      });
-
-      // If nothing remains in current block → delete it
-      if (remaining.length === 0) {
-        const next = sorted.map((s) => s.id === pSub.id ? newPrev : s)
-                           .filter((s) => s.id !== subId);
-        if (selectedId === subId) setSelectedId(pSub.id);
-        return next;
-      }
-
-      // Update current block — starts at first remaining word
-      const newCur = normalizeSubtitle({
-        ...cur,
-        words: remaining,
-        start: remaining[0].start,
-        text:  remaining.map(w => w.word).join(' '),
-      });
-
-      return sorted
-        .map((s) => s.id === pSub.id ? newPrev : s.id === subId ? newCur : s)
-        .sort((a, b) => a.start - b.start);
-    });
-  }, [selectedId]);
-
-  /**
-   * Next Line: move words[wordIdx..end] FROM subId INTO the next block.
-   * The current block keeps words[0..wordIdx-1]. Both blocks have their start/end resynced.
-   */
-  const handleMergeToNext = useCallback((subId, wordIdx) => {
-    setSubtitles((prev) => {
-      const sorted = [...prev].sort((a, b) => a.start - b.start);
-      const curIdx = sorted.findIndex((s) => s.id === subId);
-      if (curIdx < 0 || curIdx >= sorted.length - 1) return prev; // no next block
-      const cur  = sorted[curIdx];
-      const nSub = sorted[curIdx + 1];
-      if (!Array.isArray(cur.words) || cur.words.length === 0) return prev;
-
-      const toMove    = cur.words.slice(wordIdx);    // words going to next block
-      const remaining = cur.words.slice(0, wordIdx); // words staying in cur block
-
-      // Build updated next block — prepend moved words
-      const nextWords = [...toMove, ...(nSub.words || [])]
-      const newNext = normalizeSubtitle({
-        ...nSub,
-        words: nextWords,
-        start: toMove[0].start,
-        text:  nextWords.map(w => w.word).join(' '),
-      });
-
-      // If nothing remains in current block → delete it
-      if (remaining.length === 0) {
-        const next = sorted.map((s) => s.id === nSub.id ? newNext : s)
-                           .filter((s) => s.id !== subId);
-        if (selectedId === subId) setSelectedId(nSub.id);
-        return next;
-      }
-
-      // Update current block — ends at last remaining word
-      const newCur = normalizeSubtitle({
-        ...cur,
-        words: remaining,
-        end:   remaining[remaining.length - 1].end,
-        text:  remaining.map(w => w.word).join(' '),
-      });
-
-      return sorted
-        .map((s) => s.id === subId ? newCur : s.id === nSub.id ? newNext : s)
-        .sort((a, b) => a.start - b.start);
-    });
-  }, [selectedId]);
-
-  /* ── Caption tool snapshots (for undo when untoggling) ── */
-  const toolSnapshots = useRef({});
-
-  const handleToggleRemovePunctuation = useCallback((enabled) => {
-    if (enabled) {
-      setSubtitles((prev) => {
-        toolSnapshots.current.punctuation = prev; // save snapshot
-        const clean = (str) => str.replace(/[.,!?;:'\u2019\u2018\u201C\u201D\u2026]/g, '').replace(/\s+/g, ' ').trim();
-        return prev.map((s) => normalizeSubtitle({
-          ...s,
-          text: clean(s.text),
-          words: s.words?.map((w) => ({ ...w, word: clean(w.word) })),
-        }));
-      });
-    } else {
-      if (toolSnapshots.current.punctuation) {
-        setSubtitles(toolSnapshots.current.punctuation);
-        toolSnapshots.current.punctuation = null;
-      }
+  // A merge can take away the selected caption; select the one playing instead.
+  useEffect(() => {
+    if (selectedId != null && !subtitles.some((s) => s.id === selectedId)) {
+      setSelectedId(findCaptionAt(sortedSubtitles, videoRef.current?.currentTime ?? 0)?.id ?? subtitles[0]?.id ?? null);
     }
+  }, [subtitles, sortedSubtitles, selectedId]);
+
+  /* ── Caption tools: each is one edit on the editor's undo history ── */
+  const handleRemovePunctuation = useCallback(() => {
+    setSubtitles((prev) => removePunctuation(prev));
   }, []);
 
-  const handleToggleRemoveEmphasis = useCallback((enabled) => {
-    if (enabled) {
-      setSubtitles((prev) => {
-        toolSnapshots.current.emphasis = prev;
-        return prev.map((s) => normalizeSubtitle({ ...s, words: s.words?.map((w) => ({ ...w, effect: null })) }));
-      });
-    } else {
-      if (toolSnapshots.current.emphasis) {
-        setSubtitles(toolSnapshots.current.emphasis);
-        toolSnapshots.current.emphasis = null;
-      }
-    }
-  }, []);
+  const handleRemoveEmphasis = useCallback(() => {
+    const cleared = clearedEffect();
+    setSubtitles((prev) => applyEmphasis(prev, () => cleared));
+  }, [clearedEffect]);
 
-  const handleToggleRemoveGaps = useCallback((enabled) => {
-    if (enabled) {
-      setSubtitles((prev) => {
-        toolSnapshots.current.gaps = prev;
-        const sorted = [...prev].sort((a, b) => a.start - b.start);
-        return sorted.map((s, i) => {
-          if (i === 0) return s;
-          const p = sorted[i - 1];
-          return s.start > p.end + 0.02 ? normalizeSubtitle({ ...s, start: p.end }) : s;
-        });
-      });
-    } else {
-      if (toolSnapshots.current.gaps) {
-        setSubtitles(toolSnapshots.current.gaps);
-        toolSnapshots.current.gaps = null;
-      }
-    }
+  const handleCloseGaps = useCallback(() => {
+    setSubtitles((prev) => closeGaps(prev));
   }, []);
 
   /**
@@ -540,56 +467,11 @@ const VideoEditor = () => {
    * maxChars  = max chars per block (0 = no limit)
    */
   const handleRechunk = useCallback(({ maxWords, maxChars, linesPerBlock }) => {
-    setSubtitles((prev) => {
-      // Gather all timestamped words in order
-      const allWords = [...prev]
-        .sort((a, b) => a.start - b.start)
-        .flatMap((s) => s.words || [])
-        .filter((w) => w && typeof w.start === 'number');
-
-      if (allWords.length === 0) return prev; // no word-level timestamps — don't rechunk
-
-      const wordsPerBlock = Math.max(1, maxWords) * Math.max(1, linesPerBlock);
-
-      const blocks = [];
-      let current = [];
-      let currentChars = 0;
-
-      for (const w of allWords) {
-        const wLen = (w.word || '').length;
-        const newChars = currentChars + (current.length ? 1 : 0) + wLen;
-        const hitWords = current.length >= wordsPerBlock;
-        const hitChars = maxChars > 0 && newChars > maxChars && current.length > 0;
-
-        if (hitWords || hitChars) {
-          blocks.push(current);
-          current = [w];
-          currentChars = wLen;
-        } else {
-          current.push(w);
-          currentChars = newChars;
-        }
-      }
-      if (current.length > 0) blocks.push(current);
-
-      // Compute manualBreaks for multi-line display (break every maxWords words)
-      const baseStyle = prev[0]?.style || {};
-      return blocks.map((words, i) => {
-        const breaks = [];
-        if (linesPerBlock > 1) {
-          for (let j = maxWords; j < words.length; j += maxWords) breaks.push(j);
-        }
-        return normalizeSubtitle({
-          id: `chunk_${Date.now()}_${i}`,
-          start: words[0].start,
-          end: words[words.length - 1].end,
-          text: words.map((w) => w.word).join(' '),
-          words,
-          style: { ...baseStyle },
-          manualBreaks: breaks,
-        });
-      });
-    });
+    setSubtitles((prev) => regroupCaptions(prev, {
+      maxWords: Math.max(1, maxWords) * Math.max(1, linesPerBlock),
+      maxChars: maxChars > 0 ? maxChars * Math.max(1, linesPerBlock) : 999,
+      maxLines: Math.max(1, linesPerBlock),
+    }));
   }, []);
 
   const handleLoadedMetadata = useCallback((nativeW, nativeH) => {
@@ -609,10 +491,10 @@ const VideoEditor = () => {
   /* ── Re-transcribe ───────────────────────────────────────────────────── */
   const handleRetranscribe = useCallback(async () => {
     if (!video?._id || retranscribing) return;
-    if (!window.confirm('Re-generate captions? This will overwrite your current captions.')) return;
     try {
       setRetranscribing(true);
-      setError('');
+      // Nothing may still be waiting to save once the worker starts writing.
+      await flushSave();
       await api.post(`/video/${video._id}/retranscribe`, {});
       const poll = setInterval(async () => {
         try {
@@ -620,13 +502,19 @@ const VideoEditor = () => {
           if (data.video.status === 'completed') {
             clearInterval(poll);
             setRetranscribing(false);
-            const parsed = data.video.subtitleSrt ? parseSrtToSubtitles(data.video.subtitleSrt) : [];
+            // The worker saved word-level captions; load those like opening
+            // the editor does. Rebuilding from the SRT dropped every word's
+            // timing, so word effects, keywords and word animations stopped.
+            // They are what the server holds, so they become the saved
+            // baseline: autosave must not write the old captions back.
+            const parsed = fromStored(data.video).captions;
             setSubtitles(parsed);
             setSelectedId(parsed[0]?.id || null);
+            setSavedBaseline((n) => n + 1);
           } else if (data.video.status === 'failed') {
             clearInterval(poll);
             setRetranscribing(false);
-            setError(data.video.errorMessage || 'Re-transcription failed');
+            setError(failureText(data.video.errorMessage, 'Re-transcription failed'));
           }
         } catch { /* keep polling */ }
       }, 3000);
@@ -634,7 +522,7 @@ const VideoEditor = () => {
       setRetranscribing(false);
       setError(err.response?.data?.message || 'Failed to start re-transcription');
     }
-  }, [video, retranscribing]);
+  }, [video, retranscribing, setError, flushSave]);
 
   /* ── Exports ─────────────────────────────────────────────────────────── */
   const handleExportSRT = useCallback(() => {
@@ -643,8 +531,7 @@ const VideoEditor = () => {
       .map((s, i) => normalizeSubtitle({ ...s, id: i + 1 }, i))
       .sort((a, b) => a.start - b.start);
     downloadSRT(normalized, video?.title ? `${video.title}.srt` : 'subtitles.srt');
-    setError('');
-  }, [subtitles, video]);
+  }, [subtitles, video, setError]);
 
   const handleQuickExport = useCallback(async () => {
     if (!subtitles.length) return;
@@ -652,13 +539,21 @@ const VideoEditor = () => {
     if (!v) return;
     setExporting(true);
     setExportProgress(0);
-    setError('');
+    setExportEta(null);
+    setExportPhase('recording');
     v.pause(); setIsPlaying(false);
     try {
       const normalized = subtitles
         .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
         .sort((a, b) => a.start - b.start);
-      const blob = await clientSideExport({ videoElement: v, subtitles: normalized, onProgress: setExportProgress });
+      // This export plays the video through, so the time left is simply the
+      // part of the clip that has not played yet. No estimation needed.
+      const onProgress = (pct) => {
+        setExportProgress(pct);
+        const total = v.duration || 0;
+        setExportEta(total ? Math.max(0, total - v.currentTime) : null);
+      };
+      const blob = await clientSideExport({ videoElement: v, captions: normalized, captionStyle, onProgress });
       const filename = video?.title
         ? `${video.title.replace(/[^a-z0-9]/gi, '_')}-clipcaptions.webm`
         : `clipcaptions-${Date.now()}.webm`;
@@ -668,10 +563,12 @@ const VideoEditor = () => {
       setError(`Quick export failed: ${err.message}`);
     } finally {
       setExporting(false);
+      setExportPhase('');
+      setExportEta(null);
       videoRef.current?.pause();
       setIsPlaying(false);
     }
-  }, [subtitles, video]);
+  }, [subtitles, video, captionStyle, setError]);
 
   const pollRef = useRef(null);
   useEffect(() => () => clearInterval(pollRef.current), []);
@@ -679,195 +576,197 @@ const VideoEditor = () => {
   const handleHDExport = useCallback(async () => {
     if (!video?._id || !subtitles.length) return;
     try {
-      setSaving(true);
       setExportPhase('saving');
-      setError('');
-      const normalized = subtitles
-        .map((s, i) => normalizeSubtitle({ ...s, id: i + 1, text: normalizeToLatin(s.text) }, i))
-        .sort((a, b) => a.start - b.start);
-      const vw  = videoRef.current?.videoWidth  || 1920;
-      const vh  = videoRef.current?.videoHeight || 1080;
-      const ass = subtitlesToAss(normalized, vw, vh);
-      const srt = subtitlesToSrt(normalized);
-      const { data: saveData } = await api.post('/video/save-subtitles', {
-        videoId: video._id, subtitles: normalized, ass, srt,
-      });
-      setVideo(saveData.video);
-      setExportPhase('rendering');
+      setExportProgress(0);
+      setExportEta(null);
+      etaRef.current.reset();
+      // The render reads what the server holds, so it has to hold the latest.
+      if (!(await flushSave())) throw new Error("Couldn't save your captions, so the export didn't start. Check your connection and try again.");
+      setExportPhase('queued');
       await api.post('/video/render', { videoId: video._id });
       clearInterval(pollRef.current);
       pollRef.current = setInterval(async () => {
         try {
           const { data: pollData } = await api.get(`/video/status/${video._id}`);
           setVideo(pollData.video);
+          const pct = Number(pollData.video.renderProgress) || 0;
+          setExportProgress(pct);
+          setExportEta(etaRef.current.update(pct));
           if (pollData.video.status === 'completed') {
-            clearInterval(pollRef.current); setExportPhase('done'); setSaving(false);
+            clearInterval(pollRef.current);
+            setExportProgress(100); setExportEta(0);
+            setExportPhase('');
+            const url = pollData.video.outputUrl;
+            const name = pollData.video.title ? `${pollData.video.title}-captioned.mp4` : 'captioned_video.mp4';
+            toast({
+              tone: 'success',
+              title: 'Export ready',
+              description: name,
+              duration: 0,
+              action: url ? { label: 'Download', onClick: () => forceDownloadVideo(url, name) } : undefined,
+            });
           } else if (pollData.video.status === 'failed') {
             clearInterval(pollRef.current); setExportPhase('');
-            setError(pollData.video.errorMessage || 'Render failed'); setSaving(false);
-          }
+            toast({
+              tone: 'error',
+              title: "The export didn't finish",
+              description: failureText(pollData.video.errorMessage, 'The renderer stopped with an error.'),
+              action: { label: 'Try again', onClick: () => exportAgainRef.current?.() },
+            });
+          } else if (pct >= 90) setExportPhase('uploading');
+          else if (pct > 0) setExportPhase('rendering');
         } catch { /* keep polling */ }
-      }, 3000);
+      }, 1200);
     } catch (err) {
-      setExportPhase(''); setError(err.response?.data?.message || 'Export failed'); setSaving(false);
+      setExportPhase(''); setError(err.response?.data?.message || err.message || 'Export failed');
     }
-  }, [video, subtitles]);
+  }, [video, subtitles, flushSave, toast, setError]);
+  const exportAgainRef = useRef(null);
+  useEffect(() => { exportAgainRef.current = handleHDExport; }, [handleHDExport]);
 
   const canExport = subtitles.length > 0;
+  const rendering = ['saving', 'queued', 'rendering', 'uploading'].includes(exportPhase);
+
+  /* ── Split at the playhead ───────────────────────────────────────────────
+     Splits the caption under the playhead before the first word that starts
+     at or after it. Needs a word on each side. */
+  const splitTarget = useMemo(() => {
+    const sub = activeSubtitle;
+    const words = Array.isArray(sub?.words) ? sub.words : [];
+    const idx = words.findIndex((w) => w.start >= currentTime);
+    return idx > 0 ? { sub, idx } : null;
+  }, [activeSubtitle, currentTime]);
+
+  const splitAtPlayhead = useCallback(() => {
+    if (!splitTarget) return;
+    const t = videoRef.current?.currentTime ?? currentTime;
+    setSubtitles((prev) => splitCaption(prev, splitTarget.sub.id, { time: t }));
+  }, [splitTarget, currentTime]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  }, [speed, video]);
 
   // Populate the keyboard callback ref every render (all useCallbacks now defined)
   keyCbRef.current = {
-    togglePlay, seek, handleQuickSave, handleQuickExport, adjustActiveWordTiming, duration,
+    togglePlay, seek, handleQuickSave, handleHDExport, adjustActiveWordTiming, duration, undo, redo, splitAtPlayhead,
   };
 
-  /* ── Loading / error states ──────────────────────────────────────────── */
+  /* ── Loading / not found ─────────────────────────────────────────────── */
   if (loading) return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
-      <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading editor…</p>
+    <div className="editor-root studio" aria-busy="true" aria-label="Loading the editor">
+      <header className="ed-topbar">
+        <Skeleton width={30} height={30} radius={6} />
+        <Skeleton width={180} height={14} />
+      </header>
+      <div className="ed-body">
+        <section className="ed-captions ed-skel">
+          {[70, 90, 60, 85, 75, 55].map((w, i) => (
+            <div key={i} className="ed-skel-row"><Skeleton width={16} height={10} /><div><Skeleton width={`${w}%`} height={12} /><Skeleton width={90} height={9} /></div></div>
+          ))}
+        </section>
+        <section className="ed-stage"><div className="ed-canvas"><Skeleton width={240} height={420} radius={6} /></div><div className="tp-bar" /></section>
+        <aside className="ed-inspector ed-skel">
+          <Skeleton width="60%" height={12} />
+          <div className="ed-skel-grid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={92} radius={8} />)}</div>
+        </aside>
+        <section className="ed-timeline"><div className="ed-skel" style={{ padding: 12 }}><Skeleton height={28} radius={5} /><Skeleton height={40} radius={5} /></div></section>
+      </div>
     </div>
   );
   if (!video) return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg-primary)' }}>
-      <p style={{ color:'#fc8181', fontSize:13 }}>Video not found.</p>
+    <div className="editor-root studio ed-missing">
+      <div className="ed-missing-card">
+        <b>This project couldn't be opened</b>
+        <span>It may have been deleted, or the link is wrong.</span>
+        <Button variant="primary" onClick={() => navigate('/dashboard')}>Back to projects</Button>
+      </div>
     </div>
   );
+
+  /* ── Still transcribing ───────────────────────────────────────────────── */
+  if (transcribing || (video.status === 'failed' && subtitles.length === 0)) {
+    const status = watched?.status || video.status;
+    const failed = status === 'failed';
+    return (
+      <div className="editor-root studio">
+        <header className="ed-topbar">
+          <IconButton icon={ChevronLeft} label="Back to projects" onClick={() => navigate('/dashboard')} />
+          <span className="ed-title" title={video.title}>{video.title || 'Untitled project'}</span>
+        </header>
+        <div className="ed-waiting">
+          <div className="ed-waiting-card">
+            <b>{failed ? "This video couldn't be transcribed" : 'Getting your captions ready'}</b>
+            <ProcessingStages
+              status={status}
+              errorMessage={watched?.errorMessage || video.errorMessage}
+              language={video.language === 'english' ? 'English' : 'Hinglish'}
+            />
+            <div className="ed-waiting-actions">
+              <Button variant="secondary" onClick={() => navigate('/dashboard')}>Back to projects</Button>
+              {failed && <Button variant="primary" onClick={handleRetranscribe} loading={retranscribing}>Try again</Button>}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const videoSrc = video?._id
     ? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/video/source/${video._id}?variant=preview`
     : video.previewUrl || video.originalUrl;
 
+  const saveLabel = { saved: 'Saved', unsaved: 'Unsaved changes', saving: 'Saving…', error: 'Not saved, retrying' }[saveStatus];
+
   /* ═══════════════════════════════════════════════════════════════════════
      RENDER
+     [top bar                                              ]
+     [captions | canvas + transport           | inspector ]
+     [timeline                                | inspector ]
   ═══════════════════════════════════════════════════════════════════════ */
   return (
-    <div className="editor-root">
+    <div className="editor-root studio">
 
-      {/* ═══ HEADER BAR ════════════════════════════════════════════════════ */}
-      <header className="editor-header">
-        {/* Left */}
-        <div className="header-left">
-          <button className="header-back-btn" onClick={() => navigate('/dashboard')}>
-            <ArrowLeft size={15} />
-            Back
-          </button>
-          <div className="header-divider" />
-          <span className="header-logo">Clip Captions</span>
-          {video?.title && (
-            <span className="header-project-name">{video.title}</span>
-          )}
-        </div>
+      {/* ═══ TOP BAR ══════════════════════════════════════════════════════ */}
+      <header className="ed-topbar">
+        <IconButton icon={ChevronLeft} label="Back to projects" onClick={leaveEditor} />
+        <span className="ed-title" title={video.title}>{video.title || 'Untitled project'}</span>
+        <span className={`header-save-state is-${saveStatus}`} role="status" aria-live="polite">
+          <i />{saveLabel}
+        </span>
+        <span className="ed-sep" />
+        <IconButton icon={Undo2} label="Undo" shortcut="⌘Z" onClick={undo} disabled={!canUndo} />
+        <IconButton icon={Redo2} label="Redo" shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo} />
 
-        {/* Center — playback controls */}
-        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-          <button
-            className="header-btn"
-            onClick={() => seek(Math.max(0, currentTime - 5))}
-            title="Back 5s"
-          >
-            <SkipBack size={13} />
-          </button>
+        <span className="ed-spacer" />
 
-          <button
-            className="header-btn"
-            onClick={togglePlay}
-            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-            style={{
-              background: isPlaying ? 'var(--accent-dim)' : undefined,
-              color: isPlaying ? 'var(--accent)' : undefined,
-              borderColor: isPlaying ? 'var(--accent-border)' : undefined,
-              minWidth: 36,
-            }}
-          >
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-          </button>
-
-          <button
-            className="header-btn"
-            onClick={() => seek(Math.min(duration, currentTime + 5))}
-            title="Forward 5s"
-          >
-            <SkipForward size={13} />
-          </button>
-
-          <span className="header-time">
-            <span>{fmt(currentTime)}</span>
-            <span style={{ color:'var(--text-muted)', margin:'0 2px' }}>/</span>
-            <span>{fmt(duration)}</span>
-          </span>
-        </div>
-
-        {/* Right — exports */}
-        <div className="header-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            onClick={() => setShowShortcuts(true)}
-            className="header-btn"
-            title="Keyboard shortcuts (?)"
-          >
-            <Keyboard size={13} />
-          </button>
-        </div>
+        <RenderChip phase={exportPhase} progress={exportProgress} etaSeconds={exportEta} />
+        <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onClick={() => setShowShortcuts(true)} />
+        <ExportMenu
+          disabled={!canExport}
+          busy={rendering || exporting}
+          onExportVideo={handleHDExport}
+          onExportSrt={handleExportSRT}
+          onRecord={handleQuickExport}
+        />
       </header>
 
-      {/* ═══ NOTIFICATION STRIP ════════════════════════════════════════════ */}
-      {error && (
-        <div style={{
-          display:'flex', alignItems:'center', justifyContent:'space-between',
-          padding:'7px 16px', background:'rgba(239,68,68,0.1)',
-          borderBottom:'1px solid rgba(239,68,68,0.25)',
-          fontSize:12, color:'#fca5a5', flexShrink:0,
-        }}>
-          <span>{error}</span>
-          <button onClick={() => setError('')}
-            style={{ background:'none', border:'none', color:'#fca5a5', cursor:'pointer', fontSize:14 }}>
-            ×
-          </button>
-        </div>
-      )}
-      {exportPhase === 'done' && !error && (
-        <div style={{
-          display:'flex', alignItems:'center', gap:8,
-          padding:'7px 16px', background:'rgba(74,222,128,0.1)',
-          borderBottom:'1px solid rgba(74,222,128,0.25)',
-          fontSize:12, color:'#86efac', flexShrink:0,
-        }}>
-          <span>✓ Export complete.</span>
-          {video?.outputUrl && (
-            <button
-              onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
-              style={{ background: 'none', border: 'none', padding: 0, margin: 0, color:'#4ade80', textDecoration:'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' }}>
-              Download video
-            </button>
-          )}
-          <button onClick={() => setExportPhase('')}
-            style={{ marginLeft:'auto', background:'none', border:'none', color:'#86efac', cursor:'pointer' }}>
-            ×
-          </button>
-        </div>
-      )}
+      {/* ═══ BODY ═════════════════════════════════════════════════════════ */}
+      <div className={`ed-body${captionsCollapsed ? ' captions-collapsed' : ''}${isVertical ? ' is-vertical' : ''}`}>
 
-      {/* ═══ BODY ══════════════════════════════════════════════════════════ */}
-      <div className="editor-body">
-
-        {/* ── Icon sidebar ─────────────────────────────────────────────── */}
-        <nav className="icon-sidebar">
+        {/* Phones and small tablets: one panel at a time. */}
+        <nav className="ed-mobile-tabs" aria-label="Editor panels">
           {[
             { id: 'captions', Icon: Captions, label: 'Captions' },
-            { id: 'design', Icon: Type, label: 'Style' },
+            { id: 'design', Icon: SlidersHorizontal, label: 'Style' },
           ].map(({ id: pid, Icon, label }) => (
-            <button
-              key={pid}
-              className={`sidebar-icon-btn ${activePanel === pid ? 'active' : ''}`}
-              onClick={() => setActivePanel(pid)}
-              title={label}
-            >
-              <Icon size={18} strokeWidth={activePanel === pid ? 2 : 1.75} />
-              {label}
+            <button key={pid} className={activePanel === pid ? 'is-on' : ''} aria-pressed={activePanel === pid} onClick={() => setActivePanel(pid)}>
+              <Icon size={16} />{label}
             </button>
           ))}
         </nav>
 
-        {/* ── Left column (Captions + Timeline) ───────────────────────── */}
-        <div className={`editor-left${captionsCollapsed ? ' collapsed' : ''}${isVertical && !captionsCollapsed ? ' vertical-mode' : ''} ${activePanel !== 'captions' ? 'mobile-hidden' : ''}`}>
+        <section className={`ed-captions${activePanel !== 'captions' ? ' mobile-hidden' : ''}`} aria-label="Captions">
           <CaptionListPanel
             subtitles={subtitles}
             selectedId={selectedId}
@@ -876,291 +775,164 @@ const VideoEditor = () => {
             videoRef={videoRef}
             isVertical={isVertical}
             collapsed={captionsCollapsed}
+            autoKeywords={resolveStyle(captionStyle).keywords.auto}
             onToggleCollapse={() => setCaptionsCollapsed(c => !c)}
             onSelectSubtitle={(uid) => setSelectedId(uid)}
             onAddSubtitle={addSubtitle}
             onDelete={deleteSubtitle}
-            onRetranscribe={handleRetranscribe}
+            onRetranscribe={() => setRetranscribeOpen(true)}
             retranscribing={retranscribing}
-            onEditClick={() => setPropertiesTab('text')}
-            onUpdateSubtitle={updateSubtitle}
+            onEditClick={() => setPropertiesTab('style')}
+            onEditText={editCaptionText}
+            onSetWordEffect={setCaptionWordEffect}
+            onSplit={splitCaptionAtWord}
             onMergeToPrev={handleMergeToPrev}
             onMergeToNext={handleMergeToNext}
-            onRemoveEmphasis={handleToggleRemoveEmphasis}
-            onRemovePunctuation={handleToggleRemovePunctuation}
-            onRemoveGaps={handleToggleRemoveGaps}
+            onRemoveEmphasis={handleRemoveEmphasis}
+            onRemovePunctuation={handleRemovePunctuation}
+            onCloseGaps={handleCloseGaps}
             onRechunk={handleRechunk}
           />
+        </section>
 
-          {!captionsCollapsed && (
-            <Timeline
-              subtitles={subtitles}
-              selectedId={selectedId}
-              currentTime={currentTime}
-              duration={duration}
-              isPlaying={isPlaying}
-              waveformPeaks={waveformPeaks}
-              onSelect={(uid) => {
-                setSelectedId(uid);
-                const found = subtitles.find((s) => s.id === uid);
-                if (found) seek(found.start);
-              }}
-              onSeek={seek}
-              onUpdateSubtitle={updateSubtitle}
+        <section className="ed-stage" aria-label="Preview">
+          <div className="ed-canvas">
+            <span
+              className="ed-preview-note"
+              title="The editor plays a lighter 540-pixel-wide copy so it loads fast. Exports use your original file."
+            >
+              <Info size={12} aria-hidden /> Preview copy
+            </span>
+            <VideoCanvas
+              videoSrc={videoSrc}
+              videoRef={videoRef}
+              captions={sortedSubtitles}
+              captionStyle={captionStyle}
+              onLoadedMetadata={handleLoadedMetadata}
+              onPause={() => setIsPlaying(false)}
+              onPlay={() => setIsPlaying(true)}
+              onEnded={() => setIsPlaying(false)}
+              onTogglePlay={togglePlay}
+              onMovePosition={moveCaptionPosition}
+              onResizeStyle={resizeCaptionStyle}
+              showSafeZone={showSafeZone}
             />
-          )}
-        </div>
-
-        {/* ── Center column (Video ONLY) ─────────────────────────────── */}
-        <div className="editor-center">
-          {/* Video preview:
-              • Portrait (9:16): fixed width = available_height × (9/16).
-                This eliminates black letterbox bars — video fills the panel exactly.
-                available_height = 100vh − header(48px) − padding(8px) (Timeline is gone!)
-              • Landscape: flex:1, fills remaining center space. */}
-          <div
-            className="video-preview-area"
-            style={isVertical ? {
-              flex: 1, /* Fixes missing height! The element now fills vertical space instead of collapsing to 0 */
-              width: 'calc((100vh - 48px - 8px) * 9 / 16)',
-              alignSelf: 'center', /* Center horizontally inside editor-center column */
-              minWidth: 180,
-            } : undefined}
-          >
-            <span className="preview-badge">Low Res Preview</span>
-
-            <div style={{ width: '100%', height: '100%', minHeight: 0 }}>
-              <VideoCanvas
-                videoSrc={videoSrc}
-                videoRef={videoRef}
-                activeSubtitle={selectedSubtitle ?? activeSubtitle}
-                onLoadedMetadata={handleLoadedMetadata}
-                onPause={() => setIsPlaying(false)}
-                onPlay={() => setIsPlaying(true)}
-                onEnded={() => setIsPlaying(false)}
-                onTogglePlay={togglePlay}
-                onUpdateStyle={updateSubtitleStyle}
-                currentTime={currentTime}
-              />
-            </div>
           </div>
-        </div>
+          <Transport
+            videoRef={videoRef}
+            duration={duration}
+            isPlaying={isPlaying}
+            onTogglePlay={togglePlay}
+            onSeek={seek}
+            speed={speed}
+            onSpeed={setSpeed}
+            showSafeZone={showSafeZone}
+            onToggleSafeZone={() => setShowSafeZone((v) => !v)}
+          />
+        </section>
 
-        {/* ── Properties panel ─────────────────────────────────────────── */}
-        <div className={`properties-panel ${activePanel !== 'design' ? 'mobile-hidden' : ''}`}>
+        <aside className={`ed-inspector${activePanel !== 'design' ? ' mobile-hidden' : ''}`} aria-label="Caption settings">
           <CaptionPropertiesPanel
-            subtitle={selectedSubtitle}
-            onUpdateSubtitle={updateSubtitle}
-            onUpdateStyle={updateSubtitleStyle}
-            onRemoveEmphasis={handleToggleRemoveEmphasis}
+            captionStyle={captionStyle}
+            onUpdateStyle={updateCaptionStyle}
             activeTab={propertiesTab}
             onTabChange={setPropertiesTab}
           />
+        </aside>
 
-          {/* Export footer */}
-          <div className="properties-footer">
-            <button
-              className="export-main-btn"
-              onClick={handleQuickExport}
-              disabled={exporting || saving || !canExport}
-            >
-              {exporting ? `Exporting… ${exportProgress}%` : '⬇ Quick Export'}
-            </button>
-            <div style={{ display:'flex', gap:6 }}>
-              <button
-                className="export-secondary-btn"
-                onClick={handleExportSRT}
-                disabled={!canExport}
-              >
-                Export SRT
-              </button>
-              {exportPhase === 'done' && video?.outputUrl ? (
-                <button
-                  onClick={() => forceDownloadVideo(video.outputUrl, video.title ? `${video.title}-captioned.mp4` : 'captioned_video.mp4')}
-                  className="export-secondary-btn"
-                  style={{ flex: 1, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--accent)', color: 'var(--bg-primary)', fontWeight: 600, border: 'none' }}
-                >
-                  Download HD
-                </button>
-              ) : (
-                <button
-                  className="export-secondary-btn"
-                  onClick={handleHDExport}
-                  disabled={saving || exporting || !canExport}
-                  style={{ flex: 1 }}
-                >
-                  {saving ? 'Processing…' : 'HD Export'}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <section className={`ed-timeline${activePanel !== 'captions' ? ' mobile-hidden' : ''}`} aria-label="Timeline">
+          <Timeline
+            subtitles={subtitles}
+            selectedId={selectedId}
+            currentTime={currentTime}
+            duration={duration}
+            isPlaying={isPlaying}
+            waveformPeaks={waveformPeaks}
+            videoRef={videoRef}
+            onSelect={(uid) => {
+              setSelectedId(uid);
+              const found = subtitles.find((s) => s.id === uid);
+              if (found) seek(found.start);
+            }}
+            onSeek={seek}
+            onCaptionDrag={dragCaption}
+            onCaptionDragEnd={endCaptionDrag}
+            onSplit={splitAtPlayhead}
+            canSplit={Boolean(splitTarget)}
+          />
+        </section>
       </div>
 
-      {/* ═══ QUICK EXPORT OVERLAY ══════════════════════════════════════════ */}
-      {exporting && (
-        <div style={{
-          position:'fixed', inset:0, zIndex:200,
-          background:'rgba(0,0,0,0.8)',
-          backdropFilter:'blur(8px)',
-          display:'flex', alignItems:'center', justifyContent:'center',
-        }}>
-          <div style={{
-            background:'var(--bg-secondary)',
-            border:'1px solid var(--border)',
-            borderRadius:16,
-            padding:'36px 40px',
-            width:360,
-            boxShadow:'0 24px 64px rgba(0,0,0,0.7)',
-            display:'flex', flexDirection:'column', gap:20,
-          }}>
-            <div style={{ display:'flex', alignItems:'center', gap:14 }}>
-              <div style={{
-                width:40, height:40, borderRadius:10,
-                background:'linear-gradient(135deg, var(--accent), #22c55e)',
-                display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
-              }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                </svg>
-              </div>
-              <div>
-                <div style={{ fontWeight:700, fontSize:15, color:'var(--text-primary)' }}>Exporting Video…</div>
-                <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>
-                  Video plays in real-time · do not close tab
-                </div>
-              </div>
-            </div>
+      {/* Recording in the browser plays the video through in this tab, so it
+          is the one export that holds the screen. */}
+      <ExportOverlay
+        phase={exporting ? 'recording' : ''}
+        progress={exportProgress}
+        etaSeconds={exportEta}
+        note="The video plays through once in real time. Keep this tab open."
+      />
 
-            <div>
-              <div style={{ height:6, borderRadius:999, background:'var(--border)', overflow:'hidden' }}>
-                <div style={{
-                  height:'100%', width:`${exportProgress}%`, borderRadius:999,
-                  background:'linear-gradient(90deg, var(--accent), #22c55e)',
-                  transition:'width 0.4s ease',
-                }} />
-              </div>
-              <div style={{ display:'flex', justifyContent:'space-between', marginTop:8, fontSize:12, color:'var(--text-muted)' }}>
-                <span>Rendering captions…</span>
-                <span style={{ color:'var(--text-secondary)', fontVariantNumeric:'tabular-nums' }}>
-                  {exportProgress}%
-                </span>
-              </div>
-            </div>
+      <Dialog
+        open={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        title="Your latest changes aren't saved"
+        description="We couldn't reach the server. If you leave now, edits since the last save are lost. We'll keep retrying while you stay."
+        actions={<>
+          <Button variant="secondary" onClick={() => navigate('/dashboard')}>Leave anyway</Button>
+          <Button variant="primary" data-autofocus onClick={() => setLeaveOpen(false)}>Stay and keep trying</Button>
+        </>}
+      />
 
-            <div style={{
-              background:'var(--accent-dim)', border:'1px solid var(--accent-border)',
-              borderRadius:8, padding:'10px 14px', fontSize:12,
-              color:'var(--accent)', lineHeight:1.5,
-            }}>
-              💡 Output is <strong>.webm</strong> — open in Chrome / Firefox or convert to MP4 with Handbrake.
-            </div>
-          </div>
+      <Dialog
+        open={retranscribeOpen}
+        onClose={() => setRetranscribeOpen(false)}
+        title="Transcribe this video again?"
+        description="New captions replace the current ones, including your text edits and word effects. You can undo this afterwards."
+        actions={<>
+          <Button variant="secondary" data-autofocus onClick={() => setRetranscribeOpen(false)}>Keep my captions</Button>
+          <Button variant="primary" onClick={() => { setRetranscribeOpen(false); handleRetranscribe(); }}>Transcribe again</Button>
+        </>}
+      />
+
+      <Dialog
+        open={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+        title="Keyboard shortcuts"
+        size="md"
+        actions={<Button variant="primary" onClick={() => setShowShortcuts(false)}>Done</Button>}
+      >
+        <div className="kb-list">
+          {[
+            { section: 'Playback' },
+            { keys: ['Space'], desc: 'Play or pause' },
+            { keys: ['K'], desc: 'Play or pause' },
+            { keys: ['J'], desc: 'Back 10 seconds' },
+            { keys: ['L'], desc: 'Forward 10 seconds' },
+            { keys: ['←'], desc: 'Back 5 seconds' },
+            { keys: ['→'], desc: 'Forward 5 seconds' },
+            { keys: ['Shift', '←'], desc: 'Back 1 second' },
+            { keys: ['Shift', '→'], desc: 'Forward 1 second' },
+            { section: 'Editing' },
+            { keys: ['⌘', 'Z'], desc: 'Undo' },
+            { keys: ['⌘', 'Shift', 'Z'], desc: 'Redo' },
+            { keys: ['S'], desc: 'Split the caption at the playhead' },
+            { keys: ['['], desc: 'Start the current word 50 ms earlier' },
+            { keys: [']'], desc: 'Start the current word 50 ms later' },
+            { section: 'Project' },
+            { keys: ['⌘', 'S'], desc: 'Save now (edits also save on their own)' },
+            { keys: ['⌘', 'E'], desc: 'Export the video' },
+            { keys: ['?'], desc: 'Show this list' },
+          ].map((item, i) => item.section
+            ? <div key={i} className="kb-section">{item.section}</div>
+            : (
+              <div key={i} className="kb-row">
+                <span>{item.desc}</span>
+                <span className="kb-keys">{item.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>
+              </div>
+            ))}
+          <p className="kb-note">On Windows and Linux, use Ctrl where it says ⌘.</p>
         </div>
-      )}
-
-      {/* ═══ KEYBOARD SHORTCUTS MODAL ═══════════════════════════════════════ */}
-      {showShortcuts && (
-        <div
-          onClick={() => setShowShortcuts(false)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 300,
-            background: 'rgba(0,0,0,0.65)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border)',
-              borderRadius: 16,
-              padding: '28px 32px',
-              width: 440,
-              maxHeight: '80vh',
-              overflowY: 'auto',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Keyboard size={18} style={{ color: 'var(--accent)' }} />
-                <span style={{ fontWeight: 700, fontSize: 16 }}>Keyboard Shortcuts</span>
-              </div>
-              <button
-                onClick={() => setShowShortcuts(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex', padding: 4, borderRadius: 6 }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {[
-              { section: 'Playback' },
-              { keys: ['Space'], desc: 'Play / Pause' },
-              { keys: ['K'], desc: 'Play / Pause' },
-              { keys: ['J'], desc: 'Back 10 seconds' },
-              { keys: ['L'], desc: 'Forward 10 seconds' },
-              { keys: ['←'], desc: 'Back 5 seconds' },
-              { keys: ['→'], desc: 'Forward 5 seconds' },
-              { keys: ['Shift', '←'], desc: 'Back 1 second' },
-              { keys: ['Shift', '→'], desc: 'Forward 1 second' },
-              { section: 'Caption Timing' },
-              { keys: ['['], desc: 'Move active word start −50ms' },
-              { keys: [']'], desc: 'Move active word start +50ms' },
-              { section: 'File' },
-              { keys: ['⌘/Ctrl', 'S'], desc: 'Quick save captions' },
-              { keys: ['⌘/Ctrl', 'E'], desc: 'Quick export video' },
-              { section: 'UI' },
-              { keys: ['?'], desc: 'Toggle shortcuts panel' },
-              { keys: ['Esc'], desc: 'Close modal' },
-            ].map((item, i) => {
-              if (item.section) {
-                return (
-                  <div key={i} style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginTop: i === 0 ? 0 : 16, marginBottom: 8 }}>
-                    {item.section}
-                  </div>
-                );
-              }
-              return (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)' }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{item.desc}</span>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    {item.keys.map((k, ki) => (
-                      <kbd key={ki} style={{
-                        background: 'var(--bg-tertiary)',
-                        border: '1px solid var(--border)',
-                        borderRadius: 5,
-                        padding: '2px 7px',
-                        fontSize: 11,
-                        fontFamily: 'var(--font-mono)',
-                        color: 'var(--text-secondary)',
-                        minWidth: 28,
-                        textAlign: 'center',
-                      }}>
-                        {k}
-                      </kbd>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-
-            <button
-              onClick={() => setShowShortcuts(false)}
-              style={{
-                marginTop: 20, width: '100%', padding: '10px',
-                background: 'var(--accent)', color: 'var(--text-inverse)',
-                border: 'none', borderRadius: 8,
-                fontWeight: 700, fontSize: 14, cursor: 'pointer',
-              }}
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </div>
   );
 };

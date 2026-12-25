@@ -1,23 +1,5 @@
 ---
-import '../styles/global.css';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import Header from '../components/Header.astro';
-import Hero from '../components/Hero.astro';
-import HowItWorks from '../components/HowItWorks.astro';
-import Demo from '../components/Demo.astro';
-import Pricing from '../components/Pricing.astro';
-import EarlyAccess from '../components/EarlyAccess.astro';
-import Footer from '../components/Footer.astro';
+// English (default language, no URL prefix). Translations: src/pages/[lang]/.
+import HomeView from '../views/HomeView.astro';
 ---
-
-<BaseLayout>
-  <Header />
-  <main>
-    <Hero />
-    <HowItWorks />
-    <Demo />
-    <Pricing />
-    <EarlyAccess />
-  </main>
-  <Footer />
-</BaseLayout>
+<HomeView />

@@ -1,232 +1,227 @@
 @import "tailwindcss";
 
+/* ClipCaptions brand tokens. One word lit in yellow is the signature;
+   everything else stays calm, dark and precise. Yellow highlights, blue acts. */
+
 @theme {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-
-  --color-bg-primary: #09090f;
-  --color-bg-secondary: #101019;
-  --color-bg-tertiary: #151523;
-  --color-surface: #171726;
-  --color-surface-hover: #1d1d31;
-  --color-surface-elevated: #202036;
-
-  --color-border-subtle: #23233a;
-  --color-border-default: #2d2d47;
-  --color-border-strong: #3b3b5a;
-
-  --color-text-primary: #f4f4f8;
-  --color-text-secondary: #a1a1bf;
-  --color-text-muted: #6b6b88;
-
-  --color-accent: #6c5ce7;
-  --color-accent-2: #8b5cf6;
-  --color-accent-pink: #ec4899;
-  --color-accent-teal: #14b8a6;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-cc-ink: #0E1116;
+  --color-cc-graphite: #1F242D;
+  --color-cc-surface: #161A21;
+  --color-cc-yellow: #FFD23F;
+  --color-cc-paper: #F6F5F1;
+  --color-cc-blue: #3B6CF6;
 }
 
 :root {
-  --bg-primary: #09090f;
-  --bg-secondary: #101019;
-  --bg-tertiary: #151523;
-  --surface: #171726;
-  --surface-hover: #1d1d31;
-  --surface-elevated: #202036;
-  --border-subtle: #23233a;
-  --border-default: #2d2d47;
-  --border-strong: #3b3b5a;
-  --text-primary: #f4f4f8;
-  --text-secondary: #a1a1bf;
-  --text-muted: #6b6b88;
-  --accent-primary: #6c5ce7;
-  --accent-secondary: #8b5cf6;
-  --accent-pink: #ec4899;
-  --accent-teal: #14b8a6;
-  --accent-glow: rgba(108, 92, 231, 0.16);
-  --accent-glow-strong: rgba(108, 92, 231, 0.28);
-  --gradient-primary: linear-gradient(135deg, #6c5ce7 0%, #8b5cf6 50%, #ec4899 100%);
-  --gradient-soft: linear-gradient(135deg, rgba(108,92,231,0.12), rgba(236,72,153,0.08));
-  --gradient-hero: radial-gradient(circle at 50% 0%, rgba(108,92,231,0.18), transparent 55%);
-  --gradient-hero-2: radial-gradient(circle at 80% 20%, rgba(236,72,153,0.08), transparent 35%);
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-full: 9999px;
-  --shadow-sm: 0 4px 20px rgba(0,0,0,0.18);
-  --shadow-md: 0 8px 32px rgba(0,0,0,0.24);
-  --shadow-lg: 0 20px 60px rgba(0,0,0,0.35);
-  --shadow-glow: 0 0 40px rgba(108,92,231,0.18);
-  --transition-fast: 160ms ease;
-  --transition-normal: 240ms ease;
-  --transition-slow: 400ms ease;
+  --cc-ink: #0E1116;
+  --cc-graphite: #1F242D;
+  --cc-surface: #161A21;
+  --cc-line: #232832;
+  --cc-line-strong: #454C5C;
+  --cc-elevated: #282E3A;
+  --cc-success: #22C55E;
+  --cc-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --cc-yellow: #FFD23F;
+  --cc-paper: #F6F5F1;
+  --cc-blue: #3B6CF6;
+  --cc-blue-hover: #4D7BFF;
+  --cc-text: #FFFFFF;
+  --cc-text-muted: #A6ADBB;
+  --lit-dim: #7D8596;
+  --cc-yellow-soft: rgba(255, 210, 63, 0.12);
+
+  --cc-radius-sm: 8px;
+  --cc-radius-md: 12px;
+  --cc-radius-lg: 20px;
+  --cc-radius-icon: 24%;
+
+  /* Japanese and Korean fall back to the system CJK faces (Plus Jakarta has Latin only). */
+  --cc-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans JP", "Noto Sans KR", sans-serif;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --section-y: 120px;
+  --wrap: 1200px;
+}
+@media (max-width: 768px) {
+  :root { --section-y: 72px; }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 80px;
   -webkit-font-smoothing: antialiased;
 }
 
 body {
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--cc-ink);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+  font-weight: 500;
+  font-size: 18px;
   line-height: 1.6;
   overflow-x: hidden;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: var(--bg-secondary); }
-::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+:focus-visible { outline: 2px solid var(--cc-yellow); outline-offset: 2px; }
 
-/* Gradient text utility */
-.gradient-text {
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+/* ── Layout ─────────────────────────────────────────────── */
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+.section { padding: var(--section-y) 0; }
 
-/* Fade-up animation */
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(28px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* ── Type ───────────────────────────────────────────────── */
+.h-section {
+  font-size: 44px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
+  text-wrap: balance;
 }
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes glow-pulse {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
-}
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
-}
-@keyframes shimmer {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
+.lede { font-size: 18px; color: var(--cc-text-muted); max-width: 600px; }
+@media (max-width: 768px) {
+  .h-section { font-size: 32px; }
 }
 
-.animate-fade-up { animation: fadeUp 0.6s ease forwards; }
-.animate-fade-in { animation: fadeIn 0.5s ease forwards; }
-.animate-float { animation: float 3s ease-in-out infinite; }
-
-/* Scroll reveal */
-.reveal {
-  opacity: 0;
-  transform: translateY(28px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
-}
-.reveal.visible {
-  opacity: 1;
-  transform: translateY(0);
+/* The logo's idea in text: one word lit up in yellow */
+.mark {
+  background: var(--cc-yellow);
+  color: var(--cc-ink);
+  padding: 0 0.15em;
+  border-radius: 0.18em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-/* Stagger children */
-.stagger > *:nth-child(1) { transition-delay: 0ms; }
-.stagger > *:nth-child(2) { transition-delay: 80ms; }
-.stagger > *:nth-child(3) { transition-delay: 160ms; }
-.stagger > *:nth-child(4) { transition-delay: 240ms; }
-.stagger > *:nth-child(5) { transition-delay: 320ms; }
-.stagger > *:nth-child(6) { transition-delay: 400ms; }
+/* ── Buttons ────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 22px;
+  font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: -0.005em;
+  border-radius: var(--cc-radius-md);
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+  transition: background-color 200ms ease-out, border-color 200ms ease-out, color 200ms ease-out;
+}
+.btn-primary { background: var(--cc-blue); color: #fff; border: 1px solid var(--cc-blue); }
+.btn-primary:hover { background: var(--cc-blue-hover); border-color: var(--cc-blue-hover); }
+.btn-ghost { background: transparent; color: var(--cc-text); border: 1px solid var(--cc-line); }
+.btn-ghost:hover { border-color: var(--cc-line-strong); background: var(--cc-surface); }
+.btn-lg { min-height: 52px; padding: 0 28px; font-size: 16px; }
 
-/* Grid background */
-.grid-bg {
-  background-image:
-    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-  background-size: 60px 60px;
-}
+/* Small technical labels (timecodes, step numbers, file names). */
+.mono { font-family: var(--cc-font-mono); font-size: 12px; line-height: 18px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--cc-text-muted); }
 
-/* Glow button */
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 13px 28px;
-  background: var(--gradient-primary);
-  color: #fff;
-  font-weight: 600;
-  font-size: 15px;
-  border-radius: var(--radius-full);
-  border: none;
-  cursor: pointer;
-  transition: all var(--transition-normal);
-  box-shadow: 0 4px 24px rgba(108,92,231,0.4);
-  text-decoration: none;
-  letter-spacing: -0.01em;
-}
-.btn-primary:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 36px rgba(108,92,231,0.55);
-}
+/* Pills: white "status" pill and the quieter elevated one. */
+.pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+.pill-white { background: #fff; color: var(--cc-ink); }
+.pill-quiet { background: var(--cc-elevated); color: var(--cc-text); }
 
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 26px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-weight: 500;
-  font-size: 15px;
-  border: 1.5px solid var(--border-default);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  transition: all var(--transition-normal);
-  text-decoration: none;
-  letter-spacing: -0.01em;
-}
-.btn-secondary:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: var(--surface);
-  transform: translateY(-1px);
-}
-
-/* Section container */
-.section-container {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-/* Section label */
-.section-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-secondary);
-  margin-bottom: 14px;
-}
-.section-label::before {
-  content: '';
-  display: inline-block;
-  width: 20px;
-  height: 2px;
-  background: var(--gradient-primary);
-  border-radius: 2px;
-}
-
-/* Card base */
+/* ── Cards ──────────────────────────────────────────────── */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  transition: all var(--transition-normal);
+  background: var(--cc-graphite);
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-lg);
 }
-.card:hover {
-  border-color: var(--border-default);
-  background: var(--surface-hover);
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-md);
+
+/* ── Scroll reveal: a subtle 200ms fade. Hidden only once JS has run. ── */
+.js .reveal { opacity: 0; transition: opacity 200ms ease-out var(--d, 0ms); }
+.js .reveal.visible { opacity: 1; }
+.js .stagger > * { opacity: 0; transition: opacity 200ms ease-out; }
+.js .stagger.visible > * { opacity: 1; }
+.js .stagger.reveal { opacity: 1; }
+.stagger > *:nth-child(2) { transition-delay: 60ms; }
+.stagger > *:nth-child(3) { transition-delay: 120ms; }
+.stagger > *:nth-child(4) { transition-delay: 180ms; }
+.stagger > *:nth-child(5) { transition-delay: 240ms; }
+.stagger > *:nth-child(6) { transition-delay: 300ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .js .reveal, .js .stagger > * { opacity: 1 !important; }
 }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* CJK: the tight Latin tracking crowds Japanese and Korean glyphs, and Korean
+   should break between words, not inside them. */
+:lang(ja) h1, :lang(ja) h2, :lang(ja) h3, :lang(ko) h1, :lang(ko) h2, :lang(ko) h3 { letter-spacing: -0.01em !important; }
+:lang(ja) { line-break: strict; }
+:lang(ko) { word-break: keep-all; }
+
+/* Japanese headline chunks sit flush (no word spaces in Japanese); keep only a hairline of highlight padding. */
+:lang(ja) .karaoke span { padding: 0 0.03em; }
+
+/* Browser surfaces in the brand: selection reads as a lit word, the caret is the
+   accent, scrollbars sit in the ink. */
+::selection { background: var(--cc-yellow); color: var(--cc-ink); }
+:root { caret-color: var(--cc-yellow); accent-color: var(--cc-blue); scrollbar-color: #2a303b var(--cc-ink); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--cc-ink); }
+::-webkit-scrollbar-thumb { background: #2a303b; border-radius: 999px; border: 2px solid var(--cc-ink); }
+::-webkit-scrollbar-thumb:hover { background: #3a4150; }
+a { text-underline-offset: 0.18em; }
+
+/* Atmosphere: the light of the editing room. Each light is a pool of Action
+   Blue (and, on the hero and final CTA, a faint hairline grid) centred on a
+   point of its section (--atmos-x, --atmos-y). The pool is a fixed-size box
+   that fades to nothing inside its own edges and spills into the sections
+   around it, so light flows down the page with no hard edge anywhere.
+   Palette colours only, behind content, decorative.
+   Use: <div class="atmos" aria-hidden="true"> first inside a .has-atmos section. */
+.has-atmos { position: relative; isolation: isolate; overflow-x: clip; }
+.atmos {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  --atmos-x: 50%; --atmos-y: 100%; --atmos-w: 1800px; --atmos-h: 1100px;
+}
+.atmos::before, .atmos::after {
+  content: ''; position: absolute;
+  left: calc(var(--atmos-x) - var(--atmos-w) / 2); top: calc(var(--atmos-y) - var(--atmos-h) / 2);
+  width: var(--atmos-w); height: var(--atmos-h);
+}
+.atmos::after {
+  background:
+    radial-gradient(closest-side, rgba(59, 108, 246, 0.3), rgba(59, 108, 246, 0.1) 38%, transparent 62%),
+    radial-gradient(closest-side, rgba(59, 108, 246, 0.08), transparent 100%);
+}
+.atmos::before {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: center;
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 85%);
+          mask-image: radial-gradient(closest-side, #000 25%, transparent 85%);
+}
+.atmos-no-grid::before { display: none; }
+.atmos-soft::after { opacity: 0.6; }
+@media (max-width: 899px) {
+  .atmos { --atmos-w: 1000px; --atmos-h: 900px; }
+  .atmos::before { background-size: 48px 48px; }
+}
+
+/* ── Caption style looks ─────────────────────────────────────
+   CSS approximations of the editor's templates
+   (packages/caption-engine/src/templates.js), shared by the hero reel and the
+   style tiles. Put .cap-<id> on the line; words are .w, the spoken one .on,
+   words already spoken .spoken. Size with --cap-size on the line. */
+.cap { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 0.12em 0.28em; text-align: center; line-height: 1.2; color: #fff; font-size: var(--cap-size, 22px); }
+.cap .w { display: inline-block; border-radius: 0.25em; transition: color 120ms ease, background-color 120ms ease, transform 120ms ease; }
+
+.cap-viral { font-family: 'Anton', var(--cc-font); font-size: calc(var(--cap-size, 22px) * 1.25); text-transform: uppercase; letter-spacing: 0.02em; -webkit-text-stroke: 2px #000; paint-order: stroke fill; }
+.cap-viral .w.on { color: #FFE600; transform: scale(1.1); }
+
+.cap-hormozi { font-family: 'Poppins', var(--cc-font); font-weight: 900; text-transform: uppercase; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+.cap-hormozi .w.on, .cap-hormozi .w.spoken { color: #FFE600; }
+.cap-hormozi .w.on { transform: scale(1.04); }
+
+.cap-boxed { font-family: 'Montserrat', var(--cc-font); font-weight: 800; -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; }
+.cap-boxed .w { padding: 0.02em 0.2em; }
+.cap-boxed .w.on { background: #FFE600; color: #111; -webkit-text-stroke: 0 transparent; }
+
+.cap-editorial { font-family: 'DM Serif Display', Georgia, serif; font-style: italic; font-size: calc(var(--cap-size, 22px) * 1.15); text-shadow: 0 3px 10px rgba(0,0,0,0.7); }
+.cap-editorial .w.on { color: var(--cc-yellow); text-decoration: underline; text-underline-offset: 0.12em; text-decoration-thickness: 2px; }
+
+.cap-neon { font-family: 'Bebas Neue', var(--cc-font); font-size: calc(var(--cap-size, 22px) * 1.5); letter-spacing: 0.04em; color: #E7FBFF; text-transform: uppercase; text-shadow: 0 0 12px rgba(0,229,255,0.9); }
+.cap-neon .w.on { color: #FF3FA4; transform: scale(1.06); }
+
+.cap-classic { font-family: 'Poppins', var(--cc-font); font-weight: 700; -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; text-shadow: 0 3px 8px rgba(0,0,0,0.85); }
+.cap-classic .w.on { transform: scale(1.12); }

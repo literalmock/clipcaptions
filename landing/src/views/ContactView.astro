@@ -1,0 +1,136 @@
+---
+// Contact form posts to the public feedback API, so messages land in Admin → Feedback.
+import PageShell from '../components/PageShell.astro';
+import { API_URL, COMPANY, SITE } from '../data/site';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+import { htmlLang } from '../i18n/ui';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const c = t.contact;
+const email = COMPANY.email;
+const contactPage = {
+  '@context': 'https://schema.org',
+  '@type': 'ContactPage',
+  name: t.meta.contact.title,
+  url: `${SITE}${lp('/contact')}`,
+  inLanguage: htmlLang[lang],
+  mainEntity: { '@type': 'Organization', '@id': `${SITE}/#organization`, email },
+};
+---
+<PageShell
+  title={t.meta.contact.title}
+  description={t.meta.contact.description}
+  path="/contact"
+  crumb={c.crumb}
+  h1={c.h1}
+  lede={c.lede}
+  jsonLd={[contactPage]}
+>
+  <div class="contact">
+    <form
+      id="contact-form" class="card form" novalidate
+      data-api={API_URL}
+      data-bad-email={c.badEmail} data-short={c.short} data-offline={fill(c.offline, { email })}
+      data-sending={c.sending} data-send={c.send} data-ok={c.ok} data-fail={fill(c.fail, { email })}
+    >
+      <label>
+        <span>{c.about}</span>
+        <select name="type" required>
+          <option value="feedback">{c.types.feedback}</option>
+          <option value="bug">{c.types.bug}</option>
+          <option value="feature">{c.types.feature}</option>
+        </select>
+      </label>
+      <label>
+        <span>{c.email}</span>
+        <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+      </label>
+      <label>
+        <span>{c.message}</span>
+        <textarea name="message" rows="6" maxlength="5000" placeholder={c.placeholder} required></textarea>
+      </label>
+      <button type="submit" class="btn btn-primary btn-lg">{c.send}</button>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
+
+    <aside class="side">
+      <div class="card info">
+        <h2>{c.emailTitle}</h2>
+        <p><a href={`mailto:${email}`}>{email}</a></p>
+        <p class="muted">{c.emailNote}</p>
+      </div>
+      <div class="card info">
+        <h2>{c.beforeTitle}</h2>
+        <p class="muted" set:html={fill(c.beforeText, { faq: lp('/faq'), pricing: lp('/pricing') })} />
+      </div>
+    </aside>
+  </div>
+</PageShell>
+
+<style>
+  .contact { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; max-width: 1000px; }
+  .form { padding: 32px; display: grid; gap: 20px; }
+  label { display: grid; gap: 8px; }
+  label span { font-size: 15px; font-weight: 600; }
+  input, select, textarea {
+    width: 100%; padding: 12px 14px; min-height: 48px; border-radius: var(--cc-radius-md);
+    border: 1px solid var(--cc-line); background: var(--cc-ink); color: var(--cc-text);
+    font: 500 16px/1.5 var(--cc-font);
+  }
+  textarea { resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(255, 255, 255, 0.35); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cc-yellow); outline-offset: 2px; }
+  .form .btn { justify-self: start; }
+  .status { min-height: 1.5em; font-size: 15px; }
+  .status.ok { color: var(--cc-text); }
+  .status.err { color: #FF8A8A; }
+  .side { display: grid; gap: 16px; }
+  .info { padding: 24px; }
+  .info h2 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  .info p { font-size: 16px; }
+  .info a { color: var(--cc-text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+  .muted { color: var(--cc-text-muted); margin-top: 6px; }
+  @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } .form { padding: 24px; } }
+</style>
+
+<script>
+  const form = document.getElementById('contact-form') as HTMLFormElement | null;
+  const status = form?.querySelector<HTMLElement>('.status');
+  const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const msg = (key: string) => (form?.dataset[key] || '');
+  const say = (text: string, tone: 'ok' | 'err' | '') => {
+    if (!status) return;
+    status.textContent = text;
+    status.className = `status ${tone}`;
+  };
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = new FormData(form);
+    const email = String(data.get('email') || '').trim();
+    const message = String(data.get('message') || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say(msg('badEmail'), 'err');
+    if (message.length < 5) return say(msg('short'), 'err');
+
+    const api = form.dataset.api;
+    if (!api) return say(msg('offline'), 'err');
+
+    if (button) { button.disabled = true; button.textContent = msg('sending'); }
+    try {
+      const res = await fetch(`${api}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: data.get('type'), email, message, url: location.href }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) throw new Error(body.message || 'Could not send');
+      form.reset();
+      say(msg('ok'), 'ok');
+    } catch {
+      say(msg('fail'), 'err');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = msg('send'); }
+    }
+  });
+</script>

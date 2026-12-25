@@ -1,0 +1,36 @@
+---
+import ScrollLit from './ScrollLit.astro';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const c = t.cases;
+---
+<section id="use-cases" class="section">
+  <div class="wrap">
+    <div class="head reveal">
+      <ScrollLit text={c.h2} class="h-section" />
+      <p class="lede">{c.lede}</p>
+    </div>
+    <ul class="grid stagger">
+      {c.items.map((item) => (
+        <li class="item">
+          <h3>{item.title}</h3>
+          <p>{item.text}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .head { max-width: 760px; margin-bottom: 40px; }
+  .head .lede { margin-top: 16px; }
+  /* An editorial index, not a card grid: who, then why, on hairline rows. */
+  .grid { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; }
+  .item { display: grid; grid-template-columns: minmax(140px, 0.8fr) 1.4fr; gap: 24px; padding: 24px 0; border-top: 1px solid var(--cc-line); }
+  .item h3 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.35; }
+  .item p { font-size: 16px; line-height: 1.6; color: var(--cc-text-muted); }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 520px) { .item { grid-template-columns: 1fr; gap: 6px; } }
+</style>

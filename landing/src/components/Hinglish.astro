@@ -1,0 +1,64 @@
+---
+// Claims here match the product: the upload screen offers Hinglish (Roman script) and English;
+// the Hinglish pipeline converts stray Devanagari words to Roman script.
+// Shown as a before / after of one sentence instead of a wall of text; the long
+// version lives on /hinglish-captions.
+import ScrollLit from './ScrollLit.astro';
+import { getLangFromUrl, useTranslations } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const c = t.hinglish;
+const [before, mark, after] = c.after.line;
+---
+<section id="hinglish" class="section">
+  <div class="wrap">
+    <div class="head reveal">
+      <ScrollLit text={c.h2} class="h-section" />
+      <p class="lede">{c.lede}</p>
+    </div>
+
+    <div class="cols stagger">
+      <div class="col">
+        <div class="col-head">
+          <h3 class="muted">{c.before.title}</h3>
+          <span class="mono">{c.before.tag}</span>
+        </div>
+        <p class="sample sample-before">“{c.before.line}”</p>
+        <p class="note">{c.before.text}</p>
+      </div>
+
+      <div class="col col-after">
+        <div class="col-head">
+          <h3>{c.after.title}</h3>
+          <span class="pill pill-white">{c.after.tag}</span>
+        </div>
+        <p class="sample sample-after" lang="hi-Latn">“{before}<span class="mark">{mark}</span>{after}”</p>
+        <p class="note">{c.after.text}</p>
+      </div>
+    </div>
+
+    <p class="more reveal"><a href="/hinglish-captions">{c.more}</a></p>
+  </div>
+</section>
+
+<style>
+  #hinglish { border-top: 1px solid var(--cc-line); }
+  .head { max-width: 680px; margin-bottom: 32px; }
+  .head .lede { margin-top: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+  .col { display: flex; flex-direction: column; gap: 16px; padding-top: 24px; border-top: 1px solid var(--cc-line); }
+  .col-after { border-top-color: var(--cc-line-strong); }
+  .col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .col-head h3 { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .col-head h3.muted { color: var(--cc-text-muted); }
+  .sample { padding: 24px; border-radius: var(--cc-radius-md); }
+  .sample-before { background: var(--cc-surface); border: 1px solid var(--cc-line); font-size: 18px; line-height: 28px; color: var(--cc-text-muted); }
+  .sample-after { background: var(--cc-graphite); border: 1px solid var(--cc-line-strong); font-size: 19px; line-height: 30px; font-weight: 700; }
+  .note { font-size: 15px; line-height: 24px; color: var(--cc-text-muted); }
+  .more { margin-top: 40px; }
+  .more a { font-size: 16px; font-weight: 700; color: var(--cc-text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+  .more a:hover { text-decoration-color: currentColor; }
+  @media (max-width: 768px) {
+    .cols { grid-template-columns: 1fr; }
+  }
+</style>

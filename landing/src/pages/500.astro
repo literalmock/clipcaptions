@@ -1,0 +1,30 @@
+---
+// Server error page. The landing site is static, so this is mostly a styled
+// fallback for the host or a redirect to point at; it is never indexed.
+import PageShell from '../components/PageShell.astro';
+import { COMPANY } from '../data/site';
+---
+<PageShell
+  title="Something went wrong | ClipCaptions"
+  description="Something went wrong on our side. Try again in a moment, or head back to ClipCaptions."
+  path="/500"
+  h1="Something went wrong on our side"
+  lede="It is not you. Try again in a moment. If it keeps happening, let us know."
+  noindex
+>
+  <div class="err">
+    <p class="code" aria-hidden="true">500</p>
+    <div class="ctas">
+      <button type="button" class="btn btn-primary" onclick="location.reload()">Try again</button>
+      <a class="btn btn-ghost" href="/">Go to home</a>
+      <a class="btn btn-ghost" href={`mailto:${COMPANY.email}`}>Email us</a>
+    </div>
+  </div>
+</PageShell>
+
+<style>
+  .err { display: grid; gap: 24px; }
+  .code { font-size: 120px; font-weight: 800; letter-spacing: -0.05em; line-height: 1; color: var(--cc-text); }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 768px) { .code { font-size: 80px; } }
+</style>

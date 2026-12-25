@@ -1,0 +1,209 @@
+---
+// "Real exports": the finished reels from src/data/showcase.ts as a centred
+// cover-flow. The reel in the middle is the largest and plays; its neighbours
+// step down in size and fade towards the edges, playing muted. The flow moves
+// on when the middle reel ends, or by clicking a side reel, swiping, the arrow
+// buttons or the arrow keys. One sound toggle, for the middle reel only, under
+// the flow (one reel heard at a time across the page, hero included). Footage
+// credits sit under it. Renders nothing until reels are listed for this language.
+import ScrollLit from './ScrollLit.astro';
+import { reelsFor, footageCredits } from '../data/showcase';
+import { getLangFromUrl, useTranslations, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const c = t.showcase;
+const reels = reelsFor(lang);
+// Credit line: every footage source used by the listed reels, linked, with its
+// licence. The sentence comes from i18n with {sources} and {license} slots.
+const sources = [...new Set(reels.map((r) => r.credit).filter((k) => k !== undefined))].map((k) => footageCredits[k]);
+const licenses = [...new Map(sources.map((f) => [f.license, f.licenseUrl])).entries()];
+const [footBefore, footRest = ''] = c.footage.split('{sources}');
+const [footMid, footAfter = ''] = footRest.split('{license}');
+const strings = { sound: c.sound, mute: c.mute };
+---
+{reels.length > 0 && (
+  <section id="examples" class="section showcase">
+    <div class="wrap head">
+      <ScrollLit text={c.h2} class="h-section" />
+      <p class="lede">{c.lede}</p>
+    </div>
+
+    <div class="flow" data-flow data-strings={JSON.stringify(strings)} role="region" aria-roledescription="carousel" aria-label={c.h2} tabindex="0">
+      <ul class="track">
+        {reels.map((r, i) => (
+          <li class="slide" data-i={i} aria-current={i === 0 ? 'true' : undefined}>
+            <div class="frame">
+              <video
+                src={r.src}
+                poster={r.poster}
+                width="720" height="1280"
+                muted playsinline preload={i < 2 ? 'auto' : 'metadata'}
+                aria-label={fill(c.reel, { title: r.title, style: r.style, language: r.language })}
+              ></video>
+            </div>
+            <p class="name">{r.style}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="ctl">
+      <button type="button" class="round" data-flow-prev aria-label={c.prev}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      </button>
+      <button type="button" class="round sound" data-flow-sound aria-pressed="false" aria-label={c.sound}>
+        <svg class="i-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="m23 9-6 6M17 9l6 6" /></svg>
+        <svg class="i-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
+      </button>
+      <button type="button" class="round" data-flow-next aria-label={c.next}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+      </button>
+    </div>
+
+    {sources.length > 0 && <p class="wrap credit">
+      {footBefore}{sources.map((f, i) => (
+        <>{i > 0 && ', '}<a href={f.url} rel="noopener" target="_blank">{f.title}</a></>
+      ))}{footMid}{licenses.map(([name, url], i) => (
+        <>{i > 0 && ', '}<a href={url} rel="noopener license" target="_blank">{name}</a></>
+      ))}{footAfter}
+    </p>}
+  </section>
+)}
+
+<style>
+  .showcase { padding-top: clamp(24px, 4vw, 56px); overflow: hidden; }
+  .head { max-width: var(--wrap); margin-bottom: 48px; }
+  .head .lede { margin-top: 16px; }
+
+  /* The flow: cards sit on one centre line; JS sets each card's offset (--x),
+     scale (--s) and opacity (--o) from its distance to the middle. */
+  .flow { --w: clamp(176px, 17vw, 240px); position: relative; height: calc(var(--w) * 16 / 9 + 44px); touch-action: pan-y; outline: none; }
+  .flow:focus-visible .slide[aria-current='true'] .frame { outline: 2px solid var(--cc-yellow); outline-offset: 3px; }
+  .track { list-style: none; position: absolute; inset: 0; }
+  .slide {
+    position: absolute; left: 50%; top: 0; width: var(--w); margin-left: calc(var(--w) / -2);
+    transform: translateX(var(--x, 0)) scale(var(--s, 1)); transform-origin: 50% 50%;
+    opacity: var(--o, 1); z-index: var(--z, 1); cursor: pointer;
+    transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1), opacity 360ms ease-out;
+  }
+  .slide[aria-current='true'] { cursor: default; }
+  .slide[hidden-far] { visibility: hidden; }
+  .frame {
+    aspect-ratio: 9 / 16; border-radius: var(--cc-radius-lg); overflow: hidden;
+    background: var(--cc-graphite); border: 1px solid var(--cc-line);
+    transition: border-color 360ms ease-out;
+  }
+  .slide[aria-current='true'] .frame { border-color: var(--cc-line-strong); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6); }
+  .frame video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .name {
+    margin-top: 14px; text-align: center; font-size: 14px; font-weight: 700; letter-spacing: -0.005em;
+    color: var(--cc-text-muted); transition: color 360ms ease-out;
+  }
+  .slide[aria-current='true'] .name { color: var(--cc-text); }
+
+  .ctl { display: flex; justify-content: center; gap: 12px; margin-top: 28px; }
+  .round {
+    width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+    border: 1px solid var(--cc-line); background: transparent; color: var(--cc-text);
+    transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out;
+  }
+  .round:hover { border-color: var(--cc-line-strong); background: rgba(255, 255, 255, 0.04); }
+  .sound .i-on, .sound[aria-pressed='true'] .i-off { display: none; }
+  .sound[aria-pressed='true'] .i-on { display: block; }
+  .sound[aria-pressed='true'] { background: var(--cc-text); border-color: var(--cc-text); color: var(--cc-ink); }
+
+  .credit { margin-top: 40px; max-width: var(--wrap); font-size: 13px; line-height: 1.6; color: var(--cc-text-muted); text-align: center; text-wrap: balance; }
+  .credit a { color: inherit; text-decoration: underline; text-decoration-color: var(--cc-line-strong); text-underline-offset: 3px; }
+  .credit a:hover { color: var(--cc-text); text-decoration-color: currentColor; }
+
+  @media (max-width: 599px) {
+    .flow { --w: min(62vw, 240px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .frame, .name { transition: none; }
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-flow]').forEach((flow) => {
+    const s = JSON.parse(flow.dataset.strings || '{}');
+    const section = flow.closest('section')!;
+    const cards = [...flow.querySelectorAll<HTMLElement>('.slide')];
+    const vids = cards.map((c) => c.querySelector('video')!);
+    const soundBtn = section.querySelector<HTMLButtonElement>('[data-flow-sound]')!;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const n = cards.length;
+    let at = 0;
+    let inView = false;
+    let sound = false;
+
+    // Signed distance from the middle, wrapped so the flow loops both ways.
+    const dist = (i: number) => { let d = (i - at) % n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; };
+
+    const layout = () => {
+      const w = cards[0].offsetWidth;
+      cards.forEach((card, i) => {
+        const d = dist(i), a = Math.abs(d);
+        const scale = Math.max(0.62, 1 - a * 0.12);
+        // Each step moves by the half-widths of the two cards it joins plus a gap.
+        let x = 0;
+        for (let k = 1; k <= a; k++) x += (w * Math.max(0.62, 1 - (k - 1) * 0.12)) / 2 + (w * Math.max(0.62, 1 - k * 0.12)) / 2 + 18;
+        card.style.setProperty('--x', `${Math.sign(d) * x}px`);
+        card.style.setProperty('--s', String(scale));
+        card.style.setProperty('--o', String(a === 0 ? 1 : Math.max(0, 0.85 - a * 0.22)));
+        card.style.setProperty('--z', String(10 - a));
+        card.toggleAttribute('hidden-far', a > 3);
+        if (d === 0) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current');
+        const v = vids[i];
+        v.muted = !(d === 0 && sound);
+        // The middle reel and its neighbours play; the rest rest on their poster.
+        if (inView && !reduce && a <= 1) { if (d === 0 && v.ended) v.currentTime = 0; v.play().catch(() => {}); }
+        else if (!(reduce && d === 0 && !v.paused)) v.pause();
+        v.loop = d !== 0;
+      });
+    };
+    const go = (k: number) => {
+      at = (k + n) % n;
+      vids[at].currentTime = 0;
+      layout();
+    };
+
+    vids.forEach((v, i) => v.addEventListener('ended', () => { if (i === at && !reduce) go(at + 1); }));
+    cards.forEach((card, i) => card.addEventListener('click', () => { if (i !== at) go(i); else if (reduce) { const v = vids[i]; if (v.paused) v.play().catch(() => {}); else v.pause(); } }));
+    section.querySelector('[data-flow-prev]')!.addEventListener('click', () => go(at - 1));
+    section.querySelector('[data-flow-next]')!.addEventListener('click', () => go(at + 1));
+    flow.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
+    });
+
+    // Swipe on touch screens.
+    let x0: number | null = null;
+    flow.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') x0 = e.clientX; });
+    flow.addEventListener('pointerup', (e) => {
+      if (x0 === null) return;
+      const dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 40) go(at + (dx < 0 ? 1 : -1));
+    });
+
+    soundBtn.addEventListener('click', () => {
+      sound = soundBtn.getAttribute('aria-pressed') !== 'true';
+      soundBtn.setAttribute('aria-pressed', String(sound));
+      soundBtn.setAttribute('aria-label', sound ? s.mute : s.sound);
+      if (sound) document.dispatchEvent(new CustomEvent('cc:sound', { detail: vids[at] }));
+      layout();
+    });
+    // Another reel on the page (the hero's) turned its sound on.
+    document.addEventListener('cc:sound', (e) => {
+      if (vids.includes((e as CustomEvent).detail)) return;
+      sound = false;
+      soundBtn.setAttribute('aria-pressed', 'false');
+      soundBtn.setAttribute('aria-label', s.sound);
+      layout();
+    });
+
+    new IntersectionObserver(([e]) => { inView = e.isIntersecting; layout(); }, { threshold: 0.4 }).observe(flow);
+    addEventListener('resize', layout);
+    layout();
+  });
+</script>

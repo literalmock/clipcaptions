@@ -1,0 +1,117 @@
+---
+// Terms of service. Matches the product as it is today (Free plan live, Editor and
+// Creator coming soon). Have it reviewed by a lawyer before relying on it.
+import PageShell from '../components/PageShell.astro';
+import { COMPANY } from '../data/site';
+const { email, operator, legalName, address, jurisdiction, effective } = COMPANY;
+const who = legalName || operator;
+---
+<PageShell
+  title="Terms and Conditions | ClipCaptions"
+  description="The terms for using ClipCaptions: accounts, plans and limits, your content and rights, acceptable use, payments, and how disputes are handled."
+  path="/terms"
+  crumb="Terms and conditions"
+  h1="Terms and conditions"
+  updated={effective}
+  width="prose"
+>
+  <p>
+    These terms are an agreement between you and {who} (“ClipCaptions”, “we”, “us”) for your use of clipcaptions.video
+    and the ClipCaptions app (the “Service”). By creating an account or using the Service, you agree to these terms and to
+    our <a href="/privacy">privacy policy</a>. If you do not agree, please do not use the Service.
+  </p>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#accounts">Accounts</a></li>
+      <li><a href="#plans">Plans, limits and payments</a></li>
+      <li><a href="#content">Your content</a></li>
+      <li><a href="#use">Acceptable use</a></li>
+      <li><a href="#accuracy">Captions and accuracy</a></li>
+      <li><a href="#availability">Availability and changes</a></li>
+      <li><a href="#ip">Our intellectual property</a></li>
+      <li><a href="#termination">Suspension and termination</a></li>
+      <li><a href="#liability">Disclaimers and liability</a></li>
+      <li><a href="#law">Governing law and contact</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="accounts">1. Accounts</h2>
+  <ul>
+    <li>You must be at least 18, or have the consent of a parent or guardian, to use the Service.</li>
+    <li>Give accurate information when you sign up, and keep your password safe. You are responsible for what happens under your account.</li>
+    <li>One person per account. Tell us at <a href={`mailto:${email}`}>{email}</a> if you think your account has been used without permission.</li>
+  </ul>
+
+  <h2 id="plans">2. Plans, limits and payments</h2>
+  <ul>
+    <li><strong>Free plan.</strong> Includes a limited amount of transcription time, every caption template, and cloud storage, as described on the <a href="/pricing">pricing page</a>.</li>
+    <li><strong>Paid plans.</strong> Editor and Creator are coming soon. When they launch, their prices, billing period, renewal and cancellation terms will be shown before you pay, and will form part of these terms.</li>
+    <li><strong>Limits.</strong> Each plan has limits on transcription time, video length, file size, storage and daily uploads and exports. Transcription time is measured by the length of the audio we process. If a transcription fails on our side, the time is returned.</li>
+    <li>We may change plans, prices or limits in the future. We will tell you before a change affects a plan you are paying for.</li>
+  </ul>
+
+  <h2 id="content">3. Your content</h2>
+  <ul>
+    <li><strong>You own your content.</strong> The videos you upload and the captions and exports made from them belong to you or your licensors.</li>
+    <li><strong>Permission you give us.</strong> You allow us to store, process, transcribe and render your content only to provide the Service to you, including sending audio to our speech-to-text providers as described in the privacy policy. This permission ends when you delete the content, apart from backups that expire on their normal schedule.</li>
+    <li><strong>Your responsibility.</strong> You confirm that you have the rights to everything you upload, including permission from people who appear or speak in your videos, and that your content does not break any law.</li>
+  </ul>
+
+  <h2 id="use">4. Acceptable use</h2>
+  <p>You agree not to:</p>
+  <ul>
+    <li>Upload content that is illegal, sexually exploits anyone, promotes violence or hatred, or infringes someone else’s rights.</li>
+    <li>Try to break, overload or get around the Service’s security, limits or access controls.</li>
+    <li>Scrape, copy or resell the Service, or use it to build a competing product.</li>
+    <li>Create accounts automatically or in bulk to get around plan limits.</li>
+  </ul>
+  <p>We may remove content or limit accounts that break these rules.</p>
+
+  <h2 id="accuracy">5. Captions and accuracy</h2>
+  <p>
+    Captions are generated automatically and can contain mistakes, especially with background noise, music or unclear speech.
+    Please review captions before you publish. You are responsible for what you publish.
+  </p>
+
+  <h2 id="availability">6. Availability and changes</h2>
+  <p>
+    We work to keep the Service running, but we do not promise it will always be available or free of errors. We may add,
+    change or remove features. Keep your own copies of important videos; the Service is not a backup system.
+  </p>
+
+  <h2 id="ip">7. Our intellectual property</h2>
+  <p>
+    The Service, including its software, design, caption templates and the ClipCaptions name and logo, belongs to us. You
+    may use caption templates in videos you make with the Service. You may not copy or reuse the rest without permission.
+  </p>
+
+  <h2 id="termination">8. Suspension and termination</h2>
+  <ul>
+    <li>You can stop using the Service at any time and ask us to delete your account.</li>
+    <li>We may suspend or close an account that breaks these terms, puts the Service or other users at risk, or where the law requires it. Where reasonable, we will tell you first and give you a chance to download your content.</li>
+  </ul>
+
+  <h2 id="liability">9. Disclaimers and liability</h2>
+  <p>
+    The Service is provided “as is”. To the extent the law allows, we are not liable for indirect or consequential losses,
+    lost profits, or loss of content. Our total liability for any claim is limited to the amount you paid us in the 12
+    months before the claim, or ₹1,000 if you have not paid us. Nothing in these terms limits rights you have under
+    consumer protection law.
+  </p>
+
+  <h2 id="law">10. Governing law and contact</h2>
+  <p>
+    These terms are governed by the laws of India, and disputes go to the courts of {jurisdiction}, subject to any
+    rights you have under consumer protection law to bring a claim where you live.
+  </p>
+  <p>
+    If we change these terms, we will update the date at the top, and for significant changes tell you by email or in the
+    app. Continuing to use the Service after a change means you accept it.
+  </p>
+  <p>
+    Questions: <a href={`mailto:${email}`}>{email}</a><br />
+    {address ? `${who}, ${address}` : who}
+  </p>
+</PageShell>

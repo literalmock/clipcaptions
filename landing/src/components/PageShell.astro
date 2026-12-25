@@ -1,0 +1,82 @@
+---
+// Shell for text pages (FAQ, About, Contact, legal, errors): header, a page head
+// with breadcrumb and H1, the page body, and the footer. Adds BreadcrumbList data.
+import '../styles/global.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from './Header.astro';
+import Footer from './Footer.astro';
+import { breadcrumbs } from '../data/schema';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+
+export interface Props {
+  title: string;
+  description: string;
+  path: string;
+  h1: string;
+  crumb?: string;
+  lede?: string;
+  updated?: string;
+  noindex?: boolean;
+  jsonLd?: object[];
+  /** "prose" for long-form legal text, "wide" for everything else */
+  width?: 'prose' | 'wide';
+}
+const { title, description, path, h1, crumb, lede, updated, noindex = false, jsonLd = [], width = 'wide' } = Astro.props;
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const trail = crumb ? [breadcrumbs([{ name: crumb, path: lp(path) }], t.shell.home, lp('/'))] : [];
+---
+<BaseLayout title={title} description={description} path={path} noindex={noindex} jsonLd={[...trail, ...jsonLd]}>
+  <Header />
+  <main class="ps">
+    <section class="ps-head">
+      <div class="wrap">
+        {crumb && <nav class="ps-crumbs" aria-label="Breadcrumb"><a href={lp('/')}>{t.shell.home}</a> <span aria-hidden="true">/</span> {crumb}</nav>}
+        <h1>{h1}</h1>
+        {lede && <p class="ps-lede">{lede}</p>}
+        {updated && <p class="ps-updated">{fill(t.shell.updated, { date: updated })}</p>}
+      </div>
+    </section>
+    <div class:list={['wrap', 'ps-body', { 'ps-prose': width === 'prose' }]}>
+      <slot />
+    </div>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  .ps-head { padding: 148px 0 48px; }
+  .ps-crumbs { font-size: 14px; color: var(--cc-text-muted); margin-bottom: 20px; }
+  .ps-crumbs a { color: var(--cc-text); }
+  h1 { font-size: 56px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.08; max-width: 860px; text-wrap: balance; }
+  .ps-lede { margin-top: 18px; font-size: 19px; color: var(--cc-text-muted); max-width: 680px; }
+  .ps-updated { margin-top: 14px; font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+  .ps-body { padding-bottom: var(--section-y); }
+  @media (max-width: 768px) {
+    .ps-head { padding-top: 120px; }
+    h1 { font-size: 36px; }
+  }
+
+  /* Long-form text (legal pages). Global so it styles slotted markdown-like HTML. */
+  .ps-prose > :global(*) { max-width: 760px; }
+  .ps-prose :global(h2) { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 48px 0 14px; scroll-margin-top: 90px; }
+  .ps-prose :global(h3) { font-size: 19px; font-weight: 700; margin: 28px 0 10px; }
+  .ps-prose :global(p), .ps-prose :global(li) { font-size: 17px; line-height: 1.75; color: rgba(255, 255, 255, 0.82); }
+  .ps-prose :global(p) { margin: 0 0 16px; }
+  .ps-prose :global(ul) { margin: 0 0 18px; padding-left: 22px; list-style: disc; }
+  .ps-prose :global(ul li) { margin-bottom: 6px; padding-left: 4px; }
+  .ps-prose :global(ul li::marker) { color: var(--cc-text-muted); }
+  .ps-prose :global(a) { color: var(--cc-text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+  .ps-prose :global(a:hover) { color: var(--cc-text); text-decoration-color: currentColor; }
+  .ps-prose :global(strong) { color: var(--cc-text); }
+  .ps-prose :global(table) { width: 100%; border-collapse: collapse; margin: 8px 0 22px; font-size: 15px; }
+  .ps-prose :global(th), .ps-prose :global(td) { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--cc-line); vertical-align: top; color: rgba(255, 255, 255, 0.82); }
+  .ps-prose :global(th) { color: var(--cc-text); font-weight: 700; }
+  .ps-prose :global(.toc) { padding: 20px 24px; border-radius: var(--cc-radius-lg); background: var(--cc-graphite); border: 1px solid var(--cc-line); margin-bottom: 8px; }
+  .ps-prose :global(.toc ol) { margin: 8px 0 0; padding-left: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 32px; }
+  .ps-prose :global(.toc li) { font-size: 15px; }
+  @media (max-width: 768px) {
+    .ps-prose :global(.toc ol) { grid-template-columns: 1fr; }
+  }
+</style>

@@ -1,0 +1,55 @@
+---
+import ScrollLit from './ScrollLit.astro';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const c = t.features;
+---
+<section id="features" class="section has-atmos">
+  <div class="atmos atmos-no-grid" style="--atmos-x: 82%; --atmos-y: 8%;" aria-hidden="true"></div>
+  <div class="wrap">
+   <div class="panel">
+    <div class="head reveal">
+      <ScrollLit text={c.h2} class="h-section" />
+    </div>
+
+    <div class="grid stagger">
+      {c.items.map((f) => (
+        <article class="feat">
+          <h3 class="ftitle">{f.before}{f.key}{f.after}</h3>
+          <p class="fdesc">{f.desc}</p>
+        </article>
+      ))}
+    </div>
+
+    {t.footer.showCaptions && <p class="more reveal"><a href="/word-by-word-captions">{c.more}</a></p>}
+   </div>
+  </div>
+</section>
+
+<style>
+  /* A lifted surface instead of a light band: one step up from the ink ground,
+     a hairline edge that catches light at the top, and the claims set as type
+     under hairlines inside it. The room's blue light spills round its corner. */
+  .panel {
+    position: relative; border-radius: var(--cc-radius-lg);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    padding: clamp(40px, 6vw, 80px) clamp(24px, 6vw, 80px);
+  }
+  .head { max-width: 640px; margin-bottom: 56px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 72px; row-gap: 48px; }
+  .feat { padding-top: 28px; border-top: 1px solid var(--cc-line); }
+  .ftitle { font-size: clamp(24px, 2.4vw, 32px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; margin-bottom: 14px; }
+  .more { margin-top: 40px; }
+  .more a { font-size: 16px; font-weight: 700; color: var(--cc-text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3); text-underline-offset: 4px; text-decoration-thickness: 2px; transition: text-decoration-color 200ms ease-out; }
+  .more a:hover { text-decoration-color: var(--cc-text); }
+  .fdesc { font-size: 17px; color: var(--cc-text-muted); line-height: 1.6; max-width: 460px; }
+
+  @media (max-width: 768px) {
+    .grid { grid-template-columns: 1fr; row-gap: 36px; }
+    .ftitle { font-size: 22px; }
+  }
+</style>

@@ -1,0 +1,46 @@
+---
+import PageShell from '../components/PageShell.astro';
+import { SIGNUP_URL, COMPANY, SITE } from '../data/site';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+import { htmlLang } from '../i18n/ui';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const a = t.about;
+const vars = {
+  privacy: '/privacy', pricing: lp('/pricing'), contact: lp('/contact'),
+  signup: SIGNUP_URL, email: COMPANY.email,
+};
+const aboutPage = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: t.meta.about.title,
+  url: `${SITE}${lp('/about')}`,
+  inLanguage: htmlLang[lang],
+  about: { '@id': `${SITE}/#organization` },
+};
+---
+<PageShell
+  title={t.meta.about.title}
+  description={t.meta.about.description}
+  path="/about"
+  crumb={a.crumb}
+  h1={a.h1}
+  lede={a.lede}
+  jsonLd={[aboutPage]}
+  width="prose"
+>
+  <h2>{a.whyTitle}</h2>
+  {a.why.map((p) => <p>{p}</p>)}
+
+  <h2>{a.whatTitle}</h2>
+  <ul>
+    {a.what.map((li) => <li set:html={li} />)}
+  </ul>
+
+  <h2>{a.careTitle}</h2>
+  {a.care.map((p) => <p set:html={fill(p, vars)} />)}
+
+  <h2>{a.touchTitle}</h2>
+  <p set:html={fill(a.touch, vars)} />
+</PageShell>

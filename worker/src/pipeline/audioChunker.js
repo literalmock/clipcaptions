@@ -23,13 +23,12 @@ import { spawn } from 'child_process';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
-import ffprobeStatic from 'ffprobe-static';
+import { FFPROBE_BIN } from '../config/binaries.js';
 
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CHUNKS_ROOT_DIR = path.resolve(__dirname, '../../tmp/chunks');
-const FFPROBE_BIN = ffprobeStatic.path || 'ffprobe';
 const FFMPEG_BIN = ffmpegStatic;
 
 const ensureDir = (dirPath) => {
@@ -45,7 +44,7 @@ const ensureDir = (dirPath) => {
  * @param {string} audioPath
  * @returns {number} duration in seconds
  */
-const getAudioDuration = async (audioPath) => {
+export const getAudioDuration = async (audioPath) => {
   const { stdout } = await execFileAsync(FFPROBE_BIN, [
     '-v', 'quiet',
     '-show_entries', 'format=duration',
@@ -303,8 +302,10 @@ export const splitAudioIntoChunks = async (audioPath, targetChunkSize = 28, _ove
   // Step 2: Detect silence boundaries
   const silences = await findSilenceBoundaries(audioPath);
 
-  // Step 3: Compute smart split points aligned to silences
-  const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize);
+  // Step 3: Compute smart split points aligned to silences. The hard cap sits
+  // half a second over the target; SarvamProvider pads each chunk with up to 1s
+  // of silence, and the padded file must stay under Sarvam's 30.0s limit.
+  const smartChunks = createSmartChunks(audioDuration, silences, targetChunkSize, targetChunkSize + 0.5);
   console.log(`📦 VAD chunking: ${smartChunks.length} chunk(s) from ${audioDuration.toFixed(1)}s audio`);
   smartChunks.forEach((c, i) =>
     console.log(

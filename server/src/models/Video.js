@@ -64,9 +64,22 @@ const videoSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  // Measured by the worker (ffprobe) and charged against the plan's transcription time.
+  durationSec: {
+    type: Number,
+    default: null,
+  },
   captionsJson: {
     type: mongoose.Schema.Types.Mixed,
     default: null,
+  },
+  captionStyle: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null,
+  },
+  renderProgress: {
+    type: Number,
+    default: 0,
   },
   transcriptionQuality: {
     type: mongoose.Schema.Types.Mixed,

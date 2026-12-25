@@ -1,0 +1,14 @@
+{
+  "template": "imanGadzhi",
+  "source": "kalakar.io 'Iman Gadzhi (Fully customizable)' preview, 1080x1920 at 30 fps, fetched 2026-12-01. Frames from its first 5 s (Iman footage); the rest of that clip is a generic demo in a different font and is not used.",
+  "ink": "#FFFFFF",
+  "tolerance": 45,
+  "frames": [
+    { "file": "f_006.png", "text": "THE THINGS YOU DO", "band": [0.47, 0.53] },
+    { "file": "f_014.png", "text": "IN YOUR 20S", "band": [0.47, 0.53] },
+    { "file": "f_021.png", "text": "IN TERMS OF YOUR", "band": [0.47, 0.53] },
+    { "file": "f_032.png", "text": "YOUR STRENGTH", "band": [0.47, 0.53] },
+    { "file": "f_038.png", "text": "YOUR AGILITY", "band": [0.47, 0.53] },
+    { "file": "f_049.png", "text": "YOUR CAPABILITY", "band": [0.47, 0.53] }
+  ]
+}

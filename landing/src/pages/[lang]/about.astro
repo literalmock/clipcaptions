@@ -1,0 +1,10 @@
+---
+// Translated copy of /about for every non-default language (/es, /ja, …).
+import AboutView from '../../views/AboutView.astro';
+import { OTHER_LANGS } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return OTHER_LANGS.map((lang) => ({ params: { lang } }));
+}
+---
+<AboutView />

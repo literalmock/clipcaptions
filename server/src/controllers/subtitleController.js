@@ -1,7 +1,9 @@
 import Video from '../models/Video.js';
+import { fromStored } from '../../../packages/caption-engine/src/index.js';
 import { videoQueue, redisConnection } from '../config/redis.js';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
 import { incrementExportUsage } from '../middleware/betaLimits.js';
+import { recordEvent } from '../lib/usageEvents.js';
 
 // ── Helpers ───────────────────────────────────────────
 
@@ -39,7 +41,7 @@ const subtitlesToTranscript = (subtitles) =>
 
 // ── Save Subtitles (instant — no FFmpeg re-render) ────
 export const saveSubtitles = async (req, res, next) => {
-  const { videoId, subtitles, ass, srt } = req.body;
+  const { videoId, subtitles, ass, srt, captionStyle } = req.body;
 
   try {
     const video = await Video.findOne({ _id: videoId, userId: req.user._id });
@@ -50,9 +52,11 @@ export const saveSubtitles = async (req, res, next) => {
     video.subtitleSrt = srt || jsonToSrt(subtitles);
     video.subtitleAss = ass || null;
     video.captionsJson = subtitles || null;
+    if (captionStyle !== undefined) video.captionStyle = captionStyle || null;
     video.transcription = subtitlesToTranscript(subtitles);
 
     video.markModified('captionsJson');
+    video.markModified('captionStyle');
     video.markModified('transcriptionQuality');
 
     await video.save();
@@ -83,7 +87,20 @@ export const renderVideo = async (req, res, next) => {
       });
     }
 
+    // Exporting twice renders the same video twice and the second result simply
+    // overwrites the first, so a click while one is in flight is a no-op.
+    const inFlight = await videoQueue.getJobs(['waiting', 'active', 'delayed']);
+    const already = inFlight.find((job) => job?.data?.videoId === String(video._id));
+    if (already) {
+      return res.json({
+        success: true,
+        alreadyRendering: true,
+        video: serializeVideoForClient(req, video),
+      });
+    }
+
     video.status = 'processing';
+    video.renderProgress = 0;
     video.errorMessage = null;
     video.outputUrl = null;
     video.outputPublicId = null;
@@ -92,15 +109,21 @@ export const renderVideo = async (req, res, next) => {
     const cacheKey = `video:${video._id}:${req.user._id}`;
     await redisConnection.del(cacheKey);
 
+    // Read the project the way the editor does, so a legacy project exported
+    // without being opened renders with the repaired style its preview shows.
+    const { captions, style, source } = fromStored(video);
     await videoQueue.add('render-subtitles', {
       videoId: video._id.toString(),
       originalUrl: video.originalUrl,
       ass: video.subtitleAss || null,
       srt: video.subtitleSrt,
-      captionsJson: video.captionsJson || null,
+      captionsJson: source === 'captions' ? captions : null,
+      captionStyle: style,
+      email: req.user.email,
     });
 
     await incrementExportUsage(req.user.email);
+    recordEvent({ email: req.user.email, type: 'export.requested', plan: req.betaUser?.tier, videoId: video._id, durationSec: video.durationSec ?? null });
     res.json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);

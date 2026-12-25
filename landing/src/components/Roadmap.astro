@@ -1,0 +1,201 @@
+---
+// Coming soon: what is being built next (ROADMAP.md at the repo root).
+// Left: the transparent export, shown as the product's own caption playing over
+// a transparency checkerboard; the footage layer wipes away on first view and
+// the button toggles it. Right: the roadmap as a hairline index, then the
+// editors the transparent layer is made for.
+import ScrollLit from './ScrollLit.astro';
+import { editors } from '../data/editors';
+import { demoClips } from '../data/demoClips';
+import { getLangFromUrl, useTranslations } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const c = t.roadmap;
+const e = c['export']; // bracket access: the Astro compiler misreads `.export` before a const
+const rows = [
+  { title: e.rowTitle, text: e.rowText, status: e.status, tags: [] },
+  ...c.items,
+];
+const strings = { reveal: e.reveal, restore: e.restore };
+---
+<section id="roadmap" class="section">
+  <div class="wrap grid">
+    <div class="side">
+      <figure class="alpha-wrap">
+        <div class="alpha" role="img" aria-label={e.aria} data-alpha>
+          <div class="layer" data-alpha-layer aria-hidden="true">
+            <video class="layer-bg" src={demoClips.alpha.src} poster={demoClips.alpha.poster} width="720" height="1280" autoplay muted loop playsinline preload="metadata"></video>
+            <span class="mono layer-tag">{e.videoLayer}</span>
+          </div>
+          <div class="cap-box" data-roadmap-player aria-hidden="true">
+            {e.phrases.map((p, g) => (
+              <p class:list={['phrase', 'cap', 'cap-boxed', { show: g === 0 }]}>
+                {p.map((w, k) => <span class:list={['w', { on: g === 0 && k === p.length - 1 }]}>{w}</span>)}
+              </p>
+            ))}
+          </div>
+        </div>
+        <figcaption class="mono">{e.file}</figcaption>
+      </figure>
+      <button type="button" class="toggle" data-alpha-toggle data-strings={JSON.stringify(strings)} aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /></svg>
+        <span data-alpha-label>{e.reveal}</span>
+      </button>
+    </div>
+
+    <div class="main">
+      <div class="head reveal">
+        <ScrollLit text={c.h2} class="h-section" />
+        <p class="lede">{c.lede}</p>
+      </div>
+
+      <ul class="rows stagger" role="list">
+        {rows.map((item) => (
+          <li class="row">
+            <h3>{item.title}</h3>
+            <div class="row-body">
+              <p>{item.text}</p>
+              {item.tags.length > 0 && (
+                <ul class="tags" role="list">{item.tags.map((tag) => <li>{tag}</li>)}</ul>
+              )}
+            </div>
+            <span class:list={['pill', item.status === 'testing' ? 'pill-white' : 'pill-quiet']}>{item.status === 'testing' ? c.testing : c.soon}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div class="works">
+        <span class="works-label">{e.for}</span>
+        <ul class="editors" role="list">
+          {editors.map((ed) => (
+            <li>
+              <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                {ed.layers.map((l) => 'rect' in l
+                  ? <rect x={l.x} y={l.y} width={l.w} height={l.h} rx={l.r} fill={l.fill} />
+                  : <path d={l.d} fill={l.fill} />)}
+              </svg>
+              <span>{ed.name}</span>
+            </li>
+          ))}
+        </ul>
+        <span class="also">{e.also}</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  #roadmap { border-top: 1px solid var(--cc-line); }
+  .grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px; align-items: center; }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .alpha-wrap { margin: 0; width: 100%; max-width: 260px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+  /* Transparency checkerboard, the editor's own signal for "no background". */
+  .alpha {
+    position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden;
+    border-radius: var(--cc-radius-lg); border: 1px solid var(--cc-line-strong);
+    background-color: #1a1e26;
+    background-image: repeating-conic-gradient(#262b35 0% 25%, transparent 0% 50%);
+    background-size: 24px 24px;
+  }
+  /* The footage layer: wipes up to leave the captions alone on the transparent layer. */
+  .layer {
+    position: absolute; inset: 0; z-index: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: 16px;
+    background: var(--cc-graphite);
+    transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1) 150ms;
+  }
+  .layer-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .layer-tag { position: relative; padding: 4px 10px; border-radius: 999px; background: rgba(14, 17, 22, 0.8); border: 1px solid var(--cc-line); color: var(--cc-text); }
+  .alpha:global(.revealed) .layer { transform: translateY(-100%); }
+
+  .cap-box { position: absolute; z-index: 1; left: 6%; right: 6%; top: 50%; height: 3.2em; transform: translateY(-50%); --cap-size: clamp(17px, 1.6vw, 20px); font-size: var(--cap-size); }
+  .phrase {
+    position: absolute; inset: 0;
+    opacity: 0; transform: translateY(6px);
+    transition: opacity 160ms ease-out, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .phrase.show { opacity: 1; transform: none; }
+
+  .toggle {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; cursor: pointer;
+    border-radius: var(--cc-radius-md); background: var(--cc-surface); border: 1px solid var(--cc-line); color: var(--cc-text);
+    font: 700 12px/16px var(--cc-font); letter-spacing: 0.03em; transition: border-color 120ms ease-out;
+  }
+  .toggle:hover { border-color: var(--cc-line-strong); }
+
+  .main { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+  .head .lede { margin-top: 12px; }
+
+  /* The roadmap: an index on hairlines. Title, what it is, status. */
+  .rows { list-style: none; border-bottom: 1px solid var(--cc-line); }
+  .row {
+    display: grid; grid-template-columns: 4fr 6fr 2fr; gap: 8px 16px; align-items: center;
+    padding: 16px 0; border-top: 1px solid var(--cc-line);
+  }
+  .row h3 { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .row-body p { font-size: 15px; line-height: 24px; color: var(--cc-text-muted); }
+  .row .pill { justify-self: end; }
+  .tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tags li { padding: 3px 10px; border: 1px solid var(--cc-line-strong); border-radius: 999px; font-size: 12px; font-weight: 700; }
+
+  .works { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+  .works-label { font-size: 12px; font-weight: 700; letter-spacing: 0.03em; color: var(--cc-text-muted); }
+  .editors { list-style: none; display: flex; flex-wrap: wrap; gap: 16px 24px; }
+  .editors li { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .editors svg { flex: none; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  .also { font-size: 13px; color: var(--cc-text-muted); }
+
+  @media (max-width: 1023px) {
+    .grid { grid-template-columns: 1fr; }
+    .side { order: 1; }
+  }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 1fr auto; }
+    .row-body { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phrase, .layer { transition: none; }
+  }
+</style>
+
+<script>
+  const alpha = document.querySelector<HTMLElement>('[data-alpha]');
+  const btn = document.querySelector<HTMLButtonElement>('[data-alpha-toggle]');
+  const label = document.querySelector<HTMLElement>('[data-alpha-label]');
+  if (alpha && btn && label) {
+    const strings = JSON.parse(btn.dataset.strings || '{}');
+    const layerVideo = alpha.querySelector<HTMLVideoElement>('.layer-bg');
+    const set = (on: boolean) => {
+      alpha.classList.toggle('revealed', on);
+      // The footage only plays while it is showing.
+      if (layerVideo) { if (on) layerVideo.pause(); else layerVideo.play().catch(() => {}); }
+      btn.setAttribute('aria-pressed', String(on));
+      label.textContent = on ? strings.restore : strings.reveal;
+    };
+    btn.addEventListener('click', () => set(!alpha.classList.contains('revealed')));
+    // The one authored moment: the footage wipes away the first time the frame comes into view.
+    const io = new IntersectionObserver(([en]) => {
+      if (!en.isIntersecting) return;
+      io.disconnect();
+      set(true);
+    }, { threshold: 0.6 });
+    io.observe(alpha);
+
+    // The caption on the transparent layer: one phrase at a time, word by word.
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const phrases = [...document.querySelectorAll<HTMLElement>('[data-roadmap-player] .phrase')];
+    if (!reduce && phrases.length) {
+      let g = 0;
+      let k = 0;
+      setInterval(() => {
+        const n = phrases[g].querySelectorAll('.w').length;
+        k += 1;
+        if (k >= n) { k = 0; g = (g + 1) % phrases.length; }
+        phrases.forEach((p, pi) => {
+          p.classList.toggle('show', pi === g);
+          p.querySelectorAll('.w').forEach((w, wi) => w.classList.toggle('on', pi === g && wi === k));
+        });
+      }, 520);
+    }
+  }
+</script>

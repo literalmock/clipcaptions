@@ -1,0 +1,10 @@
+---
+// Translated copy of /contact for every non-default language (/es, /ja, …).
+import ContactView from '../../views/ContactView.astro';
+import { OTHER_LANGS } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return OTHER_LANGS.map((lang) => ({ params: { lang } }));
+}
+---
+<ContactView />

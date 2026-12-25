@@ -1,0 +1,7 @@
+/* A keyword the template picked on its own (not marked by the creator): same
+   highlight as an emphasised word, with a dotted underline to tell them apart. */
+.cw.fx-auto {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}

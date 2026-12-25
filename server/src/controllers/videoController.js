@@ -5,11 +5,22 @@ import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
 import { serializeVideoForClient } from '../utils/videoUrls.js';
-import { uploadOriginalToR2 } from '../config/r2.js';
-import { incrementVideoUsage } from '../middleware/betaLimits.js';
+import {
+  abortOriginalMultipartUpload,
+  completeOriginalMultipartUpload,
+  createOriginalMultipartUpload,
+  getOriginalUploadPartUrl,
+  uploadOriginalToR2,
+} from '../config/r2.js';
+import { incrementVideoUsage, transcriptionBlockReason } from '../middleware/betaLimits.js';
+import { recordEvent } from '../lib/usageEvents.js';
+import { purgeVideoAssets, projectExpiresAt } from '../lib/videoCleanup.js';
+import BetaUser from '../models/BetaUser.js';
+import { fromStored, regroupCaptions as regroupDocument, groupingFor, captionsToSrt } from '../../../packages/caption-engine/src/index.js';
 
 const VALID_LANGUAGES = ['english', 'hindi', 'hinglish'];
 const VALID_PROVIDERS = ['sarvam', 'groq', 'openai', 'hinglish'];
+const MAX_R2_UPLOAD_PARTS = 10000;
 
 // ── List available transcription providers ──
 export const getTranscriptionProviders = (_req, res) => {
@@ -23,7 +34,7 @@ export const getTranscriptionProviders = (_req, res) => {
     },
     {
       id: 'groq',
-      label: 'Fastest Engine (beta testing)',
+      label: 'Fastest Engine (experimental)',
       emoji: '⚡',
       hasKey: Boolean(process.env.GROQ_API_KEY),
       languages: ['en', 'hi', 'hinglish', 'hindi', 'english', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh'],
@@ -71,6 +82,112 @@ export const getUploadSignature = (req, res, next) => {
   }
 };
 
+// ── Direct browser-to-R2 multipart upload ─────────────
+export const createR2MultipartUpload = async (req, res, next) => {
+  try {
+    const { fileName, mimeType, sizeBytes } = req.body || {};
+
+    if (!fileName) {
+      return res.status(400).json({ success: false, message: 'fileName is required' });
+    }
+
+    const parsedSize = parseInt(sizeBytes || '0', 10);
+    if (!Number.isFinite(parsedSize) || parsedSize <= 0) {
+      return res.status(400).json({ success: false, message: 'sizeBytes is required' });
+    }
+
+    const upload = await createOriginalMultipartUpload({
+      originalName: fileName,
+      mimeType: mimeType || 'video/mp4',
+    });
+
+    res.json({ success: true, ...upload });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getR2MultipartPartUrl = async (req, res, next) => {
+  try {
+    const { key, uploadId, partNumber } = req.body || {};
+    const parsedPartNumber = Number(partNumber);
+
+    if (!key || !uploadId || !Number.isInteger(parsedPartNumber) || parsedPartNumber < 1 || parsedPartNumber > MAX_R2_UPLOAD_PARTS) {
+      return res.status(400).json({ success: false, message: 'Invalid multipart upload part request' });
+    }
+
+    const url = await getOriginalUploadPartUrl({
+      key,
+      uploadId,
+      partNumber: parsedPartNumber,
+    });
+
+    res.json({ success: true, url });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const completeR2MultipartUpload = async (req, res, next) => {
+  try {
+    const {
+      key,
+      uploadId,
+      parts,
+      title,
+      language: rawLang,
+      provider: rawProvider,
+      sizeBytes,
+    } = req.body || {};
+
+    if (!key || !uploadId || !Array.isArray(parts) || parts.length === 0) {
+      return res.status(400).json({ success: false, message: 'Missing multipart upload completion details' });
+    }
+
+    const language = VALID_LANGUAGES.includes(rawLang) ? rawLang : 'hinglish';
+    const provider = VALID_PROVIDERS.includes(rawProvider) ? rawProvider : (process.env.DEFAULT_TRANSCRIBER || 'sarvam');
+    const r2Result = await completeOriginalMultipartUpload({ key, uploadId, parts });
+
+    const video = await Video.create({
+      userId: req.user._id,
+      title: title || 'Untitled Video',
+      language,
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key,
+      sizeBytes: parseInt(sizeBytes || '0', 10),
+      status: 'queued',
+    });
+
+    await videoQueue.add('process-video', {
+      videoId: video._id.toString(),
+      originalUrl: r2Result.url,
+      originalPublicId: r2Result.key,
+      language,
+      provider,
+      email: req.user.email,
+    });
+
+    await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
+    res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const abortR2MultipartUpload = async (req, res, next) => {
+  try {
+    const { key, uploadId } = req.body || {};
+    await abortOriginalMultipartUpload({ key, uploadId });
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── Register video after direct Cloudinary upload ─────
 export const registerVideo = async (req, res, next) => {
   try {
@@ -99,9 +216,14 @@ export const registerVideo = async (req, res, next) => {
       originalPublicId: cloudinaryPublicId,
       language,
       provider,
+      email: req.user.email,
     });
 
     await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -147,6 +269,7 @@ export const uploadLocalVideo = async (req, res, next) => {
       originalPublicId: r2Result.key,
       language,
       provider,
+      email: req.user.email,
     });
 
     // 4. Delete the local temporary file
@@ -158,6 +281,10 @@ export const uploadLocalVideo = async (req, res, next) => {
     }
 
     await incrementVideoUsage(req.user.email);
+    recordEvent({
+      email: req.user.email, type: 'upload', plan: req.betaUser?.tier, videoId: video._id,
+      sizeBytes: video.sizeBytes, durationSec: req.videoDurationSec ?? null, detail: { language, provider },
+    });
     res.status(201).json({ success: true, video: serializeVideoForClient(req, video) });
   } catch (err) {
     next(err);
@@ -171,18 +298,23 @@ export const listVideos = async (req, res, next) => {
     const limit = Math.min(50, parseInt(req.query.limit) || 20);
     const skip = (page - 1) * limit;
 
-    const [videos, total] = await Promise.all([
+    const [videos, total, account] = await Promise.all([
       Video.find({ userId: req.user._id })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Video.countDocuments({ userId: req.user._id }),
+      BetaUser.findOne({ email: req.user.email }, { 'limits.projectRetentionDays': 1 }).lean(),
     ]);
+    const retentionDays = account?.limits?.projectRetentionDays;
 
     res.json({
       success: true,
-      videos: videos.map((video) => serializeVideoForClient(req, video)),
+      videos: videos.map((video) => ({
+        ...serializeVideoForClient(req, video),
+        expiresAt: projectExpiresAt(video.createdAt, retentionDays),
+      })),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (err) {
@@ -289,6 +421,13 @@ export const retranscribeVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
+    // Re-transcribing runs the engine again, so it counts against the plan too.
+    const blocked = transcriptionBlockReason(req.betaUser, video.durationSec ?? null);
+    if (blocked) {
+      recordEvent({ email: req.user.email, type: 'limit.blocked', plan: req.betaUser?.tier, videoId: video._id, durationSec: video.durationSec ?? null, detail: { limit: 'transcription', reason: blocked, on: 'retranscribe' } });
+      return res.status(403).json({ success: false, code: 'PLAN_LIMIT', message: blocked });
+    }
+
     const { language, provider: rawProvider } = req.body || {};
     const chosenLanguage = VALID_LANGUAGES.includes(language)
       ? language
@@ -310,6 +449,7 @@ export const retranscribeVideo = async (req, res, next) => {
     });
 
     await videoQueue.add('process-video', {
+      email: req.user.email,
       videoId: video._id.toString(),
       originalUrl: video.originalUrl,
       originalPublicId: video.originalPublicId,
@@ -322,6 +462,11 @@ export const retranscribeVideo = async (req, res, next) => {
       previewPublicId: video.previewPublicId || null,
     });
 
+    recordEvent({
+      email: req.user.email, type: 'retranscribe', plan: req.betaUser?.tier, videoId: video._id,
+      durationSec: video.durationSec ?? null, detail: { language: chosenLanguage, provider: chosenProvider },
+    });
+
     res.json({
       success: true,
       message: `Re-transcription queued (provider: ${chosenProvider}, language: ${chosenLanguage})`,
@@ -332,98 +477,33 @@ export const retranscribeVideo = async (req, res, next) => {
 };
 
 // ── Re-group captions without re-transcribing ──────────
-// Pulls stored word timestamps from captionsJson, runs them through
-// the smart grouper, and saves the new blocks back.
-
-const _MAX_W = 6, _MIN_W = 2, _MAX_DUR = 3.5, _MAX_CH = 42, _PAUSE = 0.35, _SOFT = 0.15;
-
-const _NO_BREAK = new Set([
-  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
-  'to', 'for', 'in', 'on', 'at', 'by', 'of', 'with', 'from', 'into', 'onto', 'upon', 'about', 'between',
-  'through', 'during', 'before', 'after', 'above', 'below',
-  'and', 'but', 'or', 'nor', 'so', 'yet',
-  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
-  'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must',
-  'ka', 'ki', 'ke', 'ko', 'se', 'me', 'ne', 'pe', 'hai', 'hain', 'tha', 'thi', 'the',
-  'ye', 'wo', 'jo', 'kya', 'kab', 'kaise', 'aur', 'ya', 'par', 'lekin', 'magar',
-  'ek', 'nahi', 'na', 'mat', 'toh', 'bhi', 'hi', 'sirf',
-]);
-
-const _regroup = (words) => {
-  if (!words || !words.length) return [];
-  const SE = /[.!?।॥]+$/;
-  const CB = /[,;:—–]+$/;
-  const blocks = [];
-  let g = [], gc = 0;
-  const flush = () => {
-    if (!g.length) return;
-    blocks.push({
-      id: `block_${blocks.length}`, start: g[0].start, end: g[g.length - 1].end,
-      text: g.map(w => w.word).join(' ').trim(), words: g.map((w, i) => ({ ...w, index: i }))
-    });
-    g = []; gc = 0;
-  };
-  for (let i = 0; i < words.length; i++) {
-    const wt = String(words[i].word || '').trim();
-    if (!wt) continue;
-    const n = { word: wt, start: Number(words[i].start) || 0, end: Number(words[i].end) || 0 };
-    g.push(n); gc += wt.length + 1;
-    const nx = words[i + 1];
-    const gap = nx ? Math.max(0, nx.start - n.end) : 999;
-    const dur = n.end - g[0].start;
-    const wl = wt.toLowerCase().replace(/[.,!?;:।॥—–]+$/, '');
-    if (g.length >= _MAX_W || dur >= _MAX_DUR || gc >= _MAX_CH) { flush(); continue; }
-    if (g.length < _MIN_W || _NO_BREAK.has(wl)) continue;
-    if (SE.test(wt)) { flush(); continue; }
-    if (gap >= _PAUSE) { flush(); continue; }
-    if (CB.test(wt) && g.length >= 3) { flush(); continue; }
-    if (g.length >= 4 && gap >= _SOFT) { flush(); continue; }
-  }
-  flush();
-  const merged = [];
-  for (const b of blocks) {
-    const prev = merged[merged.length - 1];
-    if (b.words.length === 1 && prev && prev.words.length < _MAX_W && (b.end - prev.start) < _MAX_DUR) {
-      prev.words.push({ ...b.words[0], index: prev.words.length });
-      prev.text = prev.words.map(w => w.word).join(' ');
-      prev.end = b.end;
-    } else { merged.push({ ...b }); }
-  }
-  return merged;
-};
-
-const _toSrt = (caps) => {
-  const t = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')},${String(Math.round((s % 1) * 1000)).padStart(3, '0')}`;
-  return caps.map((c, i) => `${i + 1}\n${t(c.start)} --> ${t(c.end)}\n${c.text}`).join('\n\n');
-};
+// Loads the project the way the editor does (fromStored), regroups its
+// words for the project's template, and saves the new captions back.
 
 export const regroupCaptions = async (req, res, next) => {
   try {
     const video = await Video.findOne({ _id: req.params.id, userId: req.user._id });
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
-    const existingBlocks = video.captionsJson;
-    if (!Array.isArray(existingBlocks) || !existingBlocks.length) {
+    const { captions, style, source } = fromStored(video);
+    if (source !== 'captions') {
       return res.status(400).json({ success: false, message: 'No word-level data. Re-transcribe this video first.' });
     }
-
-    const allWords = [];
-    for (const block of existingBlocks) {
-      if (Array.isArray(block.words)) allWords.push(...block.words);
-    }
-    if (!allWords.length) {
+    const wordCount = captions.reduce((n, c) => n + (c.words?.length || 0), 0);
+    if (!wordCount) {
       return res.status(400).json({ success: false, message: 'Existing captions have no word-level timestamps to regroup.' });
     }
 
-    allWords.sort((a, b) => a.start - b.start);
-    const newBlocks = _regroup(allWords);
-    const newSrt = _toSrt(newBlocks);
+    // The template's grouping is the default; explicit options win.
+    const newCaptions = regroupDocument(captions, { ...groupingFor(style), ...(req.body?.options || {}) });
+    const newSrt = captionsToSrt(newCaptions);
 
     await redisConnection.del(`video:${video._id}:${req.user._id}`);
-    await video.updateOne({ captionsJson: newBlocks, subtitleSrt: newSrt });
+    await video.updateOne({ captionsJson: newCaptions, subtitleSrt: newSrt });
 
-    console.log(`[REGROUP] ${req.params.id}: ${allWords.length} words → ${newBlocks.length} blocks`);
-    res.json({ success: true, blockCount: newBlocks.length, captions: newBlocks });
+    console.log(`[REGROUP] ${req.params.id}: ${wordCount} words → ${newCaptions.length} captions`);
+    // blockCount is the response's existing name; clients read it.
+    res.json({ success: true, blockCount: newCaptions.length, captions: newCaptions });
   } catch (err) {
     next(err);
   }
@@ -454,31 +534,12 @@ export const deleteVideo = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    // Clean up local temp files if they still exist (legacy)
-    if (video.originalUrl && fs.existsSync(video.originalUrl)) {
-      try { fs.unlinkSync(video.originalUrl); } catch { /* best-effort */ }
-    }
+    recordEvent({
+      email: req.user.email, type: 'delete', videoId: video._id,
+      sizeBytes: video.sizeBytes || 0, durationSec: video.durationSec ?? null, detail: { title: video.title },
+    });
 
-    // Clean up all cloud assets physically residing in Cloudflare R2
-    const keysToPurge = [
-      video.originalPublicId,
-      video.outputPublicId,
-      video.audioPublicId,
-      video.previewPublicId,
-    ].filter(Boolean);
-
-    for (const key of keysToPurge) {
-      try {
-        const { deleteFromR2 } = await import('../config/r2.js');
-        await deleteFromR2(key);
-        console.log(`🗑️ Deleted asset from R2: ${key}`);
-      } catch (err) {
-        console.warn(`⚠️ Failed to delete R2 asset ${key}:`, err.message);
-      }
-    }
-
-    // Clean up cache
-    await redisConnection.del(`video:${video._id}:${req.user._id}`);
+    await purgeVideoAssets(video);
 
     res.json({ success: true, message: 'Video deleted along with cloud assets' });
   } catch (err) {

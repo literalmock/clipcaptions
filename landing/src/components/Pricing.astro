@@ -1,164 +1,86 @@
 ---
-const differentiators = [
-  {
-    icon: '🇮🇳',
-    title: 'Built for Indian Creators',
-    desc: 'Native Hinglish transcription. Not an afterthought — it\'s our core use case.',
-  },
-  {
-    icon: '🔁',
-    title: 'Real Editing, Not Just Auto-Subs',
-    desc: 'Every word is clickable and editable. Fix mistakes, adjust timing, regroup captions — all in one place.',
-  },
-  {
-    icon: '⚡',
-    title: 'Preview = Export',
-    desc: 'What you see in the caption editor is exactly what gets burned into your exported video. No surprises.',
-  },
-  {
-    icon: '🎬',
-    title: 'Optimized for Short-Form',
-    desc: 'Designed specifically for Reels, Shorts, and TikToks — not an afterthought for a long-form transcription tool.',
-  },
-];
+import ScrollLit from './ScrollLit.astro';
+import { plans, SIGNUP_URL } from '../data/site';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+export interface Props {
+  /** On the /pricing page the H1 sits above this section, so the link back to it is hidden. */
+  standalone?: boolean;
+}
+const { standalone = false } = Astro.props;
+const c = t.pricing;
+const copy = { free: c.free, editor: c.editor, creator: c.creator } as const;
 ---
-
-<section id="why-us" style="padding: 80px 0 120px; position: relative;">
-  <style>
-    .why-container {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-    .why-inner {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 80px;
-      align-items: center;
-    }
-    @media (max-width: 768px) {
-      .why-inner { grid-template-columns: 1fr; gap: 48px; }
-    }
-    .why-left-title {
-      font-size: clamp(28px, 4vw, 44px);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.15;
-      color: var(--text-primary);
-      margin-bottom: 16px;
-    }
-    .why-left-sub {
-      font-size: 15.5px;
-      color: var(--text-secondary);
-      line-height: 1.7;
-      margin-bottom: 32px;
-    }
-    .why-stat-row {
-      display: flex;
-      gap: 32px;
-    }
-    .why-stat {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .why-stat-num {
-      font-size: 30px;
-      font-weight: 900;
-      letter-spacing: -0.04em;
-      background: var(--gradient-primary);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .why-stat-label {
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-
-    .why-items {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .why-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 16px;
-      padding: 20px 22px;
-      border-radius: var(--radius-md);
-      background: var(--surface);
-      border: 1px solid var(--border-subtle);
-      transition: all var(--transition-normal);
-      cursor: default;
-    }
-    .why-item:hover {
-      background: var(--surface-hover);
-      border-color: rgba(108,92,231,0.25);
-      transform: translateX(4px);
-    }
-    .why-item-icon {
-      font-size: 22px;
-      flex-shrink: 0;
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      background: var(--surface-elevated);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .why-item-title {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 4px;
-      letter-spacing: -0.01em;
-    }
-    .why-item-desc {
-      font-size: 13.5px;
-      color: var(--text-secondary);
-      line-height: 1.6;
-    }
-  </style>
-
-  <div class="why-container">
-    <div class="why-inner">
-      <!-- Left: text -->
-      <div class="reveal">
-        <div class="section-label">Why Clip Captions</div>
-        <h2 class="why-left-title">
-          Not just another<br>
-          <span class="gradient-text">subtitle tool</span>
-        </h2>
-        <p class="why-left-sub">
-          Most caption tools export SRT files and call it done. We built a full
-          end-to-end workflow — from upload to styled, exported, ready-to-post video.
-        </p>
-        <div class="why-stat-row">
-          <div class="why-stat">
-            <span class="why-stat-num">5 min</span>
-            <span class="why-stat-label">Average time to export</span>
-          </div>
-          <div class="why-stat">
-            <span class="why-stat-num">95%+</span>
-            <span class="why-stat-label">Hinglish accuracy</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right: items -->
-      <div class="why-items stagger reveal">
-        {differentiators.map(d => (
-          <div class="why-item">
-            <div class="why-item-icon">{d.icon}</div>
-            <div>
-              <div class="why-item-title">{d.title}</div>
-              <div class="why-item-desc">{d.desc}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+<section id="pricing" class="section has-atmos">
+  <div class="atmos atmos-no-grid" style="--atmos-x: 50%; --atmos-y: 60%;" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="head reveal">
+      <ScrollLit text={c.h2} class="h-section" />
+      <p class="lede">{c.lede}</p>
     </div>
+
+    <div class="plans stagger">
+      {plans.map((p) => {
+        const id = p.name.toLowerCase() as keyof typeof copy;
+        const pc = copy[id];
+        return (
+          <article class:list={['card', 'plan', { popular: p.popular }]}>
+            <div class="plan-head">
+              <h3 class="pname">{p.name}</h3>
+              {p.comingSoon ? <span class="pill pill-quiet">{c.comingSoon}</span> : p.popular && <span class="pill pill-white">{c.startHere}</span>}
+            </div>
+            <div class="price-row">
+              <p class="price">{p.price}</p>
+              {p.was && <s class="was" aria-label={fill(c.was, { price: p.was })}>{p.was}</s>}
+              <span class="note">{p.comingSoon || p.priceValue !== '0' ? c.paidNote : c.freeNote}</span>
+            </div>
+            <ul class="pfeat">
+              {pc.features.map((f) => (
+                <li>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+            {p.comingSoon
+              ? <span class="btn btn-ghost is-soon" aria-disabled="true">{c.comingSoon}</span>
+              : <a href={SIGNUP_URL} class:list={['btn', p.popular ? 'btn-primary' : 'btn-ghost']}>{'cta' in pc ? pc.cta : p.cta}</a>}
+          </article>
+        );
+      })}
+    </div>
+
+    {!standalone && <p class="more reveal"><a href={lp('/pricing')}>{c.more}</a></p>}
   </div>
 </section>
+
+<style>
+  #pricing { border-top: 1px solid var(--cc-line); }
+  .head { max-width: 640px; margin-bottom: 32px; }
+  .head .lede { margin-top: 12px; }
+  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+  .plan { position: relative; padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+  .plan.popular { border-color: var(--cc-line-strong); }
+  .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pname { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .price-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .price { font-size: 36px; line-height: 42px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .was { font-size: 15px; color: var(--cc-text-muted); font-variant-numeric: tabular-nums; }
+  .note { font-size: 15px; color: var(--cc-text-muted); }
+  .pfeat { list-style: none; display: grid; gap: 8px; align-content: start; padding-top: 8px; margin-bottom: 16px; flex: 1; }
+  .pfeat li { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; color: var(--cc-text-muted); }
+  .pfeat svg { flex: none; color: var(--cc-text-muted); }
+  .popular .pfeat svg { color: var(--cc-text); }
+  .plan .btn { width: 100%; }
+  .is-soon { cursor: not-allowed; color: var(--cc-text-muted); opacity: 0.6; }
+  .is-soon:hover { background: transparent; border-color: var(--cc-line); }
+  .more { margin-top: 32px; }
+  .more a { font-size: 16px; font-weight: 700; color: var(--cc-text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+  .more a:hover { color: var(--cc-text); text-decoration-color: currentColor; }
+  @media (max-width: 1023px) {
+    .plans { grid-template-columns: 1fr; max-width: 520px; }
+    .plan { padding: 28px; }
+  }
+</style>

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "clayzo-animation-authoring": {
+      "source": "clayzo/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/clayzo-animation-authoring/SKILL.md",
+      "computedHash": "a479161934b4edb4e47ed2316b6512913fbd3c54eda1ec0dd4d7e9af832fe89b"
+    },
+    "clayzo-animation-shipping": {
+      "source": "clayzo/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/clayzo-animation-shipping/SKILL.md",
+      "computedHash": "91e7510bd57a7f0e9fa93b817c59b520ef930d18fd02f486935e4b3af8dc982a"
+    }
+  }
+}

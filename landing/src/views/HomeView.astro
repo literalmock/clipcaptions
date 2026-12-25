@@ -1,0 +1,44 @@
+---
+// The homepage, shared by / and /<lang>. Text comes from src/i18n/<lang>.ts.
+import '../styles/global.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Hero from '../components/Hero.astro';
+import Showcase from '../components/Showcase.astro';
+import HowItWorks from '../components/HowItWorks.astro';
+import Hinglish from '../components/Hinglish.astro';
+import Pricing from '../components/Pricing.astro';
+import Roadmap from '../components/Roadmap.astro';
+import EditorDemo from '../components/EditorDemo.astro';
+import FAQ from '../components/FAQ.astro';
+import EarlyAccess from '../components/EarlyAccess.astro';
+import Footer from '../components/Footer.astro';
+import { organization, website, softwareApplication, faqPage } from '../data/schema';
+import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
+import { htmlLang } from '../i18n/ui';
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+const lp = useTranslatedPath(lang);
+const faqItems = t.faq.home.map((id) => t.faq.items[id as keyof typeof t.faq.items]);
+---
+
+<BaseLayout
+  title={t.meta.home.title}
+  description={t.meta.home.description}
+  path="/"
+  jsonLd={[organization(), website(htmlLang[lang]), softwareApplication(t.meta.home.description), faqPage(faqItems)]}
+>
+  <Header />
+  <main>
+    <Hero />
+    <Showcase />
+    <HowItWorks />
+    {lang === 'en' && <EditorDemo />}
+    {t.hinglish.show && <Hinglish />}
+    {lang === 'en' && <Roadmap />}
+    <Pricing />
+    <FAQ />
+    <EarlyAccess />
+  </main>
+  <Footer />
+</BaseLayout>
