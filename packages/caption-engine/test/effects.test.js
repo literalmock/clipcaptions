@@ -639,7 +639,7 @@ test('fit width is off by default; lines keep the font size', () => {
   assert.equal(resolveStyle({ template: 'classic' }).layout.fitWidth, 0);
 });
 
-test('with fit width each line grows to span the caption width, one word per line', () => {
+test('with fit width each line grows with the font size, short words more than long ones, one word per line', () => {
   const style = { ...plain, fontSize: 40, wordsPerLine: 1, maxWidth: 0.8 };
   const fitted = resolveStyle({ ...style });
   const sized = (s) => {
@@ -650,19 +650,41 @@ test('with fit width each line grows to span the caption width, one word per lin
   const before = sized(style);
   // Fit width through the template, which turns it on.
   const after = sized({ template: 'headline', dropShadow: false });
-  const maxW = W * resolveStyle({ template: 'headline' }).layout.maxWidth;
-  // The drawn letters (not the box, which leaves room for the shadow).
-  const ink = render({ template: 'headline', dropShadow: false }, FROM_TO, 1.5);
-  let x0 = W, x1 = 0;
-  for (let i = 0; i < ink.length; i += 4) if (ink[i + 3] > 128) { const x = (i / 4) % W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
-  assert.ok(x1 - x0 > maxW * 0.85 && x1 - x0 <= maxW + 4, `fills the width: ${x1 - x0} of ${maxW}`);
+  const tpl = resolveStyle({ template: 'headline' });
+  const maxW = W * tpl.layout.maxWidth;
+  const inkSpan = (data) => {
+    let x0 = W, x1 = 0, y0 = H, y1 = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 128) {
+      const x = (i / 4) % W, y = Math.floor(i / 4 / W);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    return { w: x1 - x0, h: y1 - y0 };
+  };
+  const data = render({ template: 'headline', dropShadow: false }, FROM_TO, 1.5);
+  const ink = inkSpan(data);
+  assert.ok(ink.w <= maxW + 4, `never wider than the caption width: ${ink.w} of ${maxW}`);
   assert.ok(after.h > before.h * 1.5, 'and grows tall');
   assert.ok(fitted.layout.fitWidth === 0);
-  // Both lines are wide: the short word was scaled up more than the long one.
-  const data = render({ template: 'headline', dropShadow: false }, FROM_TO, 1.5);
+  // A line grows to at most fitWidth times the font size: no word towers over the frame.
   const rows = inkBands(data);
   assert.equal(rows.length, 2, `two lines: ${JSON.stringify(rows)}`);
+  const px = H / 1000;
+  for (const r of rows) assert.ok(r.h < tpl.font.size * tpl.layout.fitWidth * px, `line height ${r.h} within ${tpl.layout.fitWidth}x the font size`);
+  // Both lines are wide: the short word was scaled up more than the long one.
   assert.ok(rows[0].h > rows[1].h, 'short word drawn bigger than the long one');
+  // The size setting drives the result: smaller text draws smaller lines.
+  const small = inkSpan(render({ template: 'headline', dropShadow: false, fontSize: Math.round(tpl.font.size * 0.6) }, FROM_TO, 1.5));
+  assert.ok(small.h < ink.h * 0.75 && small.w < ink.w * 0.75, `smaller size, smaller headline: ${JSON.stringify(small)} vs ${JSON.stringify(ink)}`);
+});
+
+test('the reported box contains the typewriter cursor past the last letter', () => {
+  const ONE = [{ id: 'c', start: 0, end: 2, text: 'hum bulky', words: [{ word: 'hum', start: 0, end: 0.5 }, { word: 'bulky', start: 0.5, end: 2 }] }];
+  const canvas = canvasLib.createCanvas(W, H), ctx = canvas.getContext('2d');
+  const [box] = new CaptionRenderer().renderFrame(ctx, { captions: ONE, style: { template: 'typecast', dropShadow: false } }, 1.99, makeViewport(W, H));
+  const data = ctx.getImageData(0, 0, W, H).data;
+  let x1 = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 40) x1 = Math.max(x1, (i / 4) % W);
+  assert.ok(box.x + box.w >= x1, `box right ${box.x + box.w} reaches the cursor at ${x1}`);
 });
 
 test('typecast finishes typing a caption before it ends and keeps the previous line above, dimmed', () => {
@@ -671,9 +693,9 @@ test('typecast finishes typing a caption before it ends and keeps the previous l
   const a = { id: 'a', start: 0, end: 1.2, text: 'make every word count', words: words(0, ['make', 'every', 'word', 'count']) };
   const b = { id: 'b', start: 1.2, end: 2.4, text: 'with steady typing', words: words(1.2, ['with', 'steady', 'typing']) };
   const scene = { captions: [a, b], style: { template: 'typecast' } };
-  const frame = (t) => {
+  const frame = (t, sc = scene) => {
     const c = canvasLib.createCanvas(W, H), ctx = c.getContext('2d');
-    const bounds = new CaptionRenderer().renderFrame(ctx, scene, t, makeViewport(W, H));
+    const bounds = new CaptionRenderer().renderFrame(ctx, sc, t, makeViewport(W, H));
     return { data: ctx.getImageData(0, 0, W, H).data, bounds };
   };
   const inkRows = (data) => {
@@ -688,9 +710,12 @@ test('typecast finishes typing a caption before it ends and keeps the previous l
   const early = opaque(frame(1.08).data); assert.ok(Math.abs(early - done) / done < 0.03, `line complete at 90% of the caption: ${early} vs ${done}`);
   // In the second caption, the first one is still drawn above it.
   const { data, bounds } = frame(1.9);
-  const top = bounds[0].y;
+  // Where the second caption starts when it is drawn on its own.
+  const top = frame(1.9, { ...scene, captions: [b] }).bounds[0].y;
   const above = [...inkRows(data)].filter((y) => y < top - 2);
   assert.ok(above.length > 10, `previous line drawn above (${above.length} rows)`);
+  // The reported box covers the previous line too, so the editor's handles frame both.
+  assert.ok(bounds[0].y <= Math.min(...above) + 1, `box covers the previous line: ${bounds[0].y} vs ${Math.min(...above)}`);
   // ...dimmed: none of it is fully opaque.
   // (text over its own shadow stacks a little, so a few pixels may be denser)
   let strong = 0, ink = 0;

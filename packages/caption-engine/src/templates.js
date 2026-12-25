@@ -43,6 +43,9 @@ export const BASE_STYLE = {
     // Stack layout: scale each line on its own to span the line width, up
     // to this many times the font size (0 = off).
     fitWidth: 0,
+    // ...towards a line this many times the font size wide, capped at the
+    // line width (0 = the full line width).
+    fitSpan: 0,
     // Hero layout: lines of upcoming words shown faded below the hero word
     // (0 = none), the size of all context words (null = font size) and their
     // opacity (null = 0.88 for the nearest line, 0.52 further out).
@@ -484,7 +487,7 @@ export const TEMPLATES = {
 
 
   // Magazine headline: one or two words at a time in a tall serif, each line
-  // grown to span the frame, stacked tight in red.
+  // grown towards a common width (up to 2.6 times the font size), stacked tight in red.
   headline: {
     id: 'headline',
     name: 'Headline',
@@ -493,7 +496,7 @@ export const TEMPLATES = {
     font: { family: 'Instrument Serif', weight: 400, size: 70, letterSpacing: -2, lineHeight: 0.86 },
     color: '#F2462E',
     shadow: { color: 'rgba(0,0,0,0.25)', blur: 12, x: 0, y: 3 },
-    layout: { maxWidth: 0.9, maxLines: 2, wordsPerLine: 1, fitWidth: 4.5, wordSpacing: 0.2 },
+    layout: { maxWidth: 0.9, maxLines: 2, wordsPerLine: 1, fitWidth: 2.6, fitSpan: 4.2, wordSpacing: 0.2 },
     position: { preset: 'top', x: 0.5, y: 0.2 },
     highlight: { mode: 'none' },
     animation: {

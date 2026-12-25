@@ -128,10 +128,19 @@ export function layoutStack(measurer, caption, style, viewport) {
 
   const scaleRatio = fontSize / style.font.size;
   const lineHeight = fontSize * style.font.lineHeight;
-  // Fit width: each line is scaled on its own to span the line width, at
-  // most fitWidth times the font size. Off (0) every line has the font size.
+  // Fit width: each line is scaled on its own towards a target width of
+  // fitSpan times the font size, at most fitWidth times the font size and
+  // never past the line width. The target follows the font size, so making
+  // the text bigger or smaller scales every line with it. A line already
+  // wider than the target keeps the font size. Off (0) every line has the
+  // font size.
   const fit = style.layout.fitWidth;
-  const lineScale = m.lines.map((line) => (fit > 0 ? Math.min(fit, maxLineW / lineWidth(line, m.spacing)) : 1));
+  const span = style.layout.fitSpan > 0 ? Math.min(maxLineW, style.layout.fitSpan * fontSize) : maxLineW;
+  const lineScale = m.lines.map((line) => {
+    if (!(fit > 0)) return 1;
+    const lw = lineWidth(line, m.spacing);
+    return Math.min(fit, maxLineW / lw, Math.max(1, span / lw));
+  });
   const contentW = fit > 0 ? Math.max(...m.lines.map((line, li) => lineWidth(line, m.spacing) * lineScale[li])) : m.widest;
   const contentH = lineScale.reduce((h, k) => h + lineHeight * k, 0);
   const boxW = contentW + boxPad.left + boxPad.right;

@@ -246,8 +246,11 @@ export class CaptionRenderer {
     ctx.miterLimit = 2;
     for (const { caption, end } of visible) {
       const style = caption.style ? resolveStyle(scene.style, caption.style) : globalStyle;
-      const b = this.drawCaption(ctx, caption, style, t, viewport, end);
-      if (b && style.layout.previousLine > 0) this.drawPreviousLine(ctx, scene, captions, caption, style, b, t, viewport);
+      let b = this.drawCaption(ctx, caption, style, t, viewport, end);
+      // The dimmed previous line is part of what this caption paints, so the
+      // handles (and the worker's overlay band) cover it too.
+      const prevBox = b && style.layout.previousLine > 0 ? this.drawPreviousLine(ctx, scene, captions, caption, style, b, t, viewport) : null;
+      if (prevBox) b = unionBox(b, prevBox);
       if (b) bounds.push({ id: caption.id, x: b.x * viewport.scale, y: b.y * viewport.scale, w: b.w * viewport.scale, h: b.h * viewport.scale });
     }
     ctx.restore();
@@ -258,14 +261,14 @@ export class CaptionRenderer {
   drawPreviousLine(ctx, scene, captions, caption, style, box, t, viewport) {
     const k = captions.indexOf(caption);
     const prev = k > 0 ? captions[k - 1] : null;
-    if (!prev || caption.start - prev.end > PREVIOUS_MAX_GAP) return;
+    if (!prev || caption.start - prev.end > PREVIOUS_MAX_GAP) return null;
     const prevStyle = settledStyle(prev.style ? resolveStyle(scene.style, prev.style) : style);
     const layout = this.layoutFor(ctx, prev, prevStyle, viewport, wordsOf(prev).length);
     const painted = this.paintedBox(layout, prevStyle);
-    if (!painted) return;
+    if (!painted) return null;
     const gap = layout.lineHeight * 0.12;
     const dy = box.y - gap - (painted.y + painted.h);
-    if (painted.y + dy < viewport.refHeight * 0.01) return; // no room above
+    if (painted.y + dy < viewport.refHeight * 0.01) return null; // no room above
     // It slides up out of the way as the new line starts typing.
     const k01 = clamp((t - caption.start) / PREVIOUS_SLIDE, 0, 1);
     const slide = 1 - Math.pow(1 - k01, 3);
@@ -274,6 +277,7 @@ export class CaptionRenderer {
     ctx.translate(0, dy * slide);
     this.drawCaption(ctx, prev, prevStyle, prev.end, viewport, prev.end + 1);
     ctx.restore();
+    return { ...painted, y: painted.y + dy * slide };
   }
 
   /**
@@ -311,9 +315,13 @@ export class CaptionRenderer {
     // A scaled word grows about its own centre, so it reaches half the growth
     // each way.
     const g = (look * pulse - 1) / 2;
+    // A typewriter's block cursor sits just past the last typed letter, so it
+    // reaches one block (about an 'M') beyond the end of each word.
+    const wordSpec = style.animation?.word || {};
+    const cursorReach = wordSpec.cursor && wordSpec.in === 'typewriter' && wordSpec.level === 'char' ? 0.75 : 0;
     let x0 = box.x, y0 = box.y, x1 = box.x + box.w, y1 = box.y + box.h;
     for (const w of layout.words) {
-      const half = w.fontSize / 2;
+      const half = w.fontSize * Math.max(1, cursorReach ? (wordSpec.cursor.height || 0.92) : 1) / 2;
       const sx = w.fontSize * shake;
       // Extrusion pushes a copy of the word out along its angle, grown with
       // the word.
@@ -323,7 +331,7 @@ export class CaptionRenderer {
       const ex0 = Math.min(0, ex.dx) - neon, ex1 = Math.max(0, ex.dx) + neon;
       const ey0 = Math.min(0, ex.dy) - neon, ey1 = Math.max(0, ex.dy) + neon;
       x0 = Math.min(x0, w.x - px - w.w * g - sx + ex0);
-      x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx + ex1);
+      x1 = Math.max(x1, w.x + w.w + px + w.w * g + sx + ex1 + w.fontSize * cursorReach + (cursorReach ? layout.letterSpacing : 0));
       y0 = Math.min(y0, w.y - half - py - w.fontSize * g + ey0);
       y1 = Math.max(y1, w.y + half + py + w.fontSize * g + ey1);
     }
@@ -733,4 +741,9 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + rad);
   ctx.arcTo(x, y, x + rad, y, rad);
   ctx.closePath();
+}
+
+function unionBox(a, b) {
+  const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+  return { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0 };
 }
