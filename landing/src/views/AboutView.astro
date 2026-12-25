@@ -1,6 +1,6 @@
 ---
 import PageShell from '../components/PageShell.astro';
-import { APP_URL, COMPANY, SITE } from '../data/site';
+import { SIGNUP_URL, COMPANY, SITE } from '../data/site';
 import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 import { htmlLang } from '../i18n/ui';
 const lang = getLangFromUrl(Astro.url);
@@ -9,7 +9,7 @@ const lp = useTranslatedPath(lang);
 const a = t.about;
 const vars = {
   privacy: '/privacy', pricing: lp('/pricing'), contact: lp('/contact'),
-  signup: `${APP_URL}/signup`, email: COMPANY.email,
+  signup: SIGNUP_URL, email: COMPANY.email,
 };
 const aboutPage = {
   '@context': 'https://schema.org',

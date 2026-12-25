@@ -72,7 +72,7 @@ const captionFontsBuild = () => ({
 });
 
 export default defineConfig({
-  site: 'https://clipcaptions.video',
+  site: 'https://landing.clipcaptions.video',
   // One URL per page: /pricing, never /pricing/ (Vercel cleanUrls serves pricing.html there).
   trailingSlash: 'never',
   build: { format: 'file' },

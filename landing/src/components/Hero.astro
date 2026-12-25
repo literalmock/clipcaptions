@@ -5,6 +5,7 @@
 // sample toggle) underneath. With real exports listed in src/data/showcase.ts
 // the frame plays them one after another like stories instead: progress bars
 // on top, the template's name, a sound toggle. The switcher is hidden.
+import { SIGNUP_URL } from '../data/site';
 import ScrollLit from './ScrollLit.astro';
 import { reelsFor } from '../data/showcase';
 import { demoClips } from '../data/demoClips';
@@ -13,7 +14,6 @@ import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18
 const lang = getLangFromUrl(Astro.url);
 const t = useTranslations(lang);
 const lp = useTranslatedPath(lang);
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.clipcaptions.video';
 const c = t.hero;
 const reels = reelsFor(lang);
 const reel = reels[0];
@@ -43,7 +43,7 @@ const badge = (style: string, set: string) => fill(c.styleBadge, { style }) + (s
         <p class="hero-sub">{c.sub}</p>
         {c.note && <p class="hero-note">{c.note}</p>}
         <div class="hero-act">
-          <a href={`${appUrl}/signup`} class="btn btn-primary btn-lg">{c.cta}</a>
+          <a href={SIGNUP_URL} class="btn btn-primary btn-lg">{c.cta}</a>
           {lang === 'en' && (
             <a href={lp('/#editor')} class="btn btn-ghost btn-lg">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>

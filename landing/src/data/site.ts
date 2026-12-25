@@ -1,7 +1,12 @@
 // Site-wide facts for SEO and links. Free plan limits mirror server/src/config/plans.js.
 
-export const SITE = 'https://clipcaptions.video';
+// Where this site is served. Change it here, in astro.config.mjs and in
+// public/robots.txt when the landing page moves to the root domain.
+export const SITE = 'https://landing.clipcaptions.video';
 export const APP_URL = import.meta.env.PUBLIC_APP_URL || 'https://app.clipcaptions.video';
+// Set PUBLIC_APP_LIVE=true at build time once the app is deployed. Until then
+// sign-up buttons open an early access email and login links are hidden.
+export const APP_LIVE = import.meta.env.PUBLIC_APP_LIVE === 'true';
 // The Express API (server/). Required for the contact form; set PUBLIC_API_URL at build time.
 export const API_URL = import.meta.env.PUBLIC_API_URL || '';
 export const BRAND = 'ClipCaptions';
@@ -24,6 +29,9 @@ export const COMPANY = {
   email: 'hello@clipcaptions.video',
   effective: '12 December 2026',
 };
+
+export const LOGIN_URL = `${APP_URL}/login`;
+export const SIGNUP_URL = APP_LIVE ? `${APP_URL}/signup` : `mailto:${COMPANY.email}?subject=ClipCaptions%20early%20access`;
 
 export const abs = (path: string) => (path === '/' ? `${SITE}/` : `${SITE}${path}`);
 

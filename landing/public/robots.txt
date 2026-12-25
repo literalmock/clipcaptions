@@ -7,4 +7,4 @@ Disallow: /profile
 Disallow: /upload
 Disallow: /api
 
-Sitemap: https://clipcaptions.video/sitemap.xml
+Sitemap: https://landing.clipcaptions.video/sitemap.xml

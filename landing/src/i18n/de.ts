@@ -200,7 +200,7 @@ const de: Dict = {
       watermark: { q: 'Gibt es ein Wasserzeichen?', a: 'Nein. Exporte haben in keinem Plan ein Wasserzeichen.' },
       who: { q: 'Wer kann meine Videos sehen?', a: 'Nur du. Uploads und Exporte sind privat. Wir veröffentlichen sie nicht und nutzen sie nicht für Werbung.' },
       delete: { q: 'Wie lösche ich ein Video oder mein Konto?', a: 'Lösche ein Projekt im Dashboard, dann werden seine Dateien aus unserem Speicher entfernt. Für die Kontolöschung schreib an hello@clipcaptions.video von der Adresse, mit der du dich registriert hast.' },
-      policy: { q: 'Wo finde ich die Datenschutzerklärung?', a: 'Unter clipcaptions.video/privacy (auf Englisch). Dort steht, welche Daten wir erheben, warum, und welche Dienste deine Videos verarbeiten.' },
+      policy: { q: 'Wo finde ich die Datenschutzerklärung?', a: 'Unter landing.clipcaptions.video/privacy (auf Englisch). Dort steht, welche Daten wir erheben, warum, und welche Dienste deine Videos verarbeiten.' },
     },
   },
   about: {

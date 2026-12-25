@@ -4,7 +4,7 @@ Four parts, deployed separately:
 
 | Part | Folder | What it is | Domain |
 |---|---|---|---|
-| Landing | `landing/` | Static Astro site: home, pricing, FAQ, about, contact, legal, error pages | `clipcaptions.video` |
+| Landing | `landing/` | Static Astro site: home, pricing, FAQ, about, contact, legal, error pages | `landing.clipcaptions.video` today, `clipcaptions.video` after section 3 |
 | App | `app/` | Vite + React dashboard and editor | `app.clipcaptions.video` |
 | API | `server/` | Express API, auth (Better Auth), admin API | your API host, e.g. `api.clipcaptions.video` |
 | Worker | `worker/` | BullMQ jobs: transcription and export rendering | no public URL |
@@ -23,6 +23,7 @@ Four parts, deployed separately:
 | Name | Value |
 |---|---|
 | `PUBLIC_APP_URL` | `https://app.clipcaptions.video` |
+| `PUBLIC_APP_LIVE` | `true` once the app is live. Until then sign-up buttons open an email and login links are hidden |
 | `PUBLIC_API_URL` | your API origin, e.g. `https://api.clipcaptions.video` (the contact form posts here) |
 
 ### App (`app/`, build time)
@@ -54,7 +55,10 @@ Four parts, deployed separately:
 1. Deploy the API and worker with the env above. Check `GET /health`.
 2. Deploy the app and attach `app.clipcaptions.video`. Sign in to check auth works.
 3. Deploy the landing and attach `clipcaptions.video`, `www.clipcaptions.video` and `landing.clipcaptions.video`.
-   `landing/vercel.json` then 301s www and landing to the root, and old app paths (`/login`, `/dashboard`, `/editor/*`…) to the app.
+   In the same change, set `PUBLIC_APP_LIVE=true`, switch the site URL back to `https://clipcaptions.video` (`SITE` in
+   `landing/src/data/site.ts`, `site` in `landing/astro.config.mjs`, `landing/public/robots.txt`, the privacy FAQ in `landing/src/i18n/`),
+   and restore the 301s in `landing/vercel.json`: www and landing to the root, and old app paths to the app
+   (`git show 45df828:landing/vercel.json`).
    Do not attach these domains before step 2 is live, or old links will land on a missing app.
 4. Make yourself admin: `cd server && node scripts/admin.js make-admin you@example.com` with the production env.
 

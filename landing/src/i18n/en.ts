@@ -308,7 +308,7 @@ const en = {
       watermark: { q: 'Is there a watermark?', a: 'No. Exports have no watermark on any plan.' },
       who: { q: 'Who can see my videos?', a: 'Only you. Your uploads and exports are private to your account. We do not publish them or use them to advertise ClipCaptions.' },
       delete: { q: 'How do I delete a video or my account?', a: 'Delete any project from your dashboard, which removes its files from our storage. To delete your whole account, email hello@clipcaptions.video from the address you signed up with.' },
-      policy: { q: 'Where can I read the full privacy policy?', a: 'On our privacy policy page at clipcaptions.video/privacy. It lists what we collect, why, and the services that process your videos.' },
+      policy: { q: 'Where can I read the full privacy policy?', a: 'On our privacy policy page at landing.clipcaptions.video/privacy. It lists what we collect, why, and the services that process your videos.' },
     },
   },
   about: {

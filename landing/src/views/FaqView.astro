@@ -1,7 +1,7 @@
 ---
 import PageShell from '../components/PageShell.astro';
 import { faqPage } from '../data/schema';
-import { APP_URL } from '../data/site';
+import { SIGNUP_URL } from '../data/site';
 import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 import { htmlLang } from '../i18n/ui';
 const lang = getLangFromUrl(Astro.url);
@@ -45,7 +45,7 @@ const all = groups.flatMap((g) => g.list);
       <p>{f.page.moreText}</p>
       <div class="ctas">
         <a class="btn btn-primary" href={lp('/contact')}>{f.page.contact}</a>
-        <a class="btn btn-ghost" href={`${APP_URL}/signup`}>{f.page.signup}</a>
+        <a class="btn btn-ghost" href={SIGNUP_URL}>{f.page.signup}</a>
       </div>
     </aside>
   </div>

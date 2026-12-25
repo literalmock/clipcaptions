@@ -10,7 +10,7 @@
 // Other sections can load a template here with
 //   dispatchEvent(new CustomEvent('cc:template', { detail: 'viral' }))
 import ScrollLit from './ScrollLit.astro';
-import { APP_URL } from '../data/site';
+import { SIGNUP_URL } from '../data/site';
 import { demoClips } from '../data/demoClips';
 import { TEMPLATES } from '@caption-engine';
 import { getLangFromUrl, useTranslations } from '../i18n/utils';
@@ -149,7 +149,7 @@ const strings = { play: c.play, pause: c.pause, preview: c.preview };
             <div class="st-ex">
               <p class="st-ex-title">{c.mp4Title}</p>
               <p class="st-hint">{c.mp4Text}</p>
-              <a class="btn btn-primary st-ex-btn" href={`${APP_URL}/signup`}>{c.mp4Button}</a>
+              <a class="btn btn-primary st-ex-btn" href={SIGNUP_URL}>{c.mp4Button}</a>
             </div>
           </div>
         </div>

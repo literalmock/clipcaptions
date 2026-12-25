@@ -200,7 +200,7 @@ const fr: Dict = {
       watermark: { q: 'Y a-t-il un filigrane ?', a: 'Non. Les exports n’ont de filigrane avec aucune offre.' },
       who: { q: 'Qui peut voir mes vidéos ?', a: 'Vous seul. Vos imports et exports sont privés. Nous ne les publions pas et ne les utilisons pas pour promouvoir ClipCaptions.' },
       delete: { q: 'Comment supprimer une vidéo ou mon compte ?', a: 'Supprimez un projet depuis votre tableau de bord : ses fichiers sont effacés de notre stockage. Pour supprimer votre compte, écrivez à hello@clipcaptions.video depuis l’adresse utilisée à l’inscription.' },
-      policy: { q: 'Où lire la politique de confidentialité ?', a: 'Sur clipcaptions.video/privacy (en anglais). Elle détaille les données collectées, pourquoi, et les services qui traitent vos vidéos.' },
+      policy: { q: 'Où lire la politique de confidentialité ?', a: 'Sur landing.clipcaptions.video/privacy (en anglais). Elle détaille les données collectées, pourquoi, et les services qui traitent vos vidéos.' },
     },
   },
   about: {

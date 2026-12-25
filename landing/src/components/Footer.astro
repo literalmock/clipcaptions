@@ -1,7 +1,7 @@
 ---
 import Logo from './Logo.astro';
 import LanguagePicker from './LanguagePicker.astro';
-import { keywordPages, SOCIAL, COMPANY } from '../data/site';
+import { keywordPages, SOCIAL, COMPANY, APP_LIVE, LOGIN_URL } from '../data/site';
 import { getLangFromUrl, getRouteFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 const lang = getLangFromUrl(Astro.url);
 const t = useTranslations(lang);
@@ -9,7 +9,6 @@ const lp = useTranslatedPath(lang);
 
 // Social links appear once real profile URLs are added to SOCIAL in data/site.ts.
 const socialName = (url) => (url.includes('instagram') ? 'Instagram' : url.includes('youtube') ? 'YouTube' : url.includes('linkedin') ? 'LinkedIn' : 'X / Twitter');
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.clipcaptions.video';
 const f = t.footer;
 const cols = [
   {
@@ -18,7 +17,7 @@ const cols = [
       { href: lp('/#how-it-works'), label: f.how },
       { href: lp('/pricing'), label: f.pricing },
       { href: lp('/faq'), label: f.faq },
-      { href: `${appUrl}/login`, label: f.login },
+      ...(APP_LIVE ? [{ href: LOGIN_URL, label: f.login }] : []),
     ],
   },
   // English keyword pages (Hinglish marketing): listed on the English site only.

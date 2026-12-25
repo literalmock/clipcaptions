@@ -200,7 +200,7 @@ const it: Dict = {
       watermark: { q: 'C’è una filigrana?', a: 'No. Le esportazioni non hanno filigrana in nessun piano.' },
       who: { q: 'Chi può vedere i miei video?', a: 'Solo tu. Caricamenti ed esportazioni sono privati. Non li pubblichiamo e non li usiamo per promuovere ClipCaptions.' },
       delete: { q: 'Come elimino un video o il mio account?', a: 'Elimina un progetto dalla dashboard e i suoi file vengono rimossi dal nostro spazio. Per eliminare l’account scrivi a hello@clipcaptions.video dall’indirizzo con cui ti sei registrato.' },
-      policy: { q: 'Dove leggo l’informativa sulla privacy?', a: 'Su clipcaptions.video/privacy (in inglese). Spiega quali dati raccogliamo, perché e quali servizi elaborano i tuoi video.' },
+      policy: { q: 'Dove leggo l’informativa sulla privacy?', a: 'Su landing.clipcaptions.video/privacy (in inglese). Spiega quali dati raccogliamo, perché e quali servizi elaborano i tuoi video.' },
     },
   },
   about: {

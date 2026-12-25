@@ -1,6 +1,6 @@
 ---
 import ScrollLit from './ScrollLit.astro';
-import { plans, APP_URL } from '../data/site';
+import { plans, SIGNUP_URL } from '../data/site';
 import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 const lang = getLangFromUrl(Astro.url);
 const t = useTranslations(lang);
@@ -46,7 +46,7 @@ const copy = { free: c.free, editor: c.editor, creator: c.creator } as const;
             </ul>
             {p.comingSoon
               ? <span class="btn btn-ghost is-soon" aria-disabled="true">{c.comingSoon}</span>
-              : <a href={`${APP_URL}/signup`} class:list={['btn', p.popular ? 'btn-primary' : 'btn-ghost']}>{'cta' in pc ? pc.cta : p.cta}</a>}
+              : <a href={SIGNUP_URL} class:list={['btn', p.popular ? 'btn-primary' : 'btn-ghost']}>{'cta' in pc ? pc.cta : p.cta}</a>}
           </article>
         );
       })}

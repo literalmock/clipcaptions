@@ -1,6 +1,6 @@
 ---
 // Final call to action. Signup is open: buttons go straight to the app.
-import { APP_URL } from '../data/site';
+import { SIGNUP_URL } from '../data/site';
 import ScrollLit from './ScrollLit.astro';
 import { getLangFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 const lang = getLangFromUrl(Astro.url);
@@ -18,7 +18,7 @@ const joiner = /\s/.test(sentence) ? ' ' : '';
     <ScrollLit words={words} joiner={joiner} class="ea-title" />
     <p class="ea-sub">{c.sub}</p>
     <div class="ea-ctas">
-      <a href={`${APP_URL}/signup`} class="btn btn-primary btn-lg">{c.signup}</a>
+      <a href={SIGNUP_URL} class="btn btn-primary btn-lg">{c.signup}</a>
       <a href={lp('/pricing')} class="btn btn-ghost btn-lg">{c.compare}</a>
     </div>
   </div>

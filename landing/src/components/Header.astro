@@ -1,11 +1,11 @@
 ---
 import Logo from './Logo.astro';
 import LanguagePicker from './LanguagePicker.astro';
+import { APP_LIVE, LOGIN_URL, SIGNUP_URL } from '../data/site';
 import { getLangFromUrl, getRouteFromUrl, useTranslations, useTranslatedPath, fill } from '../i18n/utils';
 const lang = getLangFromUrl(Astro.url);
 const t = useTranslations(lang);
 const lp = useTranslatedPath(lang);
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.clipcaptions.video';
 const home = getRouteFromUrl(Astro.url) === '/';
 // The live editor only ships on the English homepage; other languages link to how it works.
 const links = [
@@ -28,8 +28,8 @@ const links = [
 
     <div class="nav-actions">
       <LanguagePicker />
-      <a href={`${appUrl}/login`} class="nav-login">{t.nav.login}</a>
-      <a href={`${appUrl}/signup`} class="btn btn-primary nav-cta">{t.nav.cta}</a>
+      {APP_LIVE && <a href={LOGIN_URL} class="nav-login">{t.nav.login}</a>}
+      <a href={SIGNUP_URL} class="btn btn-primary nav-cta">{t.nav.cta}</a>
       <button class="nav-toggle" type="button" aria-label={t.nav.menu} aria-expanded="false" aria-controls="mobile-menu">
         <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
           <rect width="18" height="2" rx="1" fill="currentColor" />
@@ -42,7 +42,7 @@ const links = [
 
   <div class="mobile-menu" id="mobile-menu">
     {links.map((l) => <a href={l.href}>{l.label}</a>)}
-    <a href={`${appUrl}/login`}>{t.nav.login}</a>
+    {APP_LIVE && <a href={LOGIN_URL}>{t.nav.login}</a>}
     <div class="mobile-langs"><LanguagePicker variant="list" /></div>
   </div>
 </header>

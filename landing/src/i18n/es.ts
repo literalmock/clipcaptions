@@ -200,7 +200,7 @@ const es: Dict = {
       watermark: { q: '¿Hay marca de agua?', a: 'No. Las exportaciones no llevan marca de agua en ningún plan.' },
       who: { q: '¿Quién puede ver mis vídeos?', a: 'Solo tú. Lo que subes y exportas es privado de tu cuenta. No lo publicamos ni lo usamos para anunciar ClipCaptions.' },
       delete: { q: '¿Cómo borro un vídeo o mi cuenta?', a: 'Borra cualquier proyecto desde tu panel y sus archivos se eliminan de nuestro almacenamiento. Para borrar tu cuenta, escribe a hello@clipcaptions.video desde el correo con el que te registraste.' },
-      policy: { q: '¿Dónde puedo leer la política de privacidad?', a: 'En clipcaptions.video/privacy (en inglés). Explica qué datos recogemos, por qué y qué servicios procesan tus vídeos.' },
+      policy: { q: '¿Dónde puedo leer la política de privacidad?', a: 'En landing.clipcaptions.video/privacy (en inglés). Explica qué datos recogemos, por qué y qué servicios procesan tus vídeos.' },
     },
   },
   about: {
